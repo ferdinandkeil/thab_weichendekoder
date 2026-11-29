@@ -6,10 +6,18 @@
 (* top =  1  *)
 (* generator = "Amaranth" *)
 module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_out, uio_oe, ui_in);
+  reg \$auto$verilog_backend.cc:2355:dump_module$1  = 0;
+  wire [3:0] \$1 ;
+  reg \$2 ;
+  reg \$3 ;
   input clk;
   wire clk;
+  wire \clk$8 ;
   input ena;
   wire ena;
+  reg led_stage1 = 1'h0;
+  reg led_stage2 = 1'h0;
+  wire rst;
   input rst_n;
   wire rst_n;
   input [7:0] ui_in;
@@ -22,7 +30,28 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
   wire [7:0] uio_out;
   output [7:0] uo_out;
   wire [7:0] uo_out;
-  assign uo_out = 8'h00;
+  assign rst = ~ rst_n;
+  always @(posedge clk)
+    led_stage1 <= \$2 ;
+  always @(posedge clk)
+    led_stage2 <= \$3 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    \$2  = ui_in[0];
+    if (rst) begin
+      \$2  = 1'h0;
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    \$3  = led_stage1;
+    if (rst) begin
+      \$3  = 1'h0;
+    end
+  end
+  assign \clk$8  = clk;
+  assign uo_out = { 4'h0, \$1  };
   assign uio_out = 8'h00;
   assign uio_oe = 8'h00;
+  assign \$1  = { led_stage2, 3'h0 };
 endmodule
