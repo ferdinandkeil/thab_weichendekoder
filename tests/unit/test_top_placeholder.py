@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Unit tests for the placeholder top module (issue #1).
 
 Test cases: TC-PH-01, TC-PH-02, TC-PH-03 (docs/test_cases.md).

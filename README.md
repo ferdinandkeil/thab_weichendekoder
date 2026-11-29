@@ -42,17 +42,20 @@ python tools/export.py --check
 make -C test                # cocotb RTL test of the template testbench
 ```
 
+## Authors
+
+Santiago Cabrera Schmitt, Moritz Schüßler, Ferdinand Keil
+
 ## License
 
-Files created in this project are licensed under the MIT License, see
-[LICENSE](LICENSE).
+This project is licensed under the Apache License 2.0, see [LICENSE](LICENSE)
+and [NOTICE](NOTICE).
 
-This repository is based on the Tiny Tapeout GF Verilog template,
+It is based on the Tiny Tapeout GF Verilog template,
 <https://github.com/TinyTapeout/ttgf-verilog-template>, commit `e0d770f`,
-which is licensed under the Apache License 2.0 (copy in
-[LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)). The files below were taken
-over from the template. They remain under the Apache License 2.0 and keep their
-original notices; changes made in this project are listed here and, where the
+which is also licensed under the Apache License 2.0. The files below were taken
+over from the template and keep their original notices. As required by
+Apache-2.0 §4(b), changes made in this project are listed here and, where the
 file format allows comments, in a note at the top of the file.
 
 | File | Changes in this project |
@@ -66,12 +69,12 @@ file format allows comments, in a note at the top of the file.
 | `.github/workflows/test.yaml` | Icarus Verilog 13.0, Python 3.12 (D-002) |
 | `.gitignore` | Project entries appended |
 | `.vscode/extensions.json`, `.vscode/settings.json` | unchanged |
-| `docs/info.md` | unchanged so far |
+| `docs/info.md` | Project description |
 | `info.yaml` | Project data and pinout filled in |
 | `src/config.json` | unchanged |
 | `test/Makefile`, `test/README.md`, `test/requirements.txt`, `test/tb.gtkw` | unchanged |
 | `test/tb.v` | Module name |
-| `test/test.py` | Example check replaced by test cases TC-PH-01/02 |
+| `test/test.py` | Example check replaced by test cases TC-PH-01..03 |
 
-`src/project.v` from the template was replaced entirely by the generated
-Verilog of this project and is therefore MIT-licensed.
+`src/project.v` from the template was replaced entirely by the Verilog
+generated from this project's Amaranth sources.

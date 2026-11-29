@@ -1,0 +1,6 @@
+Weichendekoder - turnout decoder on Tiny Tapeout
+Copyright 2026 Santiago Cabrera Schmitt, Moritz Schüßler, Ferdinand Keil
+
+This product is based on the Tiny Tapeout GF Verilog template
+(https://github.com/TinyTapeout/ttgf-verilog-template),
+Copyright 2024 Tiny Tapeout, licensed under the Apache License 2.0.

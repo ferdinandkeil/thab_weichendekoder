@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Export the Amaranth design to Verilog for Tiny Tapeout.
 
 This is the only way the Verilog in ``src/`` is produced (CLAUDE.md).
@@ -24,7 +24,7 @@ from weichendekoder.top import TOP_NAME, Top  # noqa: E402
 OUTPUT = REPO / "src" / "project.v"
 
 HEADER = """\
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // GENERATED FILE - DO NOT EDIT.
 // Produced by tools/export.py from the Amaranth sources in hdl/.
 """

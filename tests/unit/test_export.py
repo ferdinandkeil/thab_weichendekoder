@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Tests for the Verilog export.
 
 Test cases: TC-EXP-01, TC-EXP-02 (docs/test_cases.md).

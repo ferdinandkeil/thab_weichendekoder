@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 """Top-level module ``tt_um_ferdinandkeil_weichendekoder`` (placeholder).
 
 This is a placeholder for the first GDS run (issue #1). It drives all coil
