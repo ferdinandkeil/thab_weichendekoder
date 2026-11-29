@@ -79,3 +79,17 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   requests.
 - **Rationale:** Issue branches and pull requests need an existing `main`.
 - **Participants:** Prof. Keil, Claude Code session (issue #1)
+
+## D-006 – Apache-2.0 for the whole repository
+
+- **Date:** 2026-11-29
+- **Decision:** Own files are licensed under Apache-2.0 instead of MIT. The
+  whole repository is then under one license. Files from the Tiny Tapeout
+  template keep their notices, and changes to them are marked in the file
+  (Apache-2.0 §4(b)). ARCHITECTURE.md and CLAUDE.md are changed in PR #3
+  (issue #2). `LICENSE`, `LICENSES/`, SPDX headers and the README license
+  section follow in issue #1 after PR #3 is merged.
+- **Rationale:** One license instead of a mix; same license as the template and
+  the Tiny Tapeout tools; explicit patent grant; contributions fall under the
+  same license through Apache-2.0 §5.
+- **Participants:** Prof. Keil, Claude Code session (issue #1)
