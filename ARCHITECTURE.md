@@ -53,7 +53,7 @@ Servos, Befehlswarteschlange, EEPROM, Lernmodus, Lichtsignale. Sie sind für Ver
 
 ## 3. Systemübersicht
 
-Das Diagramm zeigt die Module aus Abschnitt 5.2 mit ihren Verbindungen. Durchgezogene Pfeile sind Datenpfade (Streams), gestrichelte Pfeile stehende Einstellungen aus den Pins. Module der Soll-Stufe sind gestrichelt umrandet. Rot markiert sind Punkte, die in Abschnitt 5 noch nicht festgelegt sind.
+Das Diagramm zeigt die Module aus Abschnitt 5.2 und die Pins aus Abschnitt 5.3. Durchgezogene Pfeile sind Signale zwischen Modulen; davon sind `cmd` und `local` Streams. Gestrichelte Pfeile sind stehende Einstellungen aus den Pins. Module der Soll-Stufe sind gestrichelt umrandet. Rot markiert sind Punkte, die in Abschnitt 5 noch nicht festgelegt sind; sie werden vor dem Einfrieren der Schnittstellen geklärt.
 
 ```mermaid
 flowchart LR
@@ -70,24 +70,31 @@ flowchart LR
     SO["ShiftOut"]
     DM["DebugMux"]
     UART["DiagUart (soll)"]
-    TG["TickGen: tick_1us, tick_100us, tick_1ms an alle Module mit Zeitbedarf"]
-    LEDQ["offen: kein Modul erzeugt die Status-LED"]
-    DIAGQ["offen: Zusammenführung der diag-Ereignisse"]
+    TG["TickGen: tick_1us, tick_100us, tick_1ms an DccReceiver, MmReceiver, CoilSequencer"]
+    Q_LED["offen: kein Modul erzeugt die Status-LED; Zeitbasis für das Blinken"]
+    Q_DIAG["offen: Zusammenführung der diag-Ereignisse"]
+    Q_TICK["offen: ProtocolMux braucht REPEAT_WINDOW_MS, hat laut 5.2 keinen Tick-Eingang"]
+    Q_S6["offen: S6 – wer schaltet im Debug-Modus die Spulen am Schieberegister ab?"]
+    Q_DBG["offen: welcher Empfänger liefert die Debugsignale, wenn MmReceiver eingebunden ist?"]
 
     IS -->|track| DCC
     IS -->|track| MM
-    DCC -->|"cmd: AccessoryCommand"| PM
-    MM -->|"cmd: AccessoryCommand"| PM
-    PM -->|"cmd: AccessoryCommand"| AF
-    AF -->|"local: LocalCommand"| CS
+    DCC -->|"cmd: Stream(AccessoryCommand)"| PM
+    MM -->|"cmd: Stream(AccessoryCommand)"| PM
+    PM -->|"cmd: Stream(AccessoryCommand)"| AF
+    AF -->|"local: Stream(LocalCommand)"| CS
     CS -->|"coils (16 Bit)"| SO
-    CS -->|"Spulen Weichen 0 und 1"| DM
+    CS -->|"Spulen Weichen 0 und 1 (laut Verhalten DebugMux)"| DM
     IS -->|"track (Debug)"| DM
     DCC -->|"debug: Bitstrobe, Paket gültig, Prüfsummenfehler"| DM
-    DCC -.->|diag| DIAGQ
-    MM -.->|diag| DIAGQ
-    CS -.->|diag| DIAGQ
-    DIAGQ -.-> UART
+    MM -->|debug| Q_DBG
+    Q_DBG --> DM
+    DCC -->|diag| Q_DIAG
+    MM -->|diag| Q_DIAG
+    CS -->|diag| Q_DIAG
+    Q_DIAG --> UART
+    Q_TICK --- PM
+    Q_S6 --- SO
   end
 
   ui0 --> IS
@@ -98,13 +105,13 @@ flowchart LR
 
   SO -->|"sr_data, sr_clk, sr_latch"| sr["uo_out[2:0] → 2 × 74HCT595 → 16 Spulen"]
   DM --> direct["uo_out[7:4] Direktpins / Debug"]
-  LEDQ --> led["uo_out[3] Status-LED"]
+  Q_LED --> led["uo_out[3] Status-LED"]
   UART -->|tx| tx["uio[2] UART TX"]
 
   classDef soll stroke-dasharray: 5 5
   classDef offen fill:#fdd,stroke:#c00,color:#600
   class MM,UART soll
-  class LEDQ,DIAGQ offen
+  class Q_LED,Q_DIAG,Q_TICK,Q_S6,Q_DBG offen
 ```
 
 Extern (für Tests und spätere Platine): 74HCT595 mit Logic-Level-MOSFETs und Freilaufdioden, DIP-Schalter für Adressblock und Optionen, Status-LED, UART-Stiftleiste. Auf dem DevKit übernimmt der Mikrocontroller Projektauswahl, Takt und Versorgung.
@@ -328,15 +335,18 @@ flowchart TD
   B --> C["Kleinschrittige Commits, Tests der geänderten Module lokal"]
   C --> T["Alle Tests und Exportcheck lokal grün"]
   T --> P["Push auf Anweisung, Pull Request eröffnen"]
-  P --> CI["CI: pytest, Exportcheck, cocotb-RTL, GDS-Build mit Flächen- und Timingbericht"]
-  CI -->|rot| C
-  CI -->|grün| R["Prüfbericht einer unabhängigen KI-Sitzung"]
-  R -->|Befunde| C
-  R --> H{"Betrifft interfaces.py, timing.py, ARCHITECTURE.md, CLAUDE.md oder die Sicherheitsanforderungen?"}
-  H -->|ja| K["Freigabe durch Prof. Keil (CODEOWNERS)"]
-  H -->|nein| M["Freigabe durch einen Menschen"]
-  K --> G["Merge in main durch einen Menschen"]
-  M --> G
+  P --> X{"Betrifft interfaces.py, timing.py, ARCHITECTURE.md, CLAUDE.md oder die Sicherheitsanforderungen?"}
+  X -->|ja| E["eigener Pull Request ohne Implementierungscode"]
+  X -->|nein| N["Pull Request"]
+  E --> V
+  N --> V
+  subgraph V["Voraussetzungen für den Merge"]
+    CI["grüne CI: pytest, Exportcheck, cocotb-RTL, GDS-Build mit Flächen- und Timingbericht; ab Fr 04.12. Gate-Level-Tests"]
+    R["Prüfbericht einer unabhängigen KI-Sitzung"]
+    H["Freigabe durch einen Menschen; bei Vertragsdateien durch Prof. Keil (CODEOWNERS)"]
+  end
+  V -.->|"bei roter CI oder Befunden, die eine Änderung erfordern"| C
+  V --> G["Merge in main durch einen Menschen"]
 ```
 
 - Arbeit wird in GitHub-Issues geplant, ein Issue je Modul oder Teilaufgabe; ein Branch je Issue: `<issue-nr>-<kurzname>`.
