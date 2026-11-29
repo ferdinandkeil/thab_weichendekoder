@@ -40,6 +40,7 @@ Each test case has:
 | TOP | Integration of the complete design |
 | SAFE | Safety requirements S1–S6 over long random sequences |
 | CAP | Replay of MS2 captures |
+| DOC | Generated documentation (diagrams) |
 
 ## Test cases
 
@@ -60,3 +61,10 @@ place. They are retired together with it.
 |---|---|---|---|---|---|
 | TC-EXP-01 | `src/` is generated only by `tools/export.py` | Run the export on the current `hdl/` sources | Result is identical to the committed `src/project.v` | ARCHITECTURE.md 9.2 (CI checks that `src/` matches the export); CLAUDE.md, HDL rules | `tests/unit/test_export.py` (unit) |
 | TC-EXP-02 | Tiny Tapeout user module interface | Exported Verilog | Contains module `tt_um_ferdinandkeil_weichendekoder` with ports `ui_in[7:0]`, `uio_in[7:0]`, `ena`, `clk`, `rst_n` (inputs) and `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]` (outputs) | `info.yaml` (`top_module`); Tiny Tapeout template `src/project.v` port list | `tests/unit/test_export.py` (unit) |
+
+### DOC – Generated documentation
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-DOC-01 | Diagrams in `docs/` are generated only from their sources | Render every `docs/diagrams/*.json5` with the pinned `wavedrom-cli` | Every result is byte-identical to the committed `.svg`; there is no `.svg` without a `.json5` source | Issue #7; D-009 | `tests/unit/test_diagrams.py` (unit) |
+| TC-DOC-02 | The diagram check detects deviations | In a copy of a rendered diagram directory: (a) change an SVG, (b) delete an SVG, (c) add an SVG without source | The check reports (a) "out of date", (b) "missing", (c) "no source" and fails; on the unchanged copy it passes | Issue #7; D-009 | `tests/unit/test_diagrams.py` (unit) |
