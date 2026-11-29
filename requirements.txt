@@ -1,0 +1,24 @@
+# Pinned Python dependencies for development and CI.
+# Used by .devcontainer/Dockerfile and .github/workflows/pytest.yaml.
+# Change only together with a justification in the pull request (CLAUDE.md).
+
+# Test tools shared with the Tiny Tapeout template (pytest, cocotb)
+-r test/requirements.txt
+
+# HDL
+amaranth==0.5.10
+amaranth-yosys==0.50.0.0.post130
+
+# Indirect dependencies, pinned to the versions resolved in the devcontainer
+# together with tt-support-tools/requirements.txt
+find_libpython==0.5.1
+iniconfig==2.1.0
+Jinja2==3.1.6
+jschon==0.11.1
+MarkupSafe==3.0.4
+packaging==25.0
+pluggy==1.6.0
+Pygments==2.19.2
+pyvcd==0.4.2
+rfc3986==2.0.0
+wasmtime==35.0.0

@@ -11,3 +11,11 @@ test/sim_build
 test/__pycache__/
 test/results.xml
 test/gate_level_netlist.v
+
+# Project additions
+tt/
+__pycache__/
+.pytest_cache/
+pytest-results.xml
+test/output/
+sim_build/
