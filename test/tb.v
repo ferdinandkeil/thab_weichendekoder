@@ -1,3 +1,4 @@
+// Based on the Tiny Tapeout GF Verilog template (Apache-2.0); modified: module name.
 `default_nettype none
 `timescale 1ns / 1ps
 
@@ -27,8 +28,8 @@ module tb ();
   wire VGND = 1'b0;
 `endif
 
-  // Replace tt_um_example with your module name:
-  tt_um_example user_project (
+  // Project top module (template: replace tt_um_example with your module name):
+  tt_um_ferdinandkeil_weichendekoder user_project (
 
       // Include power ports for the Gate Level test:
 `ifdef GL_TEST
