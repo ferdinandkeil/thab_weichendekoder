@@ -315,13 +315,13 @@ Bei jedem Pull Request: alle pytest-Tests, Prüfung, dass `src/` dem Export aus 
 
 ## 10. Offene Punkte
 
-| Nr. | Frage | Klärung bis |
-|---|---|---|
-| O1 | Tile-Größe und Kapazität auf GF 26e, I/O-Spannung laut Datenblatt | So 29.11. |
-| O2 | Taktfrequenz `F_CLK` (Vorschlag 1 MHz) | Mo 30.11. |
-| O3 | Welche Weichennummerierung verwendet die MS2 bei DCC? | Di 01.12. (Mitschnitt) |
-| O4 | Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete | Mi 02.12. (Mitschnitt) |
-| O5 | Lizenzvermerke für übernommene Dateien der Tiny-Tapeout-Vorlage | So 29.11. |
+| Nr. | Frage | Klärung bis | Stand |
+|---|---|---|---|
+| O1 | Tile-Größe und Kapazität auf GF 26e, I/O-Spannung laut Datenblatt | So 29.11. | Teilweise geklärt (29.11., erster GDS-Lauf, Bericht in Issue #1): 2×2 = 711,20 × 325,36 µm, ≈ 216.600 µm² für Logik, Zellbibliothek `gf180mcu_fd_sc_mcu7t5v0`; Abschätzung ≈ 580–700 Flip-Flops mit Logik, Bedarf (200–250) passt mit Reserve. Kernspannung 3,3 V (Timing-Corners). **Offen:** I/O-Spannung der Pads und 5-V-Toleranz, Anfrage bei Tiny Tapeout läuft |
+| O2 | Taktfrequenz `F_CLK` (Vorschlag 1 MHz) | Mo 30.11. | offen |
+| O3 | Welche Weichennummerierung verwendet die MS2 bei DCC? | Di 01.12. (Mitschnitt) | offen |
+| O4 | Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete | Mi 02.12. (Mitschnitt) | offen |
+| O5 | Lizenzvermerke für übernommene Dateien der Tiny-Tapeout-Vorlage | So 29.11. | Geklärt (29.11.): Apache-2.0 für das ganze Repository (D-006); Vorlagendateien behalten ihre Vermerke, Änderungen sind in `README.md` und in den Dateien vermerkt |
 
 ## 11. Ausblick Version 2
 
