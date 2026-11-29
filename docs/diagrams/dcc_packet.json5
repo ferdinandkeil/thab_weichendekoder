@@ -1,0 +1,10 @@
+// DCC packet structure (not to scale).
+// Source: RCN-211 2 (items 1–6); NMRA S-9.2.
+{
+  signal: [
+    { name: 'packet',  wave: '4.......5.3...5.3...5.6...5.', data: ['sync bits: "1" × n', '0', 'byte 1', '0', 'byte 2', '0', 'checksum', '1'] },
+    { name: 'meaning', wave: 'x.......2.x...2.x...2.x...2.', data: ['start', 'sep.', 'sep.', 'end'] },
+  ],
+  head: { text: 'DCC packet: basic accessory packet with 2 bytes and checksum (not to scale)' },
+  foot: { text: 'Decoder accepts n ≥ 12, rejects n < 10. Bytes MSB first. Sources: RCN-211 2; S-9.2.' },
+}

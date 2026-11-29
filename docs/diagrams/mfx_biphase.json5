@@ -1,0 +1,17 @@
+// mfx biphase mark code and sync pattern (secondary source).
+// Source: Krauß, mfx track format v2.3, 2.2.1. Waveforms derived from the rules stated there:
+// every cell starts with a change, a "1" has an extra change in the middle; in the sync pattern
+// 01110 the changes between the 2nd and 3rd and between the 3rd and 4th bit are omitted.
+// Scale: 1 tick = 50 µs; one bit cell = 2 ticks = 100 µs.
+{
+  signal: [
+    { name: 'data',  wave: 'h.l.hlh.lhlh' },
+    { name: 'bit',   wave: '2.2.2.2.2.2.', data: ['0', '0', '1', '0', '1', '1'] },
+    {},
+    { name: 'sync',  wave: 'h.lh.l.hl.' },
+    { name: 'bit',   wave: '2.2.2.2.2.', data: ['0', '1', '1', '1', '0'] },
+  ],
+  head: { text: 'mfx biphase mark and sync pattern (secondary source)' },
+  foot: { text: 'Cell 100 µs; sync omits the changes 2nd/3rd and 3rd/4th bit. Krauß 2.2.1.' },
+  config: { hscale: 2 },
+}
