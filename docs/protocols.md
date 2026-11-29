@@ -66,6 +66,14 @@ Notes:
 - Decoders must recognise at least 95 % of addressed packets with edges of
   ≥ 2 V/µs and interference below 25 % of the amplitude [RCN-210 3].
 
+![DCC "1" and "0" bit](diagrams/dcc_bits.svg)
+
+*Figure 1: DCC "1" and "0" bit with nominal half-bit durations, drawn with
+1 tick = 7.25 µs (a "0" half is therefore drawn as 101.5 µs). The decoder accepts
+"1" halves of 52–64 µs and "0" halves of 90–10000 µs; for compatibility with other
+protocols RCN-210 lists 119 µs as the "0" half maximum (table above). Sources:
+[RCN-210 2.1, 2.2, 5]; [S-9.1 Table 2.1].*
+
 ### 2.2 Packet structure
 
 `{sync bits} 0 byte 0 byte … 0 checksum 1` [RCN-211 2; S-9.2]
@@ -82,6 +90,12 @@ Notes:
 | After an error | after a missing/invalid separator "0", missing end bit or wrong checksum, the decoder must recognise the next sync bits as a new packet | [RCN-211 6]; [S-9.2] |
 | Non-conforming signal | a signal that does not follow RCN-210 or this structure must not be interpreted as a DCC packet | [RCN-211 1.2] |
 | Other formats | between end bit and next sync bits, other formats (e.g. MM, mfx) and switched-off track voltage are allowed; before another format the DCC signal continues ≥ 26 µs after the end bit | [RCN-211 2, item 6; 6]; [S-9.2] |
+
+![DCC packet structure](diagrams/dcc_packet.svg)
+
+*Figure 2: Structure of a DCC packet with two bytes and checksum, as used for basic
+accessory packets (not to scale). Bytes are sent MSB first. Sources:
+[RCN-211 1.3, 2]; [S-9.2].*
 
 ### 2.3 Address ranges (first byte)
 
@@ -116,6 +130,14 @@ Format: `10AA-AAAA 1AAA-DAAR` (plus checksum) [RCN-213 2.1; S-9.2.1 2.4.1]
 | `D` (byte 2, bit 3) | 1 = activate, 0 = deactivate the addressed output | [RCN-213 2.1]; [S-9.2.1 2.4.1] |
 | `R` (byte 2, bit 0) | output within the pair: **0 = diverging** (Abzweig), **1 = straight** (gerade) | [RCN-213 2.1]; [S-9.2.1 2.4.1] |
 | Address | 11 bits A10…A0: A7–A2 = byte 1 bits 5–0; A10–A8 = byte 2 bits 6–4 **inverted** (ones' complement); A1–A0 = byte 2 bits 2–1 | [RCN-213 2.1]; [S-9.2.1 2.4.1] |
+
+![Basic accessory packet, byte 1](diagrams/dcc_accessory_byte1.svg)
+
+![Basic accessory packet, byte 2](diagrams/dcc_accessory_byte2.svg)
+
+*Figure 3: Bit layout of the basic accessory packet, byte 1 (top) and byte 2
+(bottom); bit 7 is sent first. A10…A8 are sent inverted. Sources: [RCN-213 2.1];
+[S-9.2.1 2.4.1].*
 
 This matches `AccessoryCommand.position` in ARCHITECTURE.md 5.1 (0 = round/diverging,
 1 = straight); whether the MS2 red/green buttons send R = 0/1 is measurement M1.
@@ -210,6 +232,13 @@ Motorola MC145026/MC145027 chips, not the MS2. It must be confirmed by MS2 captu
 | Encoder clock (MC145026 pin 11) | 19.23 kHz | 38.48 kHz | [Meyer digit_1] |
 | Duration of a double packet | 8.8 ms | 4.4 ms | [Meyer digit_1] |
 
+![MM pulses and trits](diagrams/mm_pulses.svg)
+
+*Figure 4: MM long and short pulse and the three trit values (secondary sources).
+One tick is 1/8 of a pulse: 13 µs in solenoid packets, 26 µs in locomotive
+packets (Scorzoni's "half clock" / "base clock"; not the MC145026 oscillator
+frequency in the table above). Sources: [Scorzoni Definitions]; [Meyer digit_1].*
+
 [Hackaday] gives other pulse fractions (1/17 and 15/17 of the bit time) without a
 source; it is not used.
 
@@ -221,6 +250,14 @@ source; it is not used.
 | 5 | always 0 (1 would be a function decoder) | [Meyer digit_2; Scorzoni] |
 | 6, 7, 8 | coil 1…8 of the decoder, binary, position 6 = LSB | [Meyer digit_5 table; Scorzoni: D0 D1 D2, D2 = MSB] |
 | 9 | enable: 1 = coil on, 0 = coil off | [Meyer digit_2, digit_5; Scorzoni: S] |
+
+![MM solenoid packet](diagrams/mm_solenoid_packet.svg)
+
+*Figure 5: MM solenoid packet with 9 positions of two pulses each, sent twice with
+pauses t1 and t2 (not to scale; secondary sources; pause durations on the MS2
+are capture M8).
+Sources: [Meyer digit_1, digit_2, digit_5]; [Scorzoni "About the trits",
+Definitions].*
 
 Coil selection [Meyer digit_5, table "Weichenspulenauswahl"]:
 
@@ -279,12 +316,20 @@ checked against the German original.
 - Biphase mark code, 10 kBd: every 100 µs cell starts with a polarity change; a "1"
   has an additional change in the middle (two 50 µs halves), a "0" has none
   [Krauss 2.2.1].
-- Synchronisation pattern: 500 µs sequence "01110" with two deliberately omitted
-  changes [Krauss 2.2.1].
+- Synchronisation pattern: 500 µs sequence "01110" in which the polarity changes
+  between the 2nd and 3rd and between the 3rd and 4th bit are omitted, a deliberate
+  violation of the coding rule [Krauss 2.2.1].
 - Bit stuffing: after 8 consecutive "1" bits a "0" is inserted, so that DCC decoders
   never see a DCC preamble in mfx data [Krauss 2.2.2].
 - The track always carries a signal (no voltage gaps); pauses of constant polarity
   below about 100 ms separate MM and mfx commands [Krauss 2.1].
+
+![mfx biphase mark and sync pattern](diagrams/mfx_biphase.svg)
+
+*Figure 6: mfx biphase mark code for the bits 0 0 1 0 1 1 and the sync pattern
+0 1 1 1 0 (secondary source). The waveforms are derived from the coding rules in
+[Krauss 2.2.1] and agree with the drawings there; one tick is 50 µs, the first tick
+shows the level before the first cell.*
 
 Consequence for the DCC receiver (to be covered by test cases): an mfx "1" has
 50 µs halves, below the DCC acceptance minimum of 52 µs [RCN-210 2.1]. With the

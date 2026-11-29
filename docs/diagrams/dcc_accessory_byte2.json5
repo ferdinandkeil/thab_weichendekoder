@@ -1,0 +1,12 @@
+// Basic accessory decoder packet, byte 2 (bit 0 = LSB on the right).
+// Sources: RCN-213 2.1; NMRA S-9.2.1 2.4.1. A10 … A8 are sent inverted.
+{
+  reg: [
+    { bits: 1, name: 'R', attr: 'output' },
+    { bits: 2, name: 'A1 A0', attr: 'address' },
+    { bits: 1, name: 'D', attr: 'on/off' },
+    { bits: 3, name: '/A10 … /A8', attr: 'inverted' },
+    { bits: 1, name: '1' },
+  ],
+  config: { hspace: 520, bits: 8 },
+}
