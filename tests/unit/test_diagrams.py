@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the rendered documentation diagrams.
 
-Test cases: TC-DOC-01, TC-DOC-02 (docs/test_cases.md).
+Test cases: TC-DOC-01, TC-DOC-02, TC-DOC-03 (docs/test_cases.md).
 """
 
 import importlib.util
@@ -53,3 +53,17 @@ def test_tc_doc_02_check_detects_deviations(tmp_path):
     # (c) SVG without source
     (work / "orphan.svg").write_bytes(original)
     assert rd.check(work, renderer) == ["orphan.svg: no source orphan.json5"]
+    (work / "orphan.svg").unlink()
+
+    # (d) source that cannot be rendered
+    (work / "broken.json5").write_text("{ signal: [ this is not json5 ")
+    assert rd.check(work, renderer) == ["broken.svg: render failed"]
+
+
+def test_tc_doc_03_renderer_version_is_pinned():
+    """TC-DOC-03: the renderer in use has the version from package.json."""
+    import json
+
+    rd = _load()
+    pinned = json.loads((REPO / "package.json").read_text())["devDependencies"]["wavedrom-cli"]
+    assert rd.renderer_version(rd.find_renderer()) == pinned

@@ -15,6 +15,7 @@ Usage:
 """
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -25,19 +26,49 @@ REPO = Path(__file__).resolve().parent.parent
 DEFAULT_DIR = REPO / "docs" / "diagrams"
 
 
+class RenderError(Exception):
+    """wavedrom-cli failed or did not produce the SVG file."""
+
+
+def pinned_version() -> str:
+    """Return the wavedrom-cli version pinned in package.json."""
+    package = json.loads((REPO / "package.json").read_text())
+    return package["devDependencies"]["wavedrom-cli"]
+
+
+def renderer_version(renderer: str) -> str:
+    """Return the version reported by the given wavedrom-cli."""
+    result = subprocess.run([renderer, "--version"], capture_output=True, text=True, check=True)
+    return result.stdout.strip()
+
+
 def find_renderer() -> str:
-    """Return the path of wavedrom-cli: repository install first, then PATH."""
+    """Return the path of wavedrom-cli (repository install first, then PATH).
+
+    Stops with an error if none is found or if its version differs from the
+    version pinned in package.json (TC-DOC-03).
+    """
     local = REPO / "node_modules" / ".bin" / "wavedrom-cli"
-    if local.exists():
-        return str(local)
-    found = shutil.which("wavedrom-cli")
-    if found:
-        return found
-    sys.exit("wavedrom-cli not found; run 'npm ci' or use the devcontainer")
+    renderer = str(local) if local.exists() else shutil.which("wavedrom-cli")
+    if not renderer:
+        sys.exit("wavedrom-cli not found; run 'npm ci' or use the devcontainer")
+    version = renderer_version(renderer)
+    if version != pinned_version():
+        sys.exit(
+            f"{renderer} has version {version}, package.json pins {pinned_version()}; "
+            "run 'npm ci' or use the devcontainer"
+        )
+    return renderer
 
 
 def render(renderer: str, source: Path, target: Path) -> None:
-    subprocess.run([renderer, "-i", str(source), "-s", str(target)], check=True)
+    """Render one source to SVG; raise RenderError if that fails."""
+    target.unlink(missing_ok=True)
+    result = subprocess.run(
+        [renderer, "-i", str(source), "-s", str(target)], capture_output=True, text=True
+    )
+    if result.returncode != 0 or not target.exists():
+        raise RenderError(f"{source.name}: {result.stderr.strip() or 'no output'}")
 
 
 def check(directory: Path, renderer: str) -> list[str]:
@@ -48,7 +79,11 @@ def check(directory: Path, renderer: str) -> list[str]:
         for source in sources:
             committed = source.with_suffix(".svg")
             fresh = Path(tmp) / committed.name
-            render(renderer, source, fresh)
+            try:
+                render(renderer, source, fresh)
+            except RenderError:
+                problems.append(f"{committed.name}: render failed")
+                continue
             if not committed.exists():
                 problems.append(f"{committed.name}: missing")
             elif committed.read_bytes() != fresh.read_bytes():
@@ -77,10 +112,15 @@ def main(argv=None) -> int:
         print("all diagrams are up to date")
         return 0
 
+    failed = False
     for source in sorted(args.dir.glob("*.json5")):
-        render(renderer, source, source.with_suffix(".svg"))
-        print(f"rendered {source.with_suffix('.svg').name}")
-    return 0
+        try:
+            render(renderer, source, source.with_suffix(".svg"))
+            print(f"rendered {source.with_suffix('.svg').name}")
+        except RenderError as error:
+            print(f"render failed: {error}")
+            failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
