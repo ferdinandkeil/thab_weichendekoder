@@ -20,3 +20,6 @@ __pycache__/
 pytest-results.xml
 test/output/
 sim_build/
+
+# Local Claude Code settings (never committed, CLAUDE.md)
+.claude/settings.local.json
