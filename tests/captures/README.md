@@ -9,16 +9,24 @@ with a capture, the capture wins.
 
 ## File format
 
-- CSV with timestamp and level, sample rate at least 1 MHz
+- CSV with timestamp and level, sample rate at least 1 MHz (ARCHITECTURE.md 8);
+  **recommended ≥ 4 MHz**, so that the DCC tolerance limits of a few µs can be
+  resolved (`docs/protocols.md` 2.1 and 7)
 - Column layout: to be defined with the first capture
 - File name: to be defined with the first capture
 
 ## Required set (by Tue 2026-12-01)
 
 - DCC and MM, each for turnouts 1, 2, 4, 5, 8, 9 and one high number (e.g. 300),
-  both buttons
+  both buttons (ARCHITECTURE.md 8)
+- **in addition turnouts 253, 254, 255, 256 and 257**: only these distinguish the
+  linear from the non-linear DCC address convention; 300 gives the same packet in
+  both (`docs/protocols.md` 2.4)
 - DCC and MM, each one capture of several minutes of operation with running
   locomotives and switching commands
+
+The full list of measurements and the question each one answers is in
+`docs/protocols.md`, section 7 (M1–M14).
 
 ## Capture descriptions
 
