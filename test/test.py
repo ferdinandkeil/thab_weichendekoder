@@ -41,17 +41,22 @@ async def start(dut):
 
 @cocotb.test()
 async def test_placeholder_outputs(dut):
-    """TC-PH-01, TC-PH-02: coils off and all uio pins inputs, in and after reset."""
+    """TC-PH-01, TC-PH-02: coils off and all uio pins inputs, for all inputs, ena and rst_n."""
     await start(dut)
     check_outputs(dut, "reset")
-    dut.rst_n.value = 1
 
-    for ui in PATTERNS:
-        for uio in PATTERNS:
-            dut.ui_in.value = ui
-            dut.uio_in.value = uio
-            await ClockCycles(dut.clk, 3)
-            check_outputs(dut, f"ui_in={ui:#04x} uio_in={uio:#04x}")
+    for rst_n in (0, 1):
+        for ena in (0, 1):
+            dut.rst_n.value = rst_n
+            dut.ena.value = ena
+            for ui in PATTERNS:
+                for uio in PATTERNS:
+                    dut.ui_in.value = ui
+                    dut.uio_in.value = uio
+                    await ClockCycles(dut.clk, 3)
+                    check_outputs(
+                        dut, f"ui_in={ui:#04x} uio_in={uio:#04x} ena={ena} rst_n={rst_n}"
+                    )
 
 
 @cocotb.test()
