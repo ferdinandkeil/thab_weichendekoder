@@ -24,7 +24,7 @@ Wir entwickeln einen digitalen Weichendekoder für Märklin-Modellbahnen als ASI
 | Zentrale | Märklin Mobile Station 2 mit Gleisbox, Märklin-Anlage vor Ort |
 | Codeerstellung | durch KI (Claude Code); Menschen prüfen Spezifikation, Testfälle und Ergebnisse |
 | Beteiligte | Prof. Keil, zwei Studierende (freiwillige Kooperation) |
-| Lizenz | MIT für eigene Dateien; Dateien aus der Tiny-Tapeout-Vorlage behalten ihre Lizenz |
+| Lizenz | Apache-2.0 für eigene Dateien; Dateien aus der Tiny-Tapeout-Vorlage behalten ihre ursprüngliche Lizenz und ihre Lizenzvermerke |
 
 Wichtig: Einen FPGA-Prototyp gibt es nicht. Das Design läuft vor der Einreichung nie auf echter Hardware. Die Teststrategie (Abschnitt 7) und die Inbetriebnahmehilfen im Chip (Abschnitt 6) gleichen das so weit wie möglich aus.
 
@@ -53,24 +53,65 @@ Servos, Befehlswarteschlange, EEPROM, Lernmodus, Lichtsignale. Sie sind für Ver
 
 ## 3. Systemübersicht
 
-```
- Gleis (B/0) ──► Optokoppler ──► ui_in[0]
-                                    │
-          ┌─────────────────────────▼──────────────────────────────────┐
-          │ tt_um_ferdinandkeil_weichendekoder (Top)                   │
-          │                                                            │
-          │ InputSync ─┬─► DccReceiver ─┐                              │
-          │            │                ├─► ProtocolMux ─► AddressFilter
-          │            └─► MmReceiver ──┘   (V1: soll)         │       │
-          │                                                    ▼       │
-          │                                             CoilSequencer  │
-          │                                              │         │   │
-          │                                          ShiftOut   Direktpins
-          │                                                            │
-          │ TickGen (Zeitbasen für alle Module)                        │
-          │ DebugMux (legt im Debug-Modus interne Signale auf uo_out)  │
-          │ DiagUart (V1: soll)                                        │
-          └────────────────────────────────────────────────────────────┘
+Das Diagramm zeigt die Module aus Abschnitt 5.2 und die Pins aus Abschnitt 5.3. Durchgezogene Pfeile sind Signale zwischen Modulen; davon sind `cmd` und `local` Streams. Gestrichelte Pfeile sind stehende Einstellungen aus den Pins. Module der Soll-Stufe sind gestrichelt umrandet. Rot markiert sind Punkte, die in Abschnitt 5 noch nicht festgelegt sind; sie werden vor dem Einfrieren der Schnittstellen geklärt.
+
+```mermaid
+flowchart LR
+  gleis(["Gleis B/0"]) --> opto["Optokoppler (extern)"] --> ui0["ui_in[0]"]
+
+  subgraph top["tt_um_ferdinandkeil_weichendekoder (Top: nur Pinzuordnung und Verbindungen)"]
+    direction LR
+    IS["InputSync"]
+    DCC["DccReceiver"]
+    MM["MmReceiver (soll)"]
+    PM["ProtocolMux"]
+    AF["AddressFilter"]
+    CS["CoilSequencer"]
+    SO["ShiftOut"]
+    DM["DebugMux"]
+    UART["DiagUart (soll)"]
+    TG["TickGen: tick_1us, tick_100us, tick_1ms an DccReceiver, MmReceiver, CoilSequencer"]
+    Q_LED["offen: kein Modul erzeugt die Status-LED; Zeitbasis für das Blinken"]
+    Q_DIAG["offen: Zusammenführung der diag-Ereignisse"]
+    Q_TICK["offen: ProtocolMux braucht REPEAT_WINDOW_MS, hat laut 5.2 keinen Tick-Eingang"]
+    Q_S6["offen: S6 – wer schaltet im Debug-Modus die Spulen am Schieberegister ab?"]
+    Q_DBG["offen: welcher Empfänger liefert die Debugsignale, wenn MmReceiver eingebunden ist?"]
+
+    IS -->|track| DCC
+    IS -->|track| MM
+    DCC -->|"cmd: Stream(AccessoryCommand)"| PM
+    MM -->|"cmd: Stream(AccessoryCommand)"| PM
+    PM -->|"cmd: Stream(AccessoryCommand)"| AF
+    AF -->|"local: Stream(LocalCommand)"| CS
+    CS -->|"coils (16 Bit)"| SO
+    CS -->|"Spulen Weichen 0 und 1 (laut Verhalten DebugMux)"| DM
+    IS -->|"track (Debug)"| DM
+    DCC -->|"debug: Bitstrobe, Paket gültig, Prüfsummenfehler"| DM
+    MM -->|debug| Q_DBG
+    Q_DBG --> DM
+    DCC -->|diag| Q_DIAG
+    MM -->|diag| Q_DIAG
+    CS -->|diag| Q_DIAG
+    Q_DIAG --> UART
+    Q_TICK --- PM
+    Q_S6 --- SO
+  end
+
+  ui0 --> IS
+  pin_off["ui_in[1] dcc_offset"] -.-> DCC
+  pin_block["ui_in[7:2] block"] -.-> AF
+  pin_mm["uio[0] mm_enable"] -.-> MM
+  pin_dbg["uio[1] debug"] -.-> DM
+
+  SO -->|"sr_data, sr_clk, sr_latch"| sr["uo_out[2:0] → 2 × 74HCT595 → 16 Spulen"]
+  DM --> direct["uo_out[7:4] Direktpins / Debug"]
+  Q_LED --> led["uo_out[3] Status-LED"]
+  UART -->|tx| tx["uio[2] UART TX"]
+
+  classDef soll stroke-dasharray: 5 5
+  classDef offen fill:#fdd,stroke:#c00,color:#600
+  class MM,UART soll
+  class Q_LED,Q_DIAG,Q_TICK,Q_S6,Q_DBG offen
 ```
 
 Extern (für Tests und spätere Platine): 74HCT595 mit Logic-Level-MOSFETs und Freilaufdioden, DIP-Schalter für Adressblock und Optionen, Status-LED, UART-Stiftleiste. Auf dem DevKit übernimmt der Mikrocontroller Projektauswahl, Takt und Versorgung.
@@ -286,6 +327,28 @@ Bei jedem Pull Request: alle pytest-Tests, Prüfung, dass `src/` dem Export aus 
 
 ### 9.3 Zusammenarbeit
 
+Ablauf je Arbeitspaket (Einzelheiten in den Punkten unten und in `CLAUDE.md`):
+
+```mermaid
+flowchart TD
+  I["Issue anlegen"] --> B["Branch #lt;issue-nr#gt;-#lt;kurzname#gt;"]
+  B --> C["Kleinschrittige Commits, Tests der geänderten Module lokal"]
+  C --> T["Alle Tests und Exportcheck lokal grün"]
+  T --> P["Push auf Anweisung, Pull Request eröffnen"]
+  P --> X{"Betrifft interfaces.py, timing.py, ARCHITECTURE.md, CLAUDE.md oder die Sicherheitsanforderungen?"}
+  X -->|ja| E["eigener Pull Request ohne Implementierungscode"]
+  X -->|nein| N["Pull Request"]
+  E --> V
+  N --> V
+  subgraph V["Voraussetzungen für den Merge"]
+    CI["grüne CI: pytest, Exportcheck, cocotb-RTL, GDS-Build mit Flächen- und Timingbericht; ab Fr 04.12. Gate-Level-Tests"]
+    R["Prüfbericht einer unabhängigen KI-Sitzung"]
+    H["Freigabe durch einen Menschen; bei Vertragsdateien durch Prof. Keil (CODEOWNERS)"]
+  end
+  V -.->|"bei roter CI oder Befunden, die eine Änderung erfordern"| C
+  V --> G["Merge in main durch einen Menschen"]
+```
+
 - Arbeit wird in GitHub-Issues geplant, ein Issue je Modul oder Teilaufgabe; ein Branch je Issue: `<issue-nr>-<kurzname>`.
 - Merge in `main` nur per Pull Request mit grüner CI, Prüfbericht einer unabhängigen KI-Sitzung und Freigabe durch einen Menschen.
 - Änderungen an `interfaces.py`, `timing.py`, diesem Dokument und den Sicherheitsanforderungen gibt Prof. Keil frei (CODEOWNERS). Sie kommen in eigene Pull Requests ohne Implementierungscode.
@@ -315,13 +378,13 @@ Bei jedem Pull Request: alle pytest-Tests, Prüfung, dass `src/` dem Export aus 
 
 ## 10. Offene Punkte
 
-| Nr. | Frage | Klärung bis |
-|---|---|---|
-| O1 | Tile-Größe und Kapazität auf GF 26e, I/O-Spannung laut Datenblatt | So 29.11. |
-| O2 | Taktfrequenz `F_CLK` (Vorschlag 1 MHz) | Mo 30.11. |
-| O3 | Welche Weichennummerierung verwendet die MS2 bei DCC? | Di 01.12. (Mitschnitt) |
-| O4 | Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete | Mi 02.12. (Mitschnitt) |
-| O5 | Lizenzvermerke für übernommene Dateien der Tiny-Tapeout-Vorlage | So 29.11. |
+| Nr. | Frage | Klärung bis | Stand |
+|---|---|---|---|
+| O1 | Tile-Größe und Kapazität auf GF 26e, I/O-Spannung laut Datenblatt | So 29.11.; I/O-Spannung Mo 30.11. | Teilweise geklärt (29.11., erster GDS-Lauf, Bericht in Issue #1): 2×2 = 711,20 × 325,36 µm (`tile_sizes.yaml` der tt-support-tools); Core 223.686 µm², davon nach Abzug der Tap- und Endcap-Zellen (7.095 µm²) ≈ 216.600 µm² für Logik; Zellbibliothek `gf180mcu_fd_sc_mcu7t5v0`; die Timing-Abnahme läuft in den Corners 3,0 V / 3,3 V / 3,6 V, die Logik wird also mit 3,3 V betrieben (`metrics.json` des GDS-Laufs). Die Bewertung, ob MM und UART passen, erfolgt am Entscheidungspunkt Do 03.12. anhand des GDS-Berichts. **Offen:** I/O-Spannung der Pads und 5-V-Toleranz, Anfrage bei Tiny Tapeout läuft |
+| O2 | Taktfrequenz `F_CLK` (Vorschlag 1 MHz) | Mo 30.11. | offen |
+| O3 | Welche Weichennummerierung verwendet die MS2 bei DCC? | Di 01.12. (Mitschnitt) | offen |
+| O4 | Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete | Mi 02.12. (Mitschnitt) | offen |
+| O5 | Lizenzvermerke für übernommene Dateien der Tiny-Tapeout-Vorlage | So 29.11. | Geklärt (29.11.): Apache-2.0 für eigene Dateien (Abschnitt 1); übernommene Dateien behalten Lizenz und Vermerke, Änderungen werden nach Apache-2.0 §4(b) gekennzeichnet. Umsetzung in `LICENSE`, `NOTICE` und `README.md` mit Issue #1 |
 
 ## 11. Ausblick Version 2
 
