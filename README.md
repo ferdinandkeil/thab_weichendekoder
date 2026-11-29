@@ -63,7 +63,7 @@ file format allows comments, in a note at the top of the file.
 | `.devcontainer/Dockerfile` | Pinned tool versions (D-002), installs `requirements.txt` |
 | `.devcontainer/copy_tt_support_tools.sh` | No `git pull` (keeps pinned version) |
 | `.devcontainer/devcontainer.json` | unchanged |
-| `.github/workflows/docs.yaml` | unchanged |
+| `.github/workflows/docs.yaml` | `pdk: gf180mcuD` (template falls back to sky130A) |
 | `.github/workflows/fpga.yaml` | unchanged |
 | `.github/workflows/gds.yaml` | unchanged |
 | `.github/workflows/test.yaml` | Icarus Verilog 13.0, Python 3.12 (D-002) |
