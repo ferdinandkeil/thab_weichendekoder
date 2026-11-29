@@ -1,0 +1,9 @@
+{
+  "name": "weichendekoder-docs-tools",
+  "private": true,
+  "description": "Pinned tools for rendering the documentation diagrams (tools/render_diagrams.py)",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "wavedrom-cli": "3.2.0"
+  }
+}

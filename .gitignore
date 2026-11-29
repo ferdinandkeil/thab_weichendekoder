@@ -20,3 +20,6 @@ __pycache__/
 pytest-results.xml
 test/output/
 sim_build/
+
+# Node packages (installed with npm ci; versions in package-lock.json)
+node_modules/
