@@ -26,6 +26,7 @@ Verilog for the Tiny Tapeout flow.
 |---|---|
 | `hdl/weichendekoder/` | Amaranth sources |
 | `tools/export.py` | Verilog export; the only way `src/` is produced |
+| `tools/render_diagrams.py` | Renders the WaveDrom diagrams in `docs/diagrams/` |
 | `src/` | Generated Verilog and Tiny Tapeout hardening configuration |
 | `tests/` | pytest tests (unit, integration, captures) |
 | `test/` | cocotb tests from the template (RTL and gate level) |
@@ -39,6 +40,8 @@ All development and testing happens in the devcontainer (`.devcontainer/`).
 pytest                      # all project tests
 python tools/export.py      # regenerate src/project.v
 python tools/export.py --check
+python tools/render_diagrams.py         # render docs/diagrams/*.json5 to SVG
+python tools/render_diagrams.py --check
 make -C test                # cocotb RTL test of the template testbench
 ```
 
@@ -60,7 +63,7 @@ file format allows comments, in a note at the top of the file.
 
 | File | Changes in this project |
 |---|---|
-| `.devcontainer/Dockerfile` | Pinned tool versions (D-002), installs `requirements.txt` |
+| `.devcontainer/Dockerfile` | Pinned tool versions (D-002), installs `requirements.txt`, Node.js and `wavedrom-cli` (D-009) |
 | `.devcontainer/copy_tt_support_tools.sh` | No `git pull` (keeps pinned version) |
 | `.devcontainer/devcontainer.json` | unchanged |
 | `.github/workflows/docs.yaml` | `pdk: gf180mcuD` (template falls back to sky130A) |

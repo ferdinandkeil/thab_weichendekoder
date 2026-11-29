@@ -134,3 +134,26 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   indefinitely if the clock is not running. Raised by the independent review of
   PR #8 (finding m2).
 - **Participants:** Prof. Keil, Claude Code session (issue #1)
+
+## D-009 – Timing diagrams: WaveDrom sources, SVG in the repository
+
+- **Date:** 2026-11-29
+- **Decision:** Timing diagrams are written as WaveDrom sources
+  `docs/diagrams/<name>.json5` and rendered to `<name>.svg` with the official
+  `wavedrom-cli` 3.2.0 (MIT). The SVG files are committed and embedded in the
+  Markdown documents. `tools/render_diagrams.py --check` (CI and TC-DOC-01) fails
+  if an SVG is missing, out of date or has no source. Node.js 22.23.5 (LTS) is
+  installed in the devcontainer from the official tarball with checksum, and in
+  CI with `actions/setup-node`; npm packages are pinned in `package-lock.json`
+  and installed with `npm ci`. Mermaid is used directly in Markdown for other
+  diagrams (GitHub renders it natively).
+- **Rationale:** GitHub renders Mermaid but not WaveDrom. Rendered SVGs are
+  visible on GitHub, also in pull requests, where the documents are reviewed. A
+  GitHub Pages site was rejected because Pages is used by the Tiny Tapeout GDS
+  viewer and would only show `main`. `wavedrom-cli` uses the same renderer as the
+  WaveDrom online editor; the Python port `wavedrom` was rejected (last release
+  2022, unclear licence detection). The output was verified to be byte-identical
+  for identical input.
+- **Known side effects:** `wavedrom-cli` pulls in `svg2img` for PNG output, which
+  is not used (122 npm packages in total; `phin` is marked deprecated).
+- **Participants:** Prof. Keil, Claude Code session (issue #7)
