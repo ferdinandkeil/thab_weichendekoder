@@ -24,7 +24,7 @@ Wir entwickeln einen digitalen Weichendekoder für Märklin-Modellbahnen als ASI
 | Zentrale | Märklin Mobile Station 2 mit Gleisbox, Märklin-Anlage vor Ort |
 | Codeerstellung | durch KI (Claude Code); Menschen prüfen Spezifikation, Testfälle und Ergebnisse |
 | Beteiligte | Prof. Keil, zwei Studierende (freiwillige Kooperation) |
-| Lizenz | Apache-2.0 für alle Dateien, wie die Tiny-Tapeout-Vorlage; übernommene Dateien behalten ihre Lizenzvermerke |
+| Lizenz | Apache-2.0 für eigene Dateien; Dateien aus der Tiny-Tapeout-Vorlage behalten ihre ursprüngliche Lizenz und ihre Lizenzvermerke |
 
 Wichtig: Einen FPGA-Prototyp gibt es nicht. Das Design läuft vor der Einreichung nie auf echter Hardware. Die Teststrategie (Abschnitt 7) und die Inbetriebnahmehilfen im Chip (Abschnitt 6) gleichen das so weit wie möglich aus.
 
