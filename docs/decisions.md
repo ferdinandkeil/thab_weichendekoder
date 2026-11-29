@@ -93,3 +93,22 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   the Tiny Tapeout tools; explicit patent grant; contributions fall under the
   same license through Apache-2.0 §5.
 - **Participants:** Prof. Keil, Claude Code session (issue #1)
+
+## D-007 – Placeholder uses one input (status LED follows the track input)
+
+- **Date:** 2026-11-29
+- **Decision:** The placeholder top module passes `ui_in[0]` (track input)
+  through two flip-flops to `uo_out[3]` (status LED). The flip-flops run on
+  `clk` and are cleared by `rst_n`. All coil and shift register outputs and all
+  `uio` outputs stay 0; all `uio` pins stay inputs.
+- **Rationale:** The first GDS run failed with "19 critical disconnected pins".
+  LibreLane treats the top module's inputs as critically disconnected if not a
+  single input is connected (`librelane/scripts/odbpy/disconnected_pins.py`,
+  `top_module_critical_disconnected_pin_count`). A placeholder with constant
+  outputs cannot connect any input, because synthesis removes inputs that do
+  not influence an output. Using the LED output keeps the coil outputs off.
+  The two flip-flops also connect `clk` and `rst_n`, so the run produces a
+  clock tree and a timing report. Disabling the check
+  (`ERROR_ON_DISCONNECTED_PINS`) was rejected because it would hide real wiring
+  errors later.
+- **Participants:** Prof. Keil, Claude Code session (issue #1)
