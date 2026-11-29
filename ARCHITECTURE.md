@@ -53,24 +53,65 @@ Servos, Befehlswarteschlange, EEPROM, Lernmodus, Lichtsignale. Sie sind für Ver
 
 ## 3. Systemübersicht
 
-```
- Gleis (B/0) ──► Optokoppler ──► ui_in[0]
-                                    │
-          ┌─────────────────────────▼──────────────────────────────────┐
-          │ tt_um_ferdinandkeil_weichendekoder (Top)                   │
-          │                                                            │
-          │ InputSync ─┬─► DccReceiver ─┐                              │
-          │            │                ├─► ProtocolMux ─► AddressFilter
-          │            └─► MmReceiver ──┘   (V1: soll)         │       │
-          │                                                    ▼       │
-          │                                             CoilSequencer  │
-          │                                              │         │   │
-          │                                          ShiftOut   Direktpins
-          │                                                            │
-          │ TickGen (Zeitbasen für alle Module)                        │
-          │ DebugMux (legt im Debug-Modus interne Signale auf uo_out)  │
-          │ DiagUart (V1: soll)                                        │
-          └────────────────────────────────────────────────────────────┘
+Das Diagramm zeigt die Module aus Abschnitt 5.2 und die Pins aus Abschnitt 5.3. Durchgezogene Pfeile sind Signale zwischen Modulen; davon sind `cmd` und `local` Streams. Gestrichelte Pfeile sind stehende Einstellungen aus den Pins. Module der Soll-Stufe sind gestrichelt umrandet. Rot markiert sind Punkte, die in Abschnitt 5 noch nicht festgelegt sind; sie werden vor dem Einfrieren der Schnittstellen geklärt.
+
+```mermaid
+flowchart LR
+  gleis(["Gleis B/0"]) --> opto["Optokoppler (extern)"] --> ui0["ui_in[0]"]
+
+  subgraph top["tt_um_ferdinandkeil_weichendekoder (Top: nur Pinzuordnung und Verbindungen)"]
+    direction LR
+    IS["InputSync"]
+    DCC["DccReceiver"]
+    MM["MmReceiver (soll)"]
+    PM["ProtocolMux"]
+    AF["AddressFilter"]
+    CS["CoilSequencer"]
+    SO["ShiftOut"]
+    DM["DebugMux"]
+    UART["DiagUart (soll)"]
+    TG["TickGen: tick_1us, tick_100us, tick_1ms an DccReceiver, MmReceiver, CoilSequencer"]
+    Q_LED["offen: kein Modul erzeugt die Status-LED; Zeitbasis für das Blinken"]
+    Q_DIAG["offen: Zusammenführung der diag-Ereignisse"]
+    Q_TICK["offen: ProtocolMux braucht REPEAT_WINDOW_MS, hat laut 5.2 keinen Tick-Eingang"]
+    Q_S6["offen: S6 – wer schaltet im Debug-Modus die Spulen am Schieberegister ab?"]
+    Q_DBG["offen: welcher Empfänger liefert die Debugsignale, wenn MmReceiver eingebunden ist?"]
+
+    IS -->|track| DCC
+    IS -->|track| MM
+    DCC -->|"cmd: Stream(AccessoryCommand)"| PM
+    MM -->|"cmd: Stream(AccessoryCommand)"| PM
+    PM -->|"cmd: Stream(AccessoryCommand)"| AF
+    AF -->|"local: Stream(LocalCommand)"| CS
+    CS -->|"coils (16 Bit)"| SO
+    CS -->|"Spulen Weichen 0 und 1 (laut Verhalten DebugMux)"| DM
+    IS -->|"track (Debug)"| DM
+    DCC -->|"debug: Bitstrobe, Paket gültig, Prüfsummenfehler"| DM
+    MM -->|debug| Q_DBG
+    Q_DBG --> DM
+    DCC -->|diag| Q_DIAG
+    MM -->|diag| Q_DIAG
+    CS -->|diag| Q_DIAG
+    Q_DIAG --> UART
+    Q_TICK --- PM
+    Q_S6 --- SO
+  end
+
+  ui0 --> IS
+  pin_off["ui_in[1] dcc_offset"] -.-> DCC
+  pin_block["ui_in[7:2] block"] -.-> AF
+  pin_mm["uio[0] mm_enable"] -.-> MM
+  pin_dbg["uio[1] debug"] -.-> DM
+
+  SO -->|"sr_data, sr_clk, sr_latch"| sr["uo_out[2:0] → 2 × 74HCT595 → 16 Spulen"]
+  DM --> direct["uo_out[7:4] Direktpins / Debug"]
+  Q_LED --> led["uo_out[3] Status-LED"]
+  UART -->|tx| tx["uio[2] UART TX"]
+
+  classDef soll stroke-dasharray: 5 5
+  classDef offen fill:#fdd,stroke:#c00,color:#600
+  class MM,UART soll
+  class Q_LED,Q_DIAG,Q_TICK,Q_S6,Q_DBG offen
 ```
 
 Extern (für Tests und spätere Platine): 74HCT595 mit Logic-Level-MOSFETs und Freilaufdioden, DIP-Schalter für Adressblock und Optionen, Status-LED, UART-Stiftleiste. Auf dem DevKit übernimmt der Mikrocontroller Projektauswahl, Takt und Versorgung.
@@ -285,6 +326,28 @@ info.yaml                Tiny-Tapeout-Projektdaten
 Bei jedem Pull Request: alle pytest-Tests, Prüfung, dass `src/` dem Export aus `hdl/` entspricht, cocotb-RTL-Tests, GDS-Build mit Flächen- und Timingbericht. Ab Fr 04.12. zusätzlich Gate-Level-Tests.
 
 ### 9.3 Zusammenarbeit
+
+Ablauf je Arbeitspaket (Einzelheiten in den Punkten unten und in `CLAUDE.md`):
+
+```mermaid
+flowchart TD
+  I["Issue anlegen"] --> B["Branch #lt;issue-nr#gt;-#lt;kurzname#gt;"]
+  B --> C["Kleinschrittige Commits, Tests der geänderten Module lokal"]
+  C --> T["Alle Tests und Exportcheck lokal grün"]
+  T --> P["Push auf Anweisung, Pull Request eröffnen"]
+  P --> X{"Betrifft interfaces.py, timing.py, ARCHITECTURE.md, CLAUDE.md oder die Sicherheitsanforderungen?"}
+  X -->|ja| E["eigener Pull Request ohne Implementierungscode"]
+  X -->|nein| N["Pull Request"]
+  E --> V
+  N --> V
+  subgraph V["Voraussetzungen für den Merge"]
+    CI["grüne CI: pytest, Exportcheck, cocotb-RTL, GDS-Build mit Flächen- und Timingbericht; ab Fr 04.12. Gate-Level-Tests"]
+    R["Prüfbericht einer unabhängigen KI-Sitzung"]
+    H["Freigabe durch einen Menschen; bei Vertragsdateien durch Prof. Keil (CODEOWNERS)"]
+  end
+  V -.->|"bei roter CI oder Befunden, die eine Änderung erfordern"| C
+  V --> G["Merge in main durch einen Menschen"]
+```
 
 - Arbeit wird in GitHub-Issues geplant, ein Issue je Modul oder Teilaufgabe; ein Branch je Issue: `<issue-nr>-<kurzname>`.
 - Merge in `main` nur per Pull Request mit grüner CI, Prüfbericht einer unabhängigen KI-Sitzung und Freigabe durch einen Menschen.
