@@ -1,3 +1,4 @@
+# Based on the Tiny Tapeout GF Verilog template (Apache-2.0); modified: project entries appended at the end.
 .DS_Store
 .idea
 *.vcd

@@ -1,5 +1,5 @@
 # Based on the Tiny Tapeout GF Verilog template (Apache-2.0).
-# Modified: Icarus Verilog 13.0 and Python 3.12 as in the devcontainer (docs/decisions.md, D-002).
+# Modified: Icarus Verilog 13.0, Python 3.12 and requirements.txt as in the devcontainer (docs/decisions.md, D-002).
 name: test
 on: [push, workflow_dispatch]
 jobs:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Install Python packages
         shell: bash
-        run: pip install -r test/requirements.txt
+        run: pip install -r requirements.txt  # all pinned project packages, as in the devcontainer
 
       - name: Run tests
         run: |

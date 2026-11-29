@@ -66,8 +66,8 @@ file format allows comments, in a note at the top of the file.
 | `.github/workflows/docs.yaml` | `pdk: gf180mcuD` (template falls back to sky130A) |
 | `.github/workflows/fpga.yaml` | unchanged |
 | `.github/workflows/gds.yaml` | unchanged |
-| `.github/workflows/test.yaml` | Icarus Verilog 13.0, Python 3.12 (D-002) |
-| `.gitignore` | Project entries appended |
+| `.github/workflows/test.yaml` | Icarus Verilog 13.0, Python 3.12, installs `requirements.txt` (D-002) |
+| `.gitignore` | Project entries appended, change note |
 | `.vscode/extensions.json`, `.vscode/settings.json` | unchanged |
 | `docs/info.md` | Project description |
 | `info.yaml` | Project data and pinout filled in |
