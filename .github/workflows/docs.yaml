@@ -1,0 +1,21 @@
+# Based on the Tiny Tapeout GF Verilog template (Apache-2.0).
+# Modified: pdk input set to gf180mcuD.
+name: docs
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Build docs
+        uses: TinyTapeout/tt-gds-action/docs@ttgf26c
+        with:
+          pdk: gf180mcuD  # template default would check info.yaml against sky130A

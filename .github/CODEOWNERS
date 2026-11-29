@@ -1,0 +1,5 @@
+# Changes to these files need approval by Prof. Keil (ARCHITECTURE.md 9.3, CLAUDE.md).
+/hdl/weichendekoder/interfaces.py @ferdinandkeil
+/hdl/weichendekoder/timing.py @ferdinandkeil
+/ARCHITECTURE.md @ferdinandkeil
+/CLAUDE.md @ferdinandkeil

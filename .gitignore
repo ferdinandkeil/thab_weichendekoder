@@ -1,0 +1,22 @@
+# Based on the Tiny Tapeout GF Verilog template (Apache-2.0); modified: project entries appended at the end.
+.DS_Store
+.idea
+*.vcd
+*.fst
+*.fst.hier
+runs
+tt_submission
+src/user_config.json
+src/config_merged.json
+test/sim_build
+test/__pycache__/
+test/results.xml
+test/gate_level_netlist.v
+
+# Project additions
+tt/
+__pycache__/
+.pytest_cache/
+pytest-results.xml
+test/output/
+sim_build/
