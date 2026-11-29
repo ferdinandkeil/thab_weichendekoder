@@ -31,10 +31,10 @@ differ, both values are given. We do not know which of the two the MS2 follows.
 
 | Key | Document | Basis stated by the author | Notes |
 |---|---|---|---|
-| [Scorzoni] | A. Scorzoni, "The Manual of the New Märklin-Motorola Format", version 3.7, © 1995–2000. Archived: <https://web.archive.org/web/20260422044838/https://spazioinwind.libero.it/scorzoni/motorola.htm> | Observation of the data stream of the Control Unit 6021, "thoroughly verified and tested" with a sniffer program by R. Hamerling | No official Märklin specification exists according to the author (foreword). Describes the 6021, not the MS2. |
-| [Meyer] | c't editorial pages "Märklin Digital – Was Sie schon immer über die Digitalsteuerung Ihrer Modellbahn wissen wollten" (author "cm"), updated 18.05.1999: <https://www.heise.de/ct/Redaktion/cm/buch/digit_1.html> (data transmission), `digit_2.html` (addresses and data), `digit_5.html` (turnout decoders) | Märklin Central Unit and the Motorola MC145026/MC145027 encoder/decoder chips | Independent of [Scorzoni]; agrees with it where both cover the same point. |
-| [Krauss] | S. Krauß et al., "Beschreibung des mfx®-Schienensignals", version 2.3, 17.06.2017. <https://www.skrauss.de/modellbahn/Schienenformat.pdf> (German original; an English machine translation exists as `Trackprotocol.pdf`) | Observations by a private team; not an official format specification (notice) | Copyright: text may not be reproduced; only facts are cited here. |
-| [Hackaday] | S. Strassle Rojas, "Intro to Märklin Motorola", hackaday.io, 16.08.2022 | "old web pages that other Märklin DIY enthusiasts created" | Not used as a source; its pulse fractions contradict [Scorzoni] (see 3.1). |
+| [Scorzoni] | A. Scorzoni, "The Manual of the New Märklin-Motorola Format", version 3.7, © 1995–2000. Archived: <https://web.archive.org/web/20260422044838/https://spazioinwind.libero.it/scorzoni/motorola.htm> | Format of the Control Unit 6021; the author states it "has been thoroughly verified and tested" (foreword, testing by S. Chiti-Batelli); the data stream of the 6021 was analysed with a sniffer program by R. Hamerling ("Description of the sequence of packets") | No official Märklin specification exists according to the author (foreword). Describes the 6021, not the MS2. |
+| [Meyer] | c't editorial pages "Märklin Digital – Was Sie schon immer über die Digitalsteuerung Ihrer Modellbahn wissen wollten" (author "cm"), updated 18.05.1999: <https://www.heise.de/ct/Redaktion/cm/buch/digit_1.html> (data transmission), `digit_2.html` (addresses and data), `digit_5.html` (turnout decoders) | Märklin Central Unit and the Motorola MC145026/MC145027 encoder/decoder chips | A second source; agrees with [Scorzoni] where both cover the same point. |
+| [Krauss] | S. Krauß et al., "Beschreibung des mfx®-Schienensignals", version 2.3, 17.06.2017. <https://www.skrauss.de/modellbahn/Schienenformat.pdf> (German original; English machine translation: <https://www.skrauss.de/modellbahn/Trackprotocol.pdf>) | Observations by a private team; not an official format specification (notice) | Copyright: text may not be reproduced; only facts are cited here. |
+| [Hackaday] | S. Strassle Rojas, "Intro to Märklin Motorola", hackaday.io, 16.08.2022, <https://hackaday.io/project/186781-marklin-turnout-controller/log/209828-intro-to-mrklin-motorola> | "old web pages that other Märklin DIY enthusiasts created" | Not used as a source; its pulse fractions contradict [Scorzoni] (see 3.1). |
 
 ## 2. DCC
 
@@ -42,15 +42,16 @@ differ, both values are given. We do not know which of the two the MS2 follows.
 
 A bit consists of two halves separated by a zero crossing; two consecutive zero
 crossings in the same direction separate bits [RCN-210 2]. The decoder does not
-know the polarity of the first half [RCN-210 2; S-9.1 2.1].
+know the polarity of the first half [RCN-210 2; S-9.1 2, footnote 3]. To be less
+sensitive to interference, both polarities should be evaluated [RCN-210 1.2].
 
 Durations of one half bit:
 
 | Quantity | Command station output | At the track | Decoder must accept | Source |
 |---|---|---|---|---|
 | "1" half bit | 56–60 µs (nominal 58) | 55–61 µs | **52–64 µs** | [RCN-210 2.1, 5]; [S-9.1 Table 2.1: t1 55–61, tr1 52–64] |
-| Difference between the two halves of a "1" | ≤ 3 µs (transmitted) | – | **≤ 6 µs** | [RCN-210 2.1]; [S-9.1 Table 2.1: t1d, tr1d] |
-| "0" half bit, normal | 97–114 µs (RCN) / 95–123 µs (NMRA) | 95–116 µs | **90–10000 µs** | [RCN-210 2.2, 5]; [S-9.1 Table 2.1: t0, tr0, footnote 5] |
+| Difference between the two halves of a "1" | ≤ 3 µs (transmitted) | – | **≤ 6 µs** | transmitted: [RCN-210 2.1]; [S-9.1 Table 2.1: t1d]; decoder: [S-9.1 Table 2.1: tr1d] only |
+| "0" half bit, normal | 97–114 µs (RCN) / 95–123 µs (NMRA) | 95–116 µs | **90–10000 µs**; for compatibility with other protocols RCN-210 lists 119 µs as decoder maximum | [RCN-210 2.2, 5]; [S-9.1 Table 2.1: t0, tr0, footnote 5] |
 | "0" half bit, stretched (analog loco) | up to 9898 µs | up to 9900 µs | (included above) | [RCN-210 2.2, 5] |
 | Whole "0" bit | ≤ 12000 µs | | | [RCN-210 2.2]; [S-9.1 t0total] |
 
@@ -71,16 +72,16 @@ Notes:
 
 | Element | Rule | Source |
 |---|---|---|
-| Sync bits (preamble) | Command station sends **≥ 17** "1" bits (RCN) / **≥ 14** (NMRA) | [RCN-211 2.1]; [S-9.2 "Preamble"] |
-| | Decoder **must accept** a packet with ≥ 12 sync bits and **must not accept** fewer than 10 | [RCN-211 2.1]; [S-9.2] |
-| Packet start bit | "0" directly after the sync bits | [RCN-211 2.2] |
-| Bytes | 8 bits, MSB first; separated by a "0" bit | [RCN-211 1.3, 2.4] |
-| Packet end bit | "1"; may count as the first sync bit of an immediately following packet | [RCN-211 2.6]; [S-9.2 footnote 3] |
+| Sync bits (preamble) | Command station sends **≥ 17** "1" bits (RCN) / **≥ 14** (NMRA) | [RCN-211 2, item 1]; [S-9.2 "Preamble"] |
+| | Decoder **must accept** a packet with ≥ 12 sync bits and **must not accept** fewer than 10 | [RCN-211 2, item 1]; [S-9.2] |
+| Packet start bit | "0" directly after the sync bits | [RCN-211 2, item 2] |
+| Bytes | 8 bits, MSB first; separated by a "0" bit | [RCN-211 1.3; 2, items 4–5] |
+| Packet end bit | "1"; may count as the first sync bit of an immediately following packet | [RCN-211 2, item 6]; [S-9.2 footnote 3] |
 | Length | at least 3 bytes including the checksum | [RCN-211 2] |
-| Checksum | XOR of all preceding bytes; XOR over all bytes including the checksum is 0; on mismatch the decoder **must ignore** the packet | [RCN-211 2]; [S-9.2 "Error Detection Data Byte"] |
+| Checksum | XOR of all preceding bytes (any packet length); XOR over all bytes including the checksum is 0; on mismatch the decoder **must ignore** the packet | [RCN-211 2]; for 3-byte packets also [S-9.2 "Error Detection Data Byte"] |
 | After an error | after a missing/invalid separator "0", missing end bit or wrong checksum, the decoder must recognise the next sync bits as a new packet | [RCN-211 6]; [S-9.2] |
 | Non-conforming signal | a signal that does not follow RCN-210 or this structure must not be interpreted as a DCC packet | [RCN-211 1.2] |
-| Other formats | between end bit and next sync bits, other formats (e.g. MM, mfx) and switched-off track voltage are allowed; before another format the DCC signal continues ≥ 26 µs after the end bit | [RCN-211 2.6, 6]; [S-9.2] |
+| Other formats | between end bit and next sync bits, other formats (e.g. MM, mfx) and switched-off track voltage are allowed; before another format the DCC signal continues ≥ 26 µs after the end bit | [RCN-211 2, item 6; 6]; [S-9.2] |
 
 ### 2.3 Address ranges (first byte)
 
@@ -98,9 +99,11 @@ Notes:
 Special packets:
 
 - **Reset packet** `00000000 00000000 00000000`: "muss auch von den Zubehördecodern
-  beachtet werden"; all decoders return to their power-on state, and "zur
-  Vorbereitung auf den Programmiermodus sind alle Verbraucher abzuschalten"
-  [RCN-211 3, 4.1]. See open question Q1.
+  beachtet werden" (must also be observed by accessory decoders); all decoders
+  return to their power-on state, and "zur Vorbereitung auf den Programmiermodus
+  sind alle Verbraucher abzuschalten" (to prepare for programming mode, all loads
+  must be switched off) [RCN-211 3, 4.1]. All accessory decoders must support the
+  reset command [RCN-213 1.2]. See open question Q1.
 - **Idle packet** `11111111 00000000 11111111`: the decoder must not perform any
   action [RCN-211 4.2].
 
@@ -134,15 +137,22 @@ New designs must use linear addressing; the decoder itself only knows A10…A0
 253–256, 509–512, …** A capture of a turnout number like 300 cannot tell them apart.
 
 Relation to our design (to be confirmed by capture, open point O3): if the MS2
-numbers turnouts like the standard's user address, MS2 turnout n gives A = n + 3
-(`dcc_offset` = 0). Some command stations count without the offset of 4, giving
-A = n − 1; that is what `dcc_offset` = 1 is for (ARCHITECTURE.md 5.1).
+numbers turnouts like the standard's user address, MS2 turnout n gives A = n + 3.
+ARCHITECTURE.md assumes that command stations assign turnout numbers differently
+(section 2, item 3) and provides `dcc_offset` for a shift by 4 turnout numbers
+(5.1), i.e. A = n − 1. Which command stations count this way is not documented in
+the sources used here.
 
-**Switch-off behaviour.** For pure switching outputs the decoder "sollte … eine
+**Switch-off behaviour.** For pure switching outputs, the output "sollte … eine
 gewisse Zeit nach einem Aktivierungsbefehl (D = 1) automatisch wieder abgeschaltet
 werden. Diese Zeit muss konfigurierbar sein, sofern der Decoder nicht für eine
-spezifische Anwendung fest vorkonfiguriert ist." Repeated activation commands make
-the output stay on longer [RCN-213 2.1]. See open question Q2.
+spezifische Anwendung fest vorkonfiguriert ist." (should be switched off
+automatically some time after an activate command; this time must be configurable
+unless the decoder is preconfigured for a specific application). Repeated
+activate commands make the output stay on longer; if the deactivate command is
+used, it determines the switching time [RCN-213 2.1]. For decoders permanently
+connected to a turnout, a configuration option to swap the turnout position must
+be provided [RCN-213 2.1]. See open question Q2.
 
 ### 2.5 Accessory packets the decoder must ignore
 
@@ -154,7 +164,10 @@ the output stay on longer [RCN-213 2.1]. See open question Q2.
   configuration commands [RCN-214]).
 
 Distinguishing rule: a basic accessory packet has first byte `10xx-xxxx`, second
-byte bit 7 = 1, and exactly two bytes before the checksum [RCN-213 2.1–2.3].
+byte bit 7 = 1 [RCN-213 2.1–2.3], and **exactly two bytes before the checksum**:
+operating commands and configuration variable access or XPOM commands "can only be
+made via the length of the packet" [S-9.2.1 2.4, footnotes 17–20]. This matters
+for S4: a longer packet with the same first two bytes must never trigger a coil.
 
 ### 2.6 Repetition and timing between packets
 
@@ -181,6 +194,9 @@ Motorola MC145026/MC145027 chips, not the MS2. It must be confirmed by MS2 captu
   Definitions].
 - Trit values: "0" = two short pulses, "1" = two long pulses, "open" = one long and
   one short pulse [Meyer digit_1; Scorzoni Definitions].
+  For address arithmetic the trit values count as digits 0, 1 and 2 ("open" = 2),
+  with position 1 as the lowest digit (example in [Scorzoni "Address part"]:
+  address 34 = 1·27 + 0·9 + 2·3 + 1·1, sent as "1", "open", "0", "1").
 - Binary "1" = long pulse, high for 7 of 8 clock periods; binary "0" = short pulse,
   high for 1 of 8 [Scorzoni Definitions, drawing].
 - **Solenoid packets use twice the data rate of locomotive packets**; locomotive
@@ -189,7 +205,8 @@ Motorola MC145026/MC145027 chips, not the MS2. It must be confirmed by MS2 captu
 
 | Quantity | Locomotive packets | Solenoid packets | Source |
 |---|---|---|---|
-| Pulse duration (one binary position) | 208 µs | **104 µs** | [Scorzoni Definitions] |
+| Duration of one pulse | 208 µs | **104 µs** | [Scorzoni Definitions] |
+| Duration of one position (two pulses) | 416 µs | **208 µs** | derived from the line above; consistent with 2405 / 4810 bit/s [Meyer digit_1] |
 | Encoder clock (MC145026 pin 11) | 19.23 kHz | 38.48 kHz | [Meyer digit_1] |
 | Duration of a double packet | 8.8 ms | 4.4 ms | [Meyer digit_1] |
 
@@ -200,7 +217,7 @@ source; it is not used.
 
 | Position | Content | Source |
 |---|---|---|
-| 1–4 | decoder address, trinary; position 1 is the least significant trit (therefore "sent in reversed order") | [Meyer digit_2; Scorzoni "Address part"] |
+| 1–4 | decoder address, trinary; position 1 is the least significant trit, i.e. the digits are sent in the reverse of the usual written order | [Meyer digit_2; Scorzoni "Address part"] |
 | 5 | always 0 (1 would be a function decoder) | [Meyer digit_2; Scorzoni] |
 | 6, 7, 8 | coil 1…8 of the decoder, binary, position 6 = LSB | [Meyer digit_5 table; Scorzoni: D0 D1 D2, D2 = MSB] |
 | 9 | enable: 1 = coil on, 0 = coil off | [Meyer digit_2, digit_5; Scorzoni: S] |
@@ -234,18 +251,30 @@ switches off all outputs of the decoder.
 ### 3.3 Repetition
 
 - Every command is sent twice; a decoder that does not receive the same command
-  twice ignores it [Meyer digit_1; Scorzoni Definitions].
-- [Scorzoni] gives pauses only for **locomotive** packets of the 6021: t1 = 1525 µs
-  between the two copies; t2 = 4025 µs or 1025 µs after the pair, depending on DIP
-  switch 3 [Scorzoni "Function of DIP switch No. 3"]. Pauses for solenoid packets
-  are not stated; [Meyer digit_1] gives only the total of 4.4 ms per double packet.
+  twice ignores it [Meyer digit_1; Scorzoni "Description of the sequence of
+  packets"]. A double packet is packet, pause t1, the same packet again, pause t2
+  [Scorzoni Definitions].
+- [Scorzoni] gives pauses only for **locomotive** packets of the 6021:
+  t1 = 1525 µs between the two copies; after the pair t2 = 4025 µs and
+  t3 = 6025 µs with DIP switch 3 off, t2 = 1025 µs with DIP switch 3 on
+  [Scorzoni "Function of DIP switch No. 3"].
+- For **solenoid** packets [Meyer digit_1] gives only the total of 4.4 ms per
+  double packet. With 18 pulses of 104 µs per packet (1.87 ms), this leaves about
+  0.66 ms for the pause between the two copies (**derived**, not stated in a
+  source).
+- MM commands embedded in an mfx data stream, observed by [Krauss 2.2.9] on central
+  units of the mfx era: pause of negative polarity about 6.25 ms, MM command
+  (18 bits), pause about 1.57 ms, repetition, pause about 6.18 ms. The source does
+  not say whether these were locomotive or solenoid commands.
 - Solenoid commands are inserted between locomotive commands after a locomotive
   command has been sent completely [Meyer digit_1].
 
 ## 4. mfx on the same track – secondary source only
 
-The MS2 can also send mfx. Our receivers must ignore it. Everything here is
-**(secondary)** [Krauss], checked against the German original.
+The second generation of Märklin central units (Central Station 2, Mobile Station
+2) registers mfx decoders [Krauss 4.3], so mfx packets can appear on our track.
+Our receivers must ignore them. Everything here is **(secondary)** [Krauss],
+checked against the German original.
 
 - Biphase mark code, 10 kBd: every 100 µs cell starts with a polarity change; a "1"
   has an additional change in the middle (two 50 µs halves), a "0" has none
@@ -258,10 +287,12 @@ The MS2 can also send mfx. Our receivers must ignore it. Everything here is
   below about 100 ms separate MM and mfx commands [Krauss 2.1].
 
 Consequence for the DCC receiver (to be covered by test cases): an mfx "1" has
-50 µs halves, below the DCC acceptance minimum of 52 µs [RCN-210 2.1], and at most
-8 such bits follow each other, fewer than the 10 sync bits a DCC packet needs
-[RCN-211 2.1]. Optocoupler distortion could move 50 µs into the 52 µs window, so
-measurement M13 is needed.
+50 µs halves, below the DCC acceptance minimum of 52 µs [RCN-210 2.1]. With the
+stuffing rule at most 8 such bits follow each other ([Krauss 2.2.2] also says
+"mehr als 9" – more than 9 – are prevented; either way fewer than the 10 sync bits
+a DCC packet needs [RCN-211 2, item 1]). So even if optocoupler distortion moved
+50 µs into the 52 µs window, the stuffing alone prevents a valid DCC preamble.
+Measurement M13 checks the actual half-bit durations.
 
 ## 5. MS2 behaviour
 
@@ -269,14 +300,20 @@ Nothing is measured yet. See section 7.
 
 ## 6. Open questions
 
+Decisions taken on 2026-11-29 are listed in issue #11 and recorded in
+`docs/decisions.md` and ARCHITECTURE.md with the interface pull request. Until
+then, **ARCHITECTURE.md still says otherwise** in the places named below.
+
 | No. | Question | Why it matters | Status |
 |---|---|---|---|
-| Q1 | RCN-211 3/4.1 requires accessory decoders to observe the reset packet and switch off all loads. ARCHITECTURE.md 7.2 says reset packets must be ignored. Which applies? | Coil behaviour, test cases | **decided 2026-11-29:** a reset packet switches off a running coil immediately and causes no new action (ARCHITECTURE.md 7.2 to be changed, #11) |
-| Q2 | RCN-213 2.1: the automatic switch-off time "muss konfigurierbar sein, sofern der Decoder nicht … fest vorkonfiguriert ist", and repeated D = 1 extends the output time. ARCHITECTURE.md fixes `PULSE_MS` and a hard limit `MAX_PULSE_MS`. Is the decoder "fest vorkonfiguriert" in that sense, and is ignoring the extension acceptable? | Conformance statement, `CoilSequencer` | **decided 2026-11-29:** fixed-configured for solenoid turnouts; one activate command gives exactly one pulse, no extension, no multiple pulses; `REPEAT_WINDOW_MS` covers the whole MS2 repetition burst (M3). `PULSE_MS` becomes adjustable via the SPI configuration word, always below `MAX_PULSE_MS` (#11) |
+| Q1 | RCN-211 3/4.1 requires accessory decoders to observe the reset packet and switch off all loads; RCN-213 1.2 requires all decoders to support it. ARCHITECTURE.md 7.2 says reset packets must be ignored. | Coil behaviour, test cases | **Decided 2026-11-29:** a reset packet switches off a running coil immediately and causes no new action. To change: ARCHITECTURE.md 7.2; 5.1/5.2 need a way to pass the reset to `CoilSequencer` (`AccessoryCommand` cannot carry it today) (#11) |
+| Q2 | RCN-213 2.1: switch-off time configurable unless preconfigured; repeated activate commands extend the output time; option to swap the turnout position. | Conformance statement, `CoilSequencer` | **Decided 2026-11-29:** dedicated function for solenoid turnouts; one activate command gives exactly one pulse; no extension, no multiple pulses; `REPEAT_WINDOW_MS` covers the whole MS2 repetition burst (M3); no option to swap the turnout position. As a commissioning aid, `PULSE_MS` can be adjusted via an SPI configuration word from the demo board's RP2350, always below the fixed `MAX_PULSE_MS`. This is a scope change; to change: ARCHITECTURE.md 2, 5.1–5.3, 6.2 (#11). Recorded deviations from RCN-213 2.1: no extension by repetition, no position swap |
 | Q3 | Does the MS2 follow RCN (≥ 17 sync bits) or NMRA (≥ 14)? | Only informative; the decoder accepts ≥ 12 | open, M5 |
+| Q4 | In MM, the command station decides how long a coil stays on (on/off commands, [Meyer digit_5]); in our design `CoilSequencer` uses `PULSE_MS`. | `CoilSequencer`, S2 | **Decided 2026-11-29:** an off command (DCC D = 0, MM enable = 0) ends a running pulse early; without one the pulse ends after `PULSE_MS`. To change: ARCHITECTURE.md 5.2 ("feste Einschaltdauer") (#11). M2/M9 show how long the MS2 keeps a coil on |
+| Q5 | An MM off packet (enable = 0) switches off **all** outputs of the decoder address, i.e. 4 turnouts, and its coil bits have no meaning [Meyer digit_5; Scorzoni "About the trits"]. A command for a different coil of the same address also switches the running coil off [Meyer digit_5]. How is this mapped to `AccessoryCommand`, which addresses a single turnout? | `MmReceiver` interface, Q4 | open (#11) |
+| Q6 | Does a DCC deactivate command (D = 0) for one output of a pair end a running pulse on the other output of the same pair? | `CoilSequencer`, Q4 | open (#11) |
 | O3 | MS2 turnout numbering for DCC (offset, linear or non-linear) | `dcc_offset`, address tests | open, M1 |
-| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | open, M8; sources agree on structure (3.2) |
-| Q4 | In MM, the command station decides how long a coil stays on (on/off commands, [Meyer digit_5]); in our design `CoilSequencer` uses a fixed `PULSE_MS`. Does an MM off command end the pulse early, and does a missing off command matter? | `CoilSequencer`, S2 | **decided 2026-11-29:** an off command (DCC D = 0, MM enable = 0) ends a running pulse early; without one the pulse ends after `PULSE_MS` (#11). M2/M9 show how long the MS2 keeps a coil on |
+| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | open, M8; the sources agree on the structure (3.2) |
 
 ## 7. Required captures
 
@@ -294,10 +331,10 @@ least 1 MHz.
 | M5 | DCC: number of sync bits sent by the MS2 | Q3 |
 | M6 | DCC: gaps, RailCom cutout or other pauses between packets | must not count as errors |
 | M7 | DCC: other packets between commands (idle, locomotive, reset, extended) | ignore cases |
-| M8 | MM: the same turnouts as M1, both buttons; pulse widths, bit order, pauses t1/t2, off packets | O4 |
+| M8 | MM: turnouts 1, 2, 4, 5, 8, 9 and 256 (MM reaches only 64 addresses × 4 = 256 turnouts, 3.2), both buttons; pulse widths, bit order, pauses t1/t2, off packets. ARCHITECTURE.md 8 asks for a high number such as 300 also in MM; that is not reachable in MM | O4, Q5 |
 | M9 | MM: does the MS2 send an "off" packet (S = 0) after a switching command? | `CoilSequencer` |
 | M10 | Mixed operation: DCC and MM articles and an mfx locomotive at the same time; transitions between formats | protocol change test cases |
 | M11 | Levels and polarity at the optocoupler output with the actual circuit | `InputSync`, active-low assumption |
 | M12 | Track signal on MS2 stop, emergency stop and power-off of the track box | S5 |
-| M13 | mfx locomotive running: half-bit durations of mfx "1" bits behind the optocoupler | mfx rejection (section 4) |
+| M13 | mfx locomotive running: half-bit durations of mfx "1" bits behind the optocoupler, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
 | M14 | Several minutes of normal operation with locomotives and switching commands (DCC and MM) | long capture tests (ARCHITECTURE.md 8) |

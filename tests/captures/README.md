@@ -19,7 +19,9 @@ with a capture, the capture wins.
 
 - DCC and MM, each for turnouts 1, 2, 4, 5, 8, 9 and one high number (e.g. 300),
   both buttons (ARCHITECTURE.md 8)
-- **in addition turnouts 253, 254, 255, 256 and 257**: only these distinguish the
+  - MM reaches only turnouts 1–256 (`docs/protocols.md` 3.2); for MM the highest
+    capture is turnout 256
+- **DCC only: in addition turnouts 253, 254, 255, 256 and 257**: only these distinguish the
   linear from the non-linear DCC address convention; 300 gives the same packet in
   both (`docs/protocols.md` 2.4)
 - DCC and MM, each one capture of several minutes of operation with running
