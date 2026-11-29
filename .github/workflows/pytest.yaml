@@ -1,5 +1,6 @@
-# Project tests: pytest (unit and integration tests) and the export check.
-# Uses the same pinned versions as the devcontainer (requirements.txt, Python 3.12).
+# Project tests: pytest (unit and integration tests), the export check and the
+# diagram check. Uses the same pinned versions as the devcontainer
+# (requirements.txt, Python 3.12, Node.js 22.23.5, package-lock.json).
 name: pytest
 on: [push, workflow_dispatch]
 jobs:
@@ -17,6 +18,17 @@ jobs:
       - name: Install Python packages
         shell: bash
         run: pip install -r requirements.txt
+
+      - name: Setup node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.5'  # same as the devcontainer
+
+      - name: Install diagram tools
+        run: npm ci --no-audit --no-fund
+
+      - name: Check that the diagrams match their sources
+        run: python tools/render_diagrams.py --check
 
       - name: Check that src/ matches the export from hdl/
         run: python tools/export.py --check

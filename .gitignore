@@ -21,5 +21,8 @@ pytest-results.xml
 test/output/
 sim_build/
 
+# Node packages (installed with npm ci; versions in package-lock.json)
+node_modules/
+
 # Local Claude Code settings (never committed, CLAUDE.md)
 .claude/settings.local.json
