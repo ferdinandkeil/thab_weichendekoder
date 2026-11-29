@@ -2,12 +2,12 @@
 // Sources: Meyer digit_1, digit_2, digit_5; Scorzoni "About the trits", Definitions.
 {
   signal: [
-    { name: 'position', wave: '333334445', data: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] },
-    { name: 'content',  wave: '3...34..5', data: ['address (trinary)', '0', 'coil (binary)', 'on/off'] },
+    { name: 'position', wave: '333364445', data: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] },
+    { name: 'content',  wave: '3...64..5', data: ['address (trinary)', '0', 'coil (binary)', 'on/off'] },
     {},
     { name: 'transmission', wave: '5.2.5.2.', data: ['packet', 't1', 'same packet', 't2'] },
   ],
   head: { text: 'MM solenoid packet (secondary sources)' },
-  foot: { text: 'Each position = 2 pulses. Pauses t1, t2 on the MS2: capture M8. Meyer; Scorzoni.' },
+  foot: { text: 'Not to scale. Each position = 2 pulses. Pauses on the MS2: capture M8. Meyer; Scorzoni.' },
   config: { hscale: 2 },
 }

@@ -68,9 +68,11 @@ Notes:
 
 ![DCC "1" and "0" bit](diagrams/dcc_bits.svg)
 
-*Figure 1: DCC "1" and "0" bit with nominal half-bit durations; the decoder
-acceptance ranges are given in the table above. Sources: [RCN-210 2.1, 2.2, 5];
-[S-9.1 Table 2.1].*
+*Figure 1: DCC "1" and "0" bit with nominal half-bit durations, drawn with
+1 tick = 7.25 µs (a "0" half is therefore drawn as 101.5 µs). The decoder accepts
+"1" halves of 52–64 µs and "0" halves of 90–10000 µs; for compatibility with other
+protocols RCN-210 lists 119 µs as the "0" half maximum (table above). Sources:
+[RCN-210 2.1, 2.2, 5]; [S-9.1 Table 2.1].*
 
 ### 2.2 Packet structure
 
@@ -92,7 +94,8 @@ acceptance ranges are given in the table above. Sources: [RCN-210 2.1, 2.2, 5];
 ![DCC packet structure](diagrams/dcc_packet.svg)
 
 *Figure 2: Structure of a DCC packet with two bytes and checksum, as used for basic
-accessory packets (not to scale). Sources: [RCN-211 2]; [S-9.2].*
+accessory packets (not to scale). Bytes are sent MSB first. Sources:
+[RCN-211 1.3, 2]; [S-9.2].*
 
 ### 2.3 Address ranges (first byte)
 
@@ -232,8 +235,9 @@ Motorola MC145026/MC145027 chips, not the MS2. It must be confirmed by MS2 captu
 ![MM pulses and trits](diagrams/mm_pulses.svg)
 
 *Figure 4: MM long and short pulse and the three trit values (secondary sources).
-One tick is one clock period: 13 µs in solenoid packets, 26 µs in locomotive
-packets. Sources: [Scorzoni Definitions]; [Meyer digit_1].*
+One tick is 1/8 of a pulse: 13 µs in solenoid packets, 26 µs in locomotive
+packets (Scorzoni's "half clock" / "base clock"; not the MC145026 oscillator
+frequency in the table above). Sources: [Scorzoni Definitions]; [Meyer digit_1].*
 
 [Hackaday] gives other pulse fractions (1/17 and 15/17 of the bit time) without a
 source; it is not used.
@@ -250,7 +254,8 @@ source; it is not used.
 ![MM solenoid packet](diagrams/mm_solenoid_packet.svg)
 
 *Figure 5: MM solenoid packet with 9 positions of two pulses each, sent twice with
-pauses t1 and t2 (secondary sources; pause durations on the MS2 are capture M8).
+pauses t1 and t2 (not to scale; secondary sources; pause durations on the MS2
+are capture M8).
 Sources: [Meyer digit_1, digit_2, digit_5]; [Scorzoni "About the trits",
 Definitions].*
 
@@ -323,7 +328,8 @@ checked against the German original.
 
 *Figure 6: mfx biphase mark code for the bits 0 0 1 0 1 1 and the sync pattern
 0 1 1 1 0 (secondary source). The waveforms are derived from the coding rules in
-[Krauss 2.2.1]; one tick is 50 µs.*
+[Krauss 2.2.1] and agree with the drawings there; one tick is 50 µs, the first tick
+shows the level before the first cell.*
 
 Consequence for the DCC receiver (to be covered by test cases): an mfx "1" has
 50 µs halves, below the DCC acceptance minimum of 52 µs [RCN-210 2.1]. With the

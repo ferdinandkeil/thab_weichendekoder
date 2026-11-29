@@ -1,6 +1,6 @@
 // Märklin-Motorola pulses and trits (secondary sources).
 // Sources: Scorzoni, Definitions (pulse shapes, 104 µs / 208 µs); Meyer digit_1 (trits).
-// Scale: 1 tick = 1 clock = 13 µs in solenoid packets (26 µs in locomotive packets).
+// Scale: 1 tick = 1/8 of a pulse = 13 µs in solenoid packets (26 µs in locomotive packets).
 {
   signal: [
     { name: 'binary "1" (long)',  wave: 'h......l' },
@@ -11,6 +11,6 @@
     { name: 'trit "open"', wave: 'h......lhl......' },
   ],
   head: { text: 'MM pulses and trits (secondary sources)' },
-  foot: { text: 'Pulse = 8 clocks: 104 µs (solenoid), 208 µs (locomotive). Scorzoni; Meyer.' },
+  foot: { text: '1 tick = 1/8 pulse. Pulse 104 µs (solenoid), 208 µs (locomotive). Scorzoni; Meyer.' },
   config: { hscale: 2 },
 }

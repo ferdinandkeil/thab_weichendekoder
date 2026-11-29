@@ -8,5 +8,5 @@
   ],
   edge: ['A<->B 58 µs', 'B<->C 58 µs', 'C<->D 100 µs', 'D<->E 100 µs'],
   head: { text: 'DCC "1" and "0" bit (nominal half-bit durations)' },
-  foot: { text: 'Decoder accepts: "1" half 52–64 µs, "0" half 90–10000 µs. Sources: RCN-210 2.1, 2.2, 5; S-9.1 Table 2.1.' },
+  foot: { text: '1 tick = 7.25 µs ("0" half drawn as 101.5 µs). Decoder ranges: see text. RCN-210 2.1, 2.2, 5; S-9.1.' },
 }
