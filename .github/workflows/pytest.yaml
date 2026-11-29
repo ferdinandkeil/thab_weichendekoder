@@ -1,0 +1,31 @@
+# Project tests: pytest (unit and integration tests) and the export check.
+# Uses the same pinned versions as the devcontainer (requirements.txt, Python 3.12).
+name: pytest
+on: [push, workflow_dispatch]
+jobs:
+  pytest:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - name: Setup python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'  # same as the devcontainer (Ubuntu 24.04)
+
+      - name: Install Python packages
+        shell: bash
+        run: pip install -r requirements.txt
+
+      - name: Check that src/ matches the export from hdl/
+        run: python tools/export.py --check
+
+      - name: Run pytest
+        run: pytest --junitxml=pytest-results.xml
+
+      - name: Test Summary
+        uses: test-summary/action@v2.4
+        with:
+          paths: "pytest-results.xml"
+        if: always()

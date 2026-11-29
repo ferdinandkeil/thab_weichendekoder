@@ -1,3 +1,5 @@
+# Based on the Tiny Tapeout GF Verilog template (Apache-2.0).
+# Modified: Icarus Verilog 13.0 and Python 3.12 as in the devcontainer (docs/decisions.md, D-002).
 name: test
 on: [push, workflow_dispatch]
 jobs:
@@ -9,15 +11,19 @@ jobs:
         with:
           submodules: recursive
 
+      # Same Icarus Verilog build as the devcontainer and tt-gds-action/gl_test
       - name: Install iverilog
         shell: bash
-        run: sudo apt-get update && sudo apt-get install -y iverilog
+        run: |
+          wget -q https://github.com/TinyTapeout/iverilog/releases/download/v13.0/iverilog_13.0-1_amd64.deb
+          sudo apt-get update
+          sudo apt-get install -y ./iverilog_13.0-1_amd64.deb
 
       # Set Python up and install cocotb
       - name: Setup python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: '3.12'  # same as the devcontainer (Ubuntu 24.04)
 
       - name: Install Python packages
         shell: bash
