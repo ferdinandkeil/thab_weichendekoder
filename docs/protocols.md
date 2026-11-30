@@ -171,10 +171,16 @@ exist for the user addresses above 252 [RCN-213 2.1 table; S-9.2.1 Table 2.2]:
 | 257…508 | A = user + 3 | A = user + 3 |
 | 509…512 | A = 512…515 | **A = 256…259** |
 | … | | |
+| 2045…2048 | **A = 0…3** | A = 1789…1792 |
+
+In linear numbering the first four addresses A = 0…3 are reached at the end of the
+range, as user addresses 2045–2048 ("Die vier ersten Adressen (0 bis 3) können am
+Ende des Adressbereichs angesprochen werden"; table rows 2045–2048) [RCN-213 2.1].
 
 New designs must use linear addressing; the decoder itself only knows A10…A0
 [RCN-213 2.1; S-9.2.1 2.4.1]. **The two conventions only differ for user addresses
-253–256, 509–512, …** A capture of a turnout number like 300 cannot tell them apart.
+253–256, 509–512, … and 2045–2048.** A capture of a turnout number like 300 cannot
+tell them apart.
 
 Relation to our design (to be confirmed by capture, open point O3): if the MS2
 numbers turnouts like the standard's user address, MS2 turnout n gives A = n + 3.
@@ -199,9 +205,9 @@ be provided [RCN-213 2.1]. See open question Q2.
 - Extended accessory decoder packets `10AA-AAAA 0AAA-0AA1 DDDD-DDDD` (3 bytes plus
   checksum) [RCN-213 2.2; S-9.2.1 2.4.2]: not supported by us; must be ignored
   [RCN-213 1.2].
-  The address bits have the same positions as in the basic packet, with A10…A8
-  inverted (bit weights `– – A7 A6 - A5 A4 A3 A2 | – /A10 /A9 /A8 - – A1 A0 –`);
-  the first address 4 is `1000-0001 0111-0001` [RCN-213 2.2].
+  The address bits have the same positions as in the basic packet (2.4): byte 1
+  bits 5–0 = A7…A2; byte 2 bits 6–4 = A10…A8 inverted, bits 2–1 = A1…A0. The
+  first address 4 is `1000-0001 0111-0001` [RCN-213 2.2].
 - NOP `10AA-AAAA 0AAA-1AAT` [RCN-213 2.3; S-9.2.1 2.4.6]: ignored by non-RailCom decoders.
 - Any accessory packet with a length other than two bytes plus checksum (e.g.
   configuration commands [RCN-214]).
@@ -245,14 +251,17 @@ Motorola MC145026/MC145027 chips, not the MS2. It must be confirmed by MS2 captu
   high for 1 of 8 [Scorzoni Definitions, drawing]. In both drawings the high part
   comes first (clock periods 1–7 resp. 1) [Scorzoni Definitions, drawings].
 - Polarity: at rest terminal B is at about −15 V with respect to 0; during a pulse
-  the polarity changes to +15 V [Meyer digit_1]. [Scorzoni "Idle state"] agrees for
-  the idle state of the old Motorola protocol ("continuous negative voltage on the
-  track (red socket negative with respect to brown socket)"). "High" in the pulse
-  descriptions therefore means B positive.
-- Exact pulse duration: [Scorzoni Definitions] gives the clocks as 26 µs and 13 µs,
-  rounded values of 1/38400 s and 1/76800 s; the baud rates give 208.333 µs and
-  104.167 µs per pulse. 4810 bit/s per position [Meyer digit_1] gives 103.95 µs per
-  solenoid pulse (**derived**). The sources therefore span 103.95–104.167 µs; the
+  the polarity changes to +15 V [Meyer digit_1]. "High" in the pulse descriptions
+  therefore means B positive. [Scorzoni "Idle state"] describes the idle state of
+  the old Motorola protocol as "continuous negative voltage on the track (red socket
+  negative with respect to brown socket)"; which socket is terminal B is not stated
+  in the sources used here, so only [Meyer digit_1] is used for the polarity.
+- Exact pulse duration: [Scorzoni Definitions] gives both the baud rates (38400 baud
+  for locomotive, 76800 baud for solenoid packets) and the clock durations 26 µs
+  and 13 µs, which are rounded values of 1/38400 s and 1/76800 s. With 8 clocks per
+  pulse the baud rates give 208.333 µs and 104.167 µs per pulse (**derived**).
+  4810 bit/s per position [Meyer digit_1] gives 103.95 µs per solenoid pulse
+  (**derived**). The sources therefore span 103.95–104.167 µs; the
   table below uses Scorzoni's rounded values. Capture M8 decides.
 - **Solenoid packets use twice the data rate of locomotive packets**; locomotive
   decoders reject them as too fast, solenoid decoders reject locomotive packets as
