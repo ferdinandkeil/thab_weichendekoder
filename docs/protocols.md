@@ -9,7 +9,10 @@ a source is listed under *Open questions* and must not be assumed silently
 (CLAUDE.md, rule 5).
 
 Status 2026-11-29: DCC from standards; MM and mfx from secondary sources only;
-MS2 behaviour not yet measured.
+MS2 behaviour not yet measured. 2026-11-30: statements used by the test signal
+generator added (issue #19): nominal "0" half bit and polarity convention (2.1),
+the RCN-211 example packet (2.2), the address layout of extended accessory packets
+(2.5), pulse order, polarity at rest and exact pulse duration for MM (3.1).
 
 ## 1. Sources
 
@@ -65,6 +68,14 @@ Notes:
   optocoupler shift the measured half bits (measurement M4).
 - Decoders must recognise at least 95 % of addressed packets with edges of
   ≥ 2 V/µs and interference below 25 % of the amplitude [RCN-210 3].
+- Nominal half-bit durations: 58 µs for a "1" [RCN-210 2.1, 5] and **100 µs for a
+  "0"** ("In einem Nullbit beträgt die nominelle Dauer beider Hälften 100 µs")
+  [RCN-210 2.2, 5]. The test signal generator uses these as defaults.
+- Polarity convention: the phase of a bit is "positive" if the right rail (red
+  wire) is positive with respect to the left rail (black wire) in the first half
+  bit, "negative" otherwise [RCN-210 2.3]. Reception does not depend on it
+  [RCN-210 2.3]; the convention is only used to name the two levels of a
+  generated signal.
 
 ![DCC "1" and "0" bit](diagrams/dcc_bits.svg)
 
@@ -96,6 +107,13 @@ protocols RCN-210 lists 119 µs as the "0" half maximum (table above). Sources:
 *Figure 2: Structure of a DCC packet with two bytes and checksum, as used for basic
 accessory packets (not to scale). Bytes are sent MSB first. Sources:
 [RCN-211 1.3, 2]; [S-9.2].*
+
+Example given by the standard: the speed and direction command "für die 7-Bit-Adresse
+55 vorwärts mit Fahrstufe 14" (for 7-bit address 55, forward, speed step 14) is
+`11111111111111111 0 00110111 0 01100111 0 01010000 1`, shown with the minimum of
+17 sync bits [RCN-211 2, Bild 1]. Only its framing and checksum are used in this
+project; the meaning of the instruction byte is defined in RCN-212, which is not
+a source of this document.
 
 ### 2.3 Address ranges (first byte)
 
@@ -181,6 +199,9 @@ be provided [RCN-213 2.1]. See open question Q2.
 - Extended accessory decoder packets `10AA-AAAA 0AAA-0AA1 DDDD-DDDD` (3 bytes plus
   checksum) [RCN-213 2.2; S-9.2.1 2.4.2]: not supported by us; must be ignored
   [RCN-213 1.2].
+  The address bits have the same positions as in the basic packet, with A10…A8
+  inverted (bit weights `– – A7 A6 - A5 A4 A3 A2 | – /A10 /A9 /A8 - – A1 A0 –`);
+  the first address 4 is `1000-0001 0111-0001` [RCN-213 2.2].
 - NOP `10AA-AAAA 0AAA-1AAT` [RCN-213 2.3; S-9.2.1 2.4.6]: ignored by non-RailCom decoders.
 - Any accessory packet with a length other than two bytes plus checksum (e.g.
   configuration commands [RCN-214]).
@@ -215,12 +236,24 @@ Motorola MC145026/MC145027 chips, not the MS2. It must be confirmed by MS2 captu
   Each position is two pulses, so a packet is 18 pulses [Meyer digit_1; Scorzoni
   Definitions].
 - Trit values: "0" = two short pulses, "1" = two long pulses, "open" = one long and
-  one short pulse [Meyer digit_1; Scorzoni Definitions].
+  one short pulse [Meyer digit_1; Scorzoni Definitions], the long one first ("a long
+  pulse followed by a short pulse") [Scorzoni Definitions].
   For address arithmetic the trit values count as digits 0, 1 and 2 ("open" = 2),
   with position 1 as the lowest digit (example in [Scorzoni "Address part"]:
   address 34 = 1·27 + 0·9 + 2·3 + 1·1, sent as "1", "open", "0", "1").
 - Binary "1" = long pulse, high for 7 of 8 clock periods; binary "0" = short pulse,
-  high for 1 of 8 [Scorzoni Definitions, drawing].
+  high for 1 of 8 [Scorzoni Definitions, drawing]. In both drawings the high part
+  comes first (clock periods 1–7 resp. 1) [Scorzoni Definitions, drawings].
+- Polarity: at rest terminal B is at about −15 V with respect to 0; during a pulse
+  the polarity changes to +15 V [Meyer digit_1]. [Scorzoni "Idle state"] agrees for
+  the idle state of the old Motorola protocol ("continuous negative voltage on the
+  track (red socket negative with respect to brown socket)"). "High" in the pulse
+  descriptions therefore means B positive.
+- Exact pulse duration: [Scorzoni Definitions] gives the clocks as 26 µs and 13 µs,
+  rounded values of 1/38400 s and 1/76800 s; the baud rates give 208.333 µs and
+  104.167 µs per pulse. 4810 bit/s per position [Meyer digit_1] gives 103.95 µs per
+  solenoid pulse (**derived**). The sources therefore span 103.95–104.167 µs; the
+  table below uses Scorzoni's rounded values. Capture M8 decides.
 - **Solenoid packets use twice the data rate of locomotive packets**; locomotive
   decoders reject them as too fast, solenoid decoders reject locomotive packets as
   too slow [Meyer digit_1, digit_5; Scorzoni Definitions].
