@@ -90,6 +90,12 @@ Conventions used in this section:
 - MM statements come from secondary sources (`docs/protocols.md` 3); they are
   hypotheses until capture M8 confirms them. If a capture disagrees, the capture
   wins and these test cases are updated.
+- The MM pulse durations 104 µs and 208 µs use Scorzoni's clock durations of
+  13 µs and 26 µs, which are rounded: the baud rates given in the same section
+  (76800 and 38400 Bd) give 104.167 µs and 208.333 µs per pulse, i.e. 1875 µs
+  instead of 1872 µs per solenoid packet (0.16 %) [Scorzoni Definitions]. The
+  generator uses the rounded values; capture M8 decides. Found by the
+  independent derivation of the expected values (issue #19).
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
