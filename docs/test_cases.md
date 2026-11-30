@@ -81,45 +81,107 @@ Conventions used in this section:
 
 - A waveform is a sequence of segments (level, duration in ns). Level 1 is the
   positive and level 0 the negative track polarity. For DCC, "positive" is the
-  phase defined in [RCN-210 2.3] (V(R) > V(L) in the first half bit); for MM it is
-  terminal B positive with respect to 0 [Meyer digit_1]. The level at `ui_in[0]`
-  behind the optocoupler is a separate mapping (TC-GEN-16).
+  phase defined in [RCN-210 2.3] (right rail positive in the first half bit); for
+  MM it is terminal B positive with respect to 0 [Meyer digit_1] (both in
+  `docs/protocols.md` 2.1 and 3.1). The level at `ui_in[0]` behind the optocoupler
+  is a separate mapping (TC-GEN-16).
+- Levels, bits and durations are integers; durations and times are nanoseconds.
 - DCC bits are written MSB first as in [RCN-211 2]; "S" and "L" denote a short
   and a long MM pulse.
 - MM coil index = coil number of [Meyer digit_5] minus 1 (0…7).
 - MM statements come from secondary sources (`docs/protocols.md` 3); they are
   hypotheses until capture M8 confirms them. If a capture disagrees, the capture
   wins and these test cases are updated.
-- The MM pulse durations 104 µs and 208 µs use Scorzoni's clock durations of
-  13 µs and 26 µs, which are rounded: the baud rates given in the same section
-  (76800 and 38400 Bd) give 104.167 µs and 208.333 µs per pulse, i.e. 1875 µs
-  instead of 1872 µs per solenoid packet (0.16 %) [Scorzoni Definitions]. The
-  generator uses the rounded values; capture M8 decides. Found by the
-  independent derivation of the expected values (issue #19).
+- The MM pulse durations 104 µs and 208 µs are Scorzoni's rounded values. The
+  sources span 103.95–104.167 µs per solenoid pulse (`docs/protocols.md` 3.1),
+  i.e. −0.05 % to +0.16 %. The generator uses the rounded values; capture M8
+  decides. The spread was found by the independent derivation of the expected
+  values and the independent review (issue #19).
+- Expected values marked "derived by hand" were worked out from the named
+  source without the generator and were confirmed by the independent derivation
+  or review (issue #19).
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
 | TC-GEN-01 | DCC bit timing, nominal | Bits `1`, `0`, start level 1, default timing | Segments (1, 58000), (0, 58000), (1, 100000), (0, 100000) ns; every bit starts with the same level, so two consecutive zero crossings in the same direction separate the bits | [RCN-210 2, 2.1, 2.2, 5] (nominal half bits 58 µs and 100 µs) | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-02 | DCC start polarity | As TC-GEN-01 with start level 0 | Same durations, every level inverted | [RCN-210 2] (decoder does not know the polarity of the first half), [RCN-210 2.3] | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-03 | DCC half-bit durations at and outside the tolerance limits | Bits `1 1 0 0 1 0`, per-bit overrides: bit 0 halves (52000, 64000), bit 1 (51000, 65000), bit 2 (90000, 10000000), bit 3 (89000, 100000), bit 4 (58000, 64000) (asymmetric), bit 5 (100000, 9900000) (stretched second half) | Each overridden half has exactly the given duration and level; bits without override keep the nominal durations | [RCN-210 2.1, 2.2, 5] (decoder input limits 52–64 µs and 90–10000 µs, stretched "0") | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-04 | DCC packet framing and checksum | Data bytes `00110111`, `01100111`, 17 sync bits, checksum computed | Bit sequence `11111111111111111 0 00110111 0 01100111 0 01010000 1` | [RCN-211 2, Bild 1] (example: address 55, forward, speed step 14) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-03 | DCC half-bit durations at and outside the tolerance limits | (a) Bits `1 1 0 0 1 0`, per-bit overrides: bit 0 halves (52000, 64000), bit 1 (51000, 65000), bit 2 (90000, 10000000), bit 3 (89000, 100000), bit 4 (58000, 64000), bit 5 (100000, 9900000). (b) Bits `1 0 1`, override bit 1 (95000, 96000) | Each overridden half has exactly the given duration and level; bits without override keep the nominal durations. Notes for later receiver test cases: in bit 0 each half is at a limit, but the halves differ by 12 µs, more than the 6 µs a decoder must accept, so it is **not** a "must accept" bit; bit 4 differs by exactly 6 µs; bit 5 is a "0" with a stretched second half | [RCN-210 2.1, 2.2, 5] (decoder input limits 52–64 µs and 90–10000 µs, stretched "0", 95 µs minimum at the track); [S-9.1 Table 2.1: tr1d] via `docs/protocols.md` 2.1 (6 µs) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-04 | DCC packet framing and checksum | Data bytes `00110111`, `01100111`; (a) 17 sync bits; (b) number of sync bits not given | (a) and (b): bit sequence `11111111111111111 0 00110111 0 01100111 0 01010000 1`; the default number of sync bits is 17. This is also the 7-bit locomotive ignore case | [RCN-211 2, Bild 1] (example for 7-bit address 55, `docs/protocols.md` 2.2); [RCN-211 2, item 1] (≥ 17 sent) | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-05 | DCC number of sync bits | Data bytes as TC-GEN-04 with 9, 10, 12 and 17 sync bits | The sequence starts with exactly 9, 10, 12 or 17 `1` bits, followed by the packet start bit `0` | [RCN-211 2, item 1] (≥ 12 accepted, < 10 rejected, ≥ 17 sent) | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-06 | DCC wrong checksum on request | Data bytes as TC-GEN-04, checksum given explicitly as `01010001` | The checksum byte in the sequence is `01010001`; XOR over all three bytes is not 0 | [RCN-211 2] (checksum rule; decoder must ignore on mismatch) | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-07 | DCC packet without end bit | Data bytes as TC-GEN-04, end bit omitted | The sequence of TC-GEN-04 without its last `1` bit | [RCN-211 2, item 6] (end bit); ARCHITECTURE.md 7.2 (incomplete packet) | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-08 | DCC basic accessory address encoding | Basic accessory packet for A10…A0 = 4, 5, 8, 255, 256, 259, 260, 511, 512, 2047, 0, 3, each with D and R in all four combinations | Bytes, linear column of the table: 4 → `1000-0001 1111-D00R`; 5 → `1000-0001 1111-D01R`; 8 → `1000-0010 1111-D00R`; 255 → `1011-1111 1111-D11R`; 256 → `1000-0000 1110-D00R`; 259 → `1000-0000 1110-D11R`; 260 → `1000-0001 1110-D00R`; 511 → `1011-1111 1110-D11R`; 512 → `1000-0000 1101-D00R`; 2047 → `1011-1111 1000-D11R`; 0 → `1000-0000 1111-D00R`; 3 → `1000-0000 1111-D11R` | [RCN-213 2.1] (both address tables) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-06 | DCC wrong checksum on request | Data bytes as TC-GEN-04, checksum given explicitly as (a) `01010001`, (b) `00000000` | The given checksum byte appears verbatim before the end bit: (a) `… 0 01010001 1`, (b) `… 0 00000000 1`; XOR over all three bytes is not 0 | [RCN-211 2] (checksum rule; decoder must ignore on mismatch) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-07 | DCC incomplete or too short packet on request | (a) Data bytes as TC-GEN-04, end bit omitted. (b) One data byte `1000-0001` with an explicit request for a short packet | (a) The sequence of TC-GEN-04 without its last `1` bit. (b) `11111111111111111 0 10000001 0 10000001 1` (one data byte and its checksum, 2 bytes, below the minimum of 3). Without the explicit request, (b) is an error (TC-GEN-12) | [RCN-211 2, item 6] (end bit); [RCN-211 2] (at least 3 bytes, `docs/protocols.md` 2.2); ARCHITECTURE.md 7.2 (incomplete packet) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-08 | DCC basic accessory address encoding | Basic accessory packet for A10…A0 (user address in brackets, linear numbering) = 4 (1), 5 (2), 8 (5), 255 (252), 256 (253), 259 (256), 260 (257), 511 (508), 512 (509), 2047 (2044), 0 (2045), 3 (2048), each with D and R in all four combinations | Bytes as in the RCN-213 2.1 tables: 4 → `1000-0001 1111-D00R`; 5 → `1000-0001 1111-D01R`; 8 → `1000-0010 1111-D00R`; 255 → `1011-1111 1111-D11R`; 256 → `1000-0000 1110-D00R`; 259 → `1000-0000 1110-D11R`; 260 → `1000-0001 1110-D00R`; 511 → `1011-1111 1110-D11R`; 512 → `1000-0000 1101-D00R`; 2047 → `1011-1111 1000-D11R`; 0 → `1000-0000 1111-D00R`; 3 → `1000-0000 1111-D11R`. The bytes depend only on A10…A0; the user address only helps to find the table row | [RCN-213 2.1] (both address tables) | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-09 | DCC D and R bits | Basic accessory packet A = 4 with (D, R) = (1, 0) and (0, 1) | Bytes `1000-0001 1111-1000` and `1000-0001 1111-0001`; checksums `0111-1001` and `0111-0000` | [RCN-213 2.1] (D = byte 2 bit 3, R = byte 2 bit 0); [RCN-211 2] (checksum) | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-10 | DCC extended accessory packet (ignore case) | Extended accessory packet A = 4, data `0000-0000` | Bytes `1000-0001 0111-0001 0000-0000` | [RCN-213 2.2] (first extended address 4 = `1000-0001 0111-0001`) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-10 | DCC extended accessory packet (ignore case) | (a) A = 4, data `0000-0000`. (b) A = 1365 (A10…A8 = `101`, A7…A2 = `010101`, A1 A0 = `01`), data `1100-1010` | (a) `1000-0001 0111-0001 0000-0000`. (b) `1001-0101 0010-0011 1100-1010` (derived by hand from the bit weights) | [RCN-213 2.2] (first extended address 4 = `1000-0001 0111-0001`; bit weights, `docs/protocols.md` 2.5) | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-11 | DCC idle and reset packets (ignore and reset cases) | Idle packet and reset packet with computed checksum | Idle: `0 11111111 0 00000000 0 11111111 1` after the sync bits; reset: `0 00000000 0 00000000 0 00000000 1` after the sync bits | [RCN-211 4.1, 4.2] | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-12 | DCC invalid generator input | Basic accessory packet with A = −1 or 2048, D or R = 2; data byte 256 | The generator raises an error instead of producing a signal | [RCN-213 2.1] (11-bit address, one-bit D and R); issue #19 | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-13 | Glitch insertion | Waveform of TC-GEN-01, glitch at 20000 ns with width 2000 ns; second glitch across the edge at 58000 ns (start 57000 ns, width 2000 ns) | Level inverted exactly in [20000, 22000) and [57000, 59000); unchanged elsewhere; total duration unchanged | ARCHITECTURE.md 7.2 (interference pulses); issue #19 | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-12 | DCC invalid generator input | Basic accessory A = −1, 2048 or 4.0; D = 2 or 1.0; R = 2; extended accessory A = 2048 or data 256; data byte 256 or −1; no data byte (empty list or empty iterator); one data byte without request for a short packet; −1 sync bits; checksum 256; start level 2; bit value 2 or 1.0; half-bit override for a bit index beyond the sequence | The generator raises an error instead of producing a signal | [RCN-213 2.1, 2.2] (11-bit address, one-bit D and R, 8-bit data); [RCN-211 2] (at least 3 bytes); issue #19 (integer values) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-13 | Glitch insertion | Waveform of TC-GEN-01, glitch at 20000 ns with width 2000 ns; second glitch across the edge at 58000 ns (start 57000 ns, width 2000 ns) | Level inverted exactly in [20000, 22000) and [57000, 59000); unchanged elsewhere; total duration unchanged; merged segments (1, 20000), (0, 2000), (1, 35000), (0, 1000), (1, 1000), (0, 57000), (1, 100000), (0, 100000). A glitch that starts or ends exactly on an edge is rejected (TC-GEN-18), because it would move the edge instead of adding a pulse | ARCHITECTURE.md 7.2 (interference pulses); issue #19 | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-14 | Truncation | Waveform of TC-GEN-01 truncated at 150000 ns | Segments (1, 58000), (0, 58000), (1, 34000); total duration 150000 ns | ARCHITECTURE.md 7.2 (aborted packet); issue #19 | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-15 | Edge list | Waveform (1, 58000), (0, 58000), (0, 100000), (1, 100000), start time 0 | Edge list (0, 1), (58000, 0), (216000, 1); end time 316000; integer nanoseconds; adjacent segments with the same level merged | Issue #19 (output format) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-15 | Edge list | Waveform (1, 58000), (0, 58000), (0, 100000), (1, 100000) with start time (a) 0, (b) 1000 | (a) Edge list (0, 1), (58000, 0), (216000, 1); end time 316000. (b) (1000, 1), (59000, 0), (217000, 1); end time 317000. Integer nanoseconds; adjacent segments with the same level merged; the first entry is the level at the start time, not necessarily an edge; the last level holds until the end time, there is no entry at the end time | Issue #19 (output format) | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-16 | Mapping to the input pin | Waveform of TC-GEN-01 mapped with "active low" | Every level inverted, all times unchanged; mapping with "active high" leaves it unchanged | ARCHITECTURE.md 5.3 (`ui_in[0]` active low; to be confirmed by capture M11); issue #19 | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-20 | MM pulse shapes (secondary) | One long and one short pulse at solenoid rate and at locomotive rate | Solenoid: long = (1, 91000), (0, 13000); short = (1, 13000), (0, 91000). Locomotive: long = (1, 182000), (0, 26000); short = (1, 26000), (0, 182000) | [Scorzoni Definitions] (pulse 8 clocks of 13 µs / 26 µs; long high for 7, short for 1 clock, high part first) | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-21 | MM polarity at rest (secondary) | Solenoid double packet, any content | The level before the first pulse, in the pauses and after the last pulse is 0; every pulse starts with level 1 | [Meyer digit_1] (terminal B at about −15 V at rest, +15 V during a pulse) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-17 | DCC complete packet as waveform | (a) Basic accessory packet A = 4, D = 1, R = 0 (bytes of TC-GEN-09), 17 sync bits, start level 1, default timing. (b) The same data bytes with start level 0, 12 sync bits, checksum given as `0000-0000`, no end bit, override of bit 13 (first bit of byte 1) with (52000, 64000) | Reference vectors V1 and V2 below: bit sequence, number of segments, total duration and the listed entries of the edge list | [RCN-210 2, 2.1, 2.2]; [RCN-211 2]; [RCN-213 2.1]; values derived by hand from TC-GEN-01, -03, -06, -07 and -09 | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-18 | Invalid waveform input | Level 2, `True` or 1.0; duration 0, −5, 1.5 or `True`; truncation at 0 or after the end; glitch starting before 0, ending after the end or with width 0; glitch starting at 58000 or ending at 58000 (an edge) in the waveform of TC-GEN-01; edge list with start time −1 or 0.5; unknown pin mapping | The generator raises an error. With an explicit permission to touch an edge, the glitch at 58000 with width 2000 gives (1, 60000), (0, 56000), (1, 100000), (0, 100000), i.e. the edge moves by 2 µs | Issue #19 (integer nanoseconds); ARCHITECTURE.md 7.2 (interference pulses must be pulses) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-19 | DCC packet with three data bytes (14-bit locomotive address range, ignore case) | Data bytes `1100-0011`, `1110-1000`, `0110-0111` | `11111111111111111 0 11000011 0 11101000 0 01100111 0 01001100 1` (checksum derived by hand). First byte 195 lies in the 14-bit locomotive range 192–231. Locomotive packets are built from raw bytes; the generator has no function that encodes locomotive commands | [RCN-211 2] (framing, checksum over any length); [RCN-211 3] (address ranges, `docs/protocols.md` 2.3); instruction byte taken from [RCN-211 2, Bild 1] | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-20 | MM pulse shapes (secondary) | One long and one short pulse at solenoid rate and at locomotive rate | Solenoid: long = (1, 91000), (0, 13000); short = (1, 13000), (0, 91000). Locomotive: long = (1, 182000), (0, 26000); short = (1, 26000), (0, 182000) | [Scorzoni Definitions] (pulse 8 clocks of 13 µs / 26 µs; long high for 7, short for 1 clock, high part first; `docs/protocols.md` 3.1) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-21 | MM polarity at rest (secondary) | (a) Solenoid double packet of TC-GEN-26. (b) Rest of 500000 ns followed by the solenoid packet of TC-GEN-24 | (a) Every pulse starts with level 1 (shown in full by TC-GEN-28); both pauses have level 0; the waveform ends with level 0. (b) Edge list starts with (0, 0), then (500000, 1). A packet waveform starts with the high part of its first pulse: the level before it is not part of the packet, and the test or caller puts rest level in front (needed after DCC, see note) | [Meyer digit_1] (terminal B at about −15 V at rest, +15 V during a pulse; `docs/protocols.md` 3.1). Note: the transition from DCC to MM without pause (ARCHITECTURE.md 7.2) gets its own test case once measurement M10 shows it | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-22 | MM trits (secondary) | Trits `0`, `1`, open | `0` → S S; `1` → L L; open → L S | [Meyer digit_1]; [Scorzoni Definitions] | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-23 | MM address trits (secondary) | Address values 34, 0 and 80 | 34 → trits 1, open, 0, 1 (pulses L L, L S, S S, L L); 0 → 0, 0, 0, 0; 80 → open, open, open, open | [Scorzoni "Address part"] (example 34 = 1·27 + 0·9 + 2·3 + 1·1, sent with the lowest digit first, open = 2) | `tests/unit/test_siggen.py` (unit) |
 | TC-GEN-24 | MM solenoid packet layout (secondary) | Solenoid packet address 34, coil index 1, enable 1; coil index 6, enable 0 | Positions 1–9: 1, open, 0, 1, 0, 1, 0, 0, 1 → pulses `LL LS SS LL SS LL SS SS LL`; coil index 6 sets positions 6, 7, 8 to 0, 1, 1 and position 9 to 0 | [Meyer digit_2, digit_5 table "Weichenspulenauswahl"]; [Scorzoni "About the trits"] | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-25 | MM packet duration (secondary) | One solenoid packet and one locomotive packet | 18 pulses; durations 1872000 ns and 3744000 ns | [Scorzoni Definitions] (104 µs / 208 µs per pulse, 18 pulses per packet) | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-26 | MM double packet (secondary) | Solenoid packet of TC-GEN-24, pauses t1 = 600000 ns, t2 = 2000000 ns | Packet, level 0 for t1, identical packet, level 0 for t2; total duration 2 · 1872000 + 600000 + 2000000 ns. The generator has no default for t1 and t2: they are open until capture M8 | [Scorzoni Definitions] ("double packet"); `docs/protocols.md` 3.3 (pause values not known for MS2 solenoid packets) | `tests/unit/test_siggen.py` (unit) |
-| TC-GEN-27 | MM invalid generator input | Address −1 or 81, coil index 8, enable 2, trit value 3 | The generator raises an error instead of producing a signal | [Scorzoni "Address part"] (81 addresses); [Meyer digit_5] (8 coils); issue #19 | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-25 | MM packet duration (secondary) | One solenoid packet at solenoid rate and at locomotive rate | 18 pulses; durations 1872000 ns and 3744000 ns. The data rate has no default and must always be given, because it is what separates solenoid from locomotive packets | [Scorzoni Definitions] (104 µs / 208 µs per pulse, 18 pulses per packet); `docs/protocols.md` 3.1 (data rate) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-26 | MM double packet (secondary) | (a) Solenoid packet of TC-GEN-24 at solenoid rate, pauses t1 = 600000 ns, t2 = 2000000 ns. (b) The same positions at locomotive rate, t1 = 1525000 ns, t2 = 4025000 ns | Packet, level 0 for t1, identical packet, level 0 for t2; each packet equal to reference vector V3 (a) or V4 (b); 74 segments; total duration (a) 2 · 1872000 + 600000 + 2000000 = 6344000 ns, (b) 2 · 3744000 + 1525000 + 4025000 = 13038000 ns. t1 and t2 are counted from the end of the 18th pulse period, so the time at level 0 after the last high part is longer by the low part of the last pulse (13 µs after a long, 91 µs after a short pulse at solenoid rate). The generator has no default for t1, t2 and the data rate | [Scorzoni Definitions] ("double packet"); [Scorzoni "Function of DIP switch No. 3"] (locomotive pauses 1525 µs and 4025 µs, used only as example values); `docs/protocols.md` 3.3 (solenoid pause values not known, capture M8) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-27 | MM invalid generator input | Address −1, 81 or 4.0; coil index −1 or 8; enable 2; trit value 3 or 1.0; 8 or 10 positions; pulse value 2; pulse duration 100001 ns (not divisible into 8 clocks) or 0; data rate or pauses not given | The generator raises an error instead of producing a signal | [Scorzoni "Address part"] (81 addresses); [Meyer digit_5] (8 coils); [Scorzoni Definitions] (8 clocks per pulse, 9 positions); issue #19 | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-28 | MM complete packet as waveform (secondary) | Solenoid packet of TC-GEN-24 at solenoid rate | Reference vector V3 below, all 36 segments | [Scorzoni Definitions]; [Meyer digit_1]; values derived by hand from TC-GEN-20 and TC-GEN-24 | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-29 | Joining many waveforms | (a) Join the waveforms of TC-GEN-01, TC-GEN-02 and TC-GEN-14 in one step. (b) Join 2000 copies of reference vector V1 in one step | (a) Same segments as joining them one after the other with "+". (b) 180000 segments, total duration 2000 · 6480000 = 12960000000 ns | Issue #19 (long sequences for the safety tests, ARCHITECTURE.md 7.1) | `tests/unit/test_siggen.py` (unit) |
+| TC-GEN-30 | Independence from the HDL sources | Import the generator in a fresh Python interpreter | No module of `amaranth` or of `hdl/weichendekoder` is loaded | ARCHITECTURE.md 7.3 ("unabhängig vom HDL-Code") | `tests/unit/test_siggen.py` (unit) |
+
+#### GEN reference vectors
+
+Literal expected values for complete packets. Times in ns. A DCC "1" bit is
+(L, 58000), (¬L, 58000) and a "0" bit (L, 100000), (¬L, 100000), where L is the
+start level (TC-GEN-01, TC-GEN-02).
+
+**V1** (TC-GEN-17 a): basic accessory A = 4, D = 1, R = 0, 17 sync bits, start
+level 1.
+
+```
+bits:      11111111111111111 0 10000001 0 11111000 0 01111001 1
+           45 bits: 30 × "1", 15 × "0"
+segments:  90, no two adjacent segments with the same level
+duration:  30 · 116000 + 15 · 200000 = 6480000
+edges:     (0, 1), (58000, 0), (116000, 1), …
+           start bit:          (1972000, 1), (2072000, 0)
+           last two bits:      (6248000, 1), (6306000, 0), (6364000, 1), (6422000, 0)
+           end time 6480000
+```
+
+**V2** (TC-GEN-17 b): same data bytes, start level 0, 12 sync bits, checksum
+`0000-0000`, no end bit, bit 13 overridden with (52000, 64000).
+
+```
+bits:      111111111111 0 10000001 0 11111000 0 00000000
+           39 bits: 19 × "1", 20 × "0"
+segments:  78
+duration:  19 · 116000 + 20 · 200000 = 6204000
+edges:     (0, 0), (58000, 1), …
+           bit 13:             (1592000, 0), (1644000, 1), next bit (1708000, 0)
+           last bit:           (6004000, 0), (6104000, 1)
+           end time 6204000
+```
+
+**V3** (TC-GEN-28, TC-GEN-26 a): MM solenoid packet address 34, coil index 1,
+enable 1, solenoid rate; pulses `LL LS SS LL SS LL SS SS LL`.
+
+```
+(1, 91000), (0, 13000),  (1, 91000), (0, 13000),    position 1: "1"
+(1, 91000), (0, 13000),  (1, 13000), (0, 91000),    position 2: open
+(1, 13000), (0, 91000),  (1, 13000), (0, 91000),    position 3: "0"
+(1, 91000), (0, 13000),  (1, 91000), (0, 13000),    position 4: "1"
+(1, 13000), (0, 91000),  (1, 13000), (0, 91000),    position 5: 0
+(1, 91000), (0, 13000),  (1, 91000), (0, 13000),    position 6: 1
+(1, 13000), (0, 91000),  (1, 13000), (0, 91000),    position 7: 0
+(1, 13000), (0, 91000),  (1, 13000), (0, 91000),    position 8: 0
+(1, 91000), (0, 13000),  (1, 91000), (0, 13000),    position 9: 1
+```
+
+**V4** (TC-GEN-26 b): the positions of V3 at locomotive rate: every 91000 of V3
+becomes 182000 and every 13000 becomes 26000.
