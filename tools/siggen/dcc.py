@@ -3,16 +3,21 @@
 
 Builds DCC packets from bytes and turns bit sequences into waveforms. Every
 constant names its source; see ``docs/protocols.md`` section 2 and the test
-cases TC-GEN-01 to TC-GEN-12 in ``docs/test_cases.md``.
+cases TC-GEN-01 to TC-GEN-12, TC-GEN-17 and TC-GEN-19 in ``docs/test_cases.md``.
+
+Locomotive packets are built from raw bytes with :func:`packet_bits` or
+:func:`packet_waveform`; there is no function that encodes locomotive commands
+(TC-GEN-19), because their instruction bytes are not documented in
+``docs/protocols.md``.
 
 This module is independent of the HDL sources (ARCHITECTURE.md 7.3).
 """
 
 from __future__ import annotations
 
-from typing import Iterable, Mapping, Sequence
+from typing import Iterable, Mapping
 
-from .waveform import Waveform
+from .waveform import Waveform, is_int
 
 __all__ = [
     "ONE_HALF_NS",
@@ -40,19 +45,22 @@ IDLE = (0xFF, 0x00)
 #: Reset packet data bytes; the checksum is ``0x00`` [RCN-211 4.1].
 RESET = (0x00, 0x00)
 
+#: A packet has at least 3 bytes including the checksum [RCN-211 2], i.e. at
+#: least 2 data bytes.
+_MIN_DATA_BYTES = 2
 #: Largest 11-bit accessory address A10...A0 [RCN-213 2.1].
 _MAX_ACCESSORY_ADDRESS = 0x7FF
 
 
-def _check_byte(value: int) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 0xFF:
-        raise ValueError(f"byte value must be 0..255, got {value!r}")
+def _check_byte(value) -> int:
+    if not is_int(value) or not 0 <= value <= 0xFF:
+        raise ValueError(f"byte value must be an integer 0..255, got {value!r}")
     return value
 
 
-def _check_bit(name: str, value: int) -> int:
-    if value not in (0, 1) or isinstance(value, bool):
-        raise ValueError(f"{name} must be 0 or 1, got {value!r}")
+def _check_bit(name: str, value) -> int:
+    if not is_int(value) or value not in (0, 1):
+        raise ValueError(f"{name} must be the integer 0 or 1, got {value!r}")
     return value
 
 
@@ -70,25 +78,36 @@ def _byte_bits(value: int) -> list[int]:
 
 
 def packet_bits(
-    data: Sequence[int],
+    data: Iterable[int],
     *,
     sync_bits: int = SYNC_BITS,
     check: int | None = None,
     end_bit: bool = True,
+    allow_short: bool = False,
 ) -> list[int]:
     """Bit sequence of a DCC packet [RCN-211 2].
 
     ``sync_bits`` ones, packet start bit ``0``, then every data byte and the
     checksum byte, each preceded by a ``0``, then the end bit ``1``.
 
-    ``check`` overrides the computed checksum (TC-GEN-06); ``end_bit=False``
-    omits the end bit (TC-GEN-07). ``sync_bits`` may be set below the standard
-    minimum to test rejection (TC-GEN-05).
+    Deliberate violations must be asked for explicitly:
+
+    - ``check`` replaces the computed checksum (TC-GEN-06)
+    - ``end_bit=False`` omits the end bit (TC-GEN-07)
+    - ``sync_bits`` below the standard minimum (TC-GEN-05)
+    - ``allow_short=True`` allows a single data byte, i.e. a packet of 2 bytes
+      below the minimum of 3 (TC-GEN-07); without it this is an error
     """
+    data = list(data)
     if not data:
-        raise ValueError("a packet needs at least one data byte")
-    if sync_bits < 0:
-        raise ValueError(f"sync_bits must not be negative, got {sync_bits}")
+        raise ValueError("a packet needs data bytes")
+    if len(data) < _MIN_DATA_BYTES and not allow_short:
+        raise ValueError(
+            f"a packet has at least {_MIN_DATA_BYTES} data bytes plus checksum "
+            "[RCN-211 2]; pass allow_short=True to produce a short packet deliberately"
+        )
+    if not is_int(sync_bits) or sync_bits < 0:
+        raise ValueError(f"sync_bits must be a non-negative integer, got {sync_bits!r}")
     data = [_check_byte(b) for b in data]
     check = checksum(data) if check is None else _check_byte(check)
 
@@ -116,7 +135,8 @@ def bits_waveform(
     direction separate the bits (TC-GEN-01, TC-GEN-02).
 
     ``overrides`` maps a bit index to the durations of its first and second
-    half, for tolerance, asymmetry and stretched-zero tests (TC-GEN-03).
+    half, for tolerance, asymmetry and stretched-zero tests (TC-GEN-03). An
+    index beyond the sequence is an error.
     """
     _check_bit("start_level", start_level)
     overrides = dict(overrides or {})
@@ -137,26 +157,28 @@ def bits_waveform(
 
 
 def packet_waveform(
-    data: Sequence[int],
+    data: Iterable[int],
     *,
     sync_bits: int = SYNC_BITS,
     check: int | None = None,
     end_bit: bool = True,
+    allow_short: bool = False,
     **waveform_args,
 ) -> Waveform:
-    """Waveform of a complete DCC packet; combines :func:`packet_bits` and
-    :func:`bits_waveform`."""
-    bits = packet_bits(data, sync_bits=sync_bits, check=check, end_bit=end_bit)
+    """Waveform of a complete DCC packet (TC-GEN-17).
+
+    Combines :func:`packet_bits` and :func:`bits_waveform`; the bit indices in
+    ``overrides`` count from the first sync bit.
+    """
+    bits = packet_bits(
+        data, sync_bits=sync_bits, check=check, end_bit=end_bit, allow_short=allow_short
+    )
     return bits_waveform(bits, **waveform_args)
 
 
-def _check_address(address: int) -> int:
-    if (
-        not isinstance(address, int)
-        or isinstance(address, bool)
-        or not 0 <= address <= _MAX_ACCESSORY_ADDRESS
-    ):
-        raise ValueError(f"accessory address must be 0..2047, got {address!r}")
+def _check_address(address) -> int:
+    if not is_int(address) or not 0 <= address <= _MAX_ACCESSORY_ADDRESS:
+        raise ValueError(f"accessory address must be an integer 0..2047, got {address!r}")
     return address
 
 
@@ -188,6 +210,7 @@ def basic_accessory(address: int, activate: int, output: int) -> tuple[int, int]
 
 def extended_accessory(address: int, data: int) -> tuple[int, int, int]:
     """Data bytes ``10AA-AAAA 0AAA-0AA1 DDDD-DDDD`` of an extended accessory
-    packet [RCN-213 2.2]."""
+    packet [RCN-213 2.2]; the address bits have the same positions as in the
+    basic packet (``docs/protocols.md`` 2.5)."""
     byte1, byte2 = _address_bytes(address, 0)
     return byte1, byte2 | 1, _check_byte(data)
