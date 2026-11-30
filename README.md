@@ -27,6 +27,7 @@ Verilog for the Tiny Tapeout flow.
 | `hdl/weichendekoder/` | Amaranth sources |
 | `tools/export.py` | Verilog export; the only way `src/` is produced |
 | `tools/render_diagrams.py` | Renders the WaveDrom diagrams in `docs/diagrams/` |
+| `tools/siggen/` | Test signal generator for DCC and MM (pure Python, independent of `hdl/`) |
 | `src/` | Generated Verilog and Tiny Tapeout hardening configuration |
 | `tests/` | pytest tests (unit, integration, captures) |
 | `test/` | cocotb tests from the template (RTL and gate level) |
