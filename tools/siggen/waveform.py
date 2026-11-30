@@ -205,6 +205,12 @@ class Waveform:
         not add a pulse: it moves that edge, or removes edges. That is a
         change of a half-bit duration, not an interference pulse, so it is
         rejected unless ``allow_edge=True`` (TC-GEN-18).
+
+        Only edges inside the waveform are checked. The level before and after
+        the waveform is unknown, so a glitch at its very start or end is
+        accepted, but after joining it may move the edge at the junction.
+        Insert glitches into the joined signal, after all packets have been
+        put together (TC-GEN-13).
         """
         _check_time("glitch start", at_ns)
         _check_duration(width_ns)

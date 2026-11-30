@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the test signal generator ``tools/siggen/`` (issue #19).
 
-Test cases: TC-GEN-01 to TC-GEN-30 and the reference vectors V1 to V4
+Test cases: TC-GEN-01 to TC-GEN-31 and the reference vectors V1 to V4
 (docs/test_cases.md). Expected values are copied literally from the catalogue,
 which takes them from RCN-210/211/213 and the MM secondary sources. They are
 never computed with the generator. Where the catalogue gives a rule instead of
@@ -245,6 +245,7 @@ def test_tc_gen_11_dcc_idle_and_reset():
         lambda: dcc.packet_bits([], allow_short=True),
         lambda: dcc.packet_bits([byte("1000-0001")]),
         lambda: dcc.packet_bits(TC_GEN_04_DATA, sync_bits=-1),
+        lambda: dcc.packet_bits(TC_GEN_04_DATA, sync_bits=True),
         lambda: dcc.packet_bits(TC_GEN_04_DATA, check=256),
         lambda: dcc.bits_waveform([1], start_level=2),
         lambda: dcc.bits_waveform([2]),
@@ -255,7 +256,7 @@ def test_tc_gen_11_dcc_idle_and_reset():
         "A=-1", "A=2048", "A=4.0", "D=2", "D=1.0", "R=2", "ext A=2048",
         "ext data=256", "byte=256", "byte=-1", "no data", "empty iterator",
         "no data although short allowed",
-        "one byte not requested", "sync=-1", "check=256", "start level 2",
+        "one byte not requested", "sync=-1", "sync=True", "check=256", "start level 2",
         "bit 2", "bit 1.0", "override beyond bits",
     ],
 )
@@ -387,6 +388,20 @@ def test_tc_gen_17b_dcc_complete_packet_waveform_with_faults():
 def test_tc_gen_18_invalid_waveform_input(call):
     """TC-GEN-18: invalid waveform input raises an error."""
     with pytest.raises(ValueError):
+        call()
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: Waveform.concat([Waveform(TC_GEN_01_WAVEFORM), 5]),
+        lambda: Waveform(TC_GEN_01_WAVEFORM) + 5,
+    ],
+    ids=["join in one step", "join with +"],
+)
+def test_tc_gen_18_join_with_non_waveform(call):
+    """TC-GEN-18: joining a waveform with something that is not a waveform is an error."""
+    with pytest.raises(TypeError):
         call()
 
 
@@ -579,3 +594,19 @@ def test_tc_gen_30_independent_of_hdl():
         check=True,
     )
     assert result.stdout.strip() == "[]"
+
+
+@pytest.mark.parametrize(
+    "time_ns, level",
+    [(0, 1), (57999, 1), (58000, 0), (115999, 0), (116000, 1), (315999, 0)],
+)
+def test_tc_gen_31_level_at(time_ns, level):
+    """TC-GEN-31: level at a given time; a segment includes its start, excludes its end."""
+    assert Waveform(TC_GEN_01_WAVEFORM).level_at(time_ns) == level
+
+
+@pytest.mark.parametrize("time_ns", [-1, 316000, 0.5])
+def test_tc_gen_31_level_at_outside(time_ns):
+    """TC-GEN-31: times outside the waveform or not integer raise an error."""
+    with pytest.raises(ValueError):
+        Waveform(TC_GEN_01_WAVEFORM).level_at(time_ns)
