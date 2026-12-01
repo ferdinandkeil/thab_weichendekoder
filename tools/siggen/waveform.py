@@ -28,6 +28,13 @@ def is_int(value) -> bool:
     return type(value) is int
 
 
+def check_flag(name: str, value) -> bool:
+    """Accept only ``True`` or ``False``, so that ``0`` is not read as a bit value."""
+    if type(value) is not bool:
+        raise ValueError(f"{name} must be True or False, got {value!r}")
+    return value
+
+
 def _check_level(level) -> int:
     if not is_int(level) or level not in (0, 1):
         raise ValueError(f"level must be the integer 0 or 1, got {level!r}")
@@ -214,6 +221,7 @@ class Waveform:
         """
         _check_time("glitch start", at_ns)
         _check_duration(width_ns)
+        check_flag("allow_edge", allow_edge)
         end = at_ns + width_ns
         if at_ns < 0 or end > self.duration_ns:
             raise ValueError(

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping
 
-from .waveform import Waveform, is_int
+from .waveform import Waveform, check_flag, is_int
 
 __all__ = [
     "ONE_HALF_NS",
@@ -93,11 +93,20 @@ def packet_bits(
     Deliberate violations must be asked for explicitly:
 
     - ``check`` replaces the computed checksum (TC-GEN-06)
-    - ``end_bit=False`` omits the end bit (TC-GEN-07)
+    - ``end_bit=False`` omits the end bit (TC-GEN-07). This is a fault only if
+      no packet follows directly, because the first sync bit of a following
+      packet counts as the end bit [RCN-211 2, item 6]. For an invalid end
+      bit, append ``0`` to the sequence without end bit.
     - ``sync_bits`` below the standard minimum (TC-GEN-05)
     - ``allow_short=True`` allows a single data byte, i.e. a packet of 2 bytes
       below the minimum of 3 (TC-GEN-07); without it this is an error
+
+    ``end_bit`` and ``allow_short`` must be ``True`` or ``False``; ``0`` and
+    ``1`` are rejected, so that ``end_bit=0`` is not mistaken for an end bit
+    of value 0 (TC-GEN-12).
     """
+    check_flag("end_bit", end_bit)
+    check_flag("allow_short", allow_short)
     data = list(data)
     if not data:
         raise ValueError("a packet needs data bytes")
