@@ -10,14 +10,14 @@ connected, which the hardening flow requires, and exercises ``clk`` and
 ``rst_n``.
 
 It is replaced by the real top module (pin assignment and connections only,
-ARCHITECTURE.md section 4.4) once ``interfaces.py`` is frozen. The port
-signature below is the fixed Tiny Tapeout user-module interface; it moves to
-``interfaces.py`` together with that change.
+ARCHITECTURE.md section 4.4). The port signature is the fixed Tiny Tapeout
+user-module interface ``interfaces.TOP``.
 """
 
 from amaranth import ClockDomain, Module, Signal
 from amaranth.lib import wiring
-from amaranth.lib.wiring import In, Out
+
+from . import interfaces
 
 #: Verilog module name required by Tiny Tapeout (``tt_um_`` + GitHub user + project).
 TOP_NAME = "tt_um_ferdinandkeil_weichendekoder"
@@ -26,14 +26,8 @@ TOP_NAME = "tt_um_ferdinandkeil_weichendekoder"
 class Top(wiring.Component):
     """Placeholder top module with the Tiny Tapeout port list."""
 
-    ui_in: In(8)  # dedicated inputs
-    uo_out: Out(8)  # dedicated outputs
-    uio_in: In(8)  # bidirectional pins: input path
-    uio_out: Out(8)  # bidirectional pins: output path
-    uio_oe: Out(8)  # bidirectional pins: output enable (1 = output)
-    ena: In(1)  # high while the design is selected
-    clk: In(1)  # clock
-    rst_n: In(1)  # reset, active low
+    def __init__(self):
+        super().__init__(interfaces.TOP)
 
     def elaborate(self, platform):
         m = Module()

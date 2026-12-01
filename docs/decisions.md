@@ -157,3 +157,353 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 - **Known side effects:** `wavedrom-cli` pulls in `svg2img` for PNG output, which
   is not used (122 npm packages in total; `phin` is marked deprecated).
 - **Participants:** Prof. Keil, Claude Code session (issue #7)
+
+## D-010 – I/O pad voltage has no influence on the design
+
+- **Date:** 2026-12-01
+- **Decision:** Open point O1 (I/O pad voltage and 5 V tolerance) is closed
+  for the design. Nothing in `hdl/` depends on the pad voltage, and the pads
+  belong to the Tiny Tapeout harness, so we cannot configure them. All external
+  circuits (test setups, capture setups and the later board) use 3.3 V logic
+  levels at the chip pins. Until Tiny Tapeout confirms that the pads tolerate
+  5 V, no 5 V signal is connected to any pad. The request to Tiny Tapeout stays
+  open but does not block anything.
+- **Rationale:** The timing sign-off of the first GDS run uses the corners
+  3.0 V / 3.3 V / 3.6 V (O1, issue #1). The planned external parts work with
+  3.3 V: the optocoupler pull-up can go to 3.3 V, a 74HCT595 recognises 2.0 V as
+  high even when supplied with 5 V, and the RP2350 on the demo board uses 3.3 V.
+  If an assumption about the pads turns out to be wrong, the board can be
+  adapted; the silicon cannot.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-011 – Clock frequency `F_CLK` = 2 MHz
+
+- **Date:** 2026-12-01
+- **Decision:** The design runs at `F_CLK` = 2 MHz, supplied by the demo board
+  (closes O2). All cycle counts in `timing.py` are derived from this value.
+- **Rationale:** The shortest pulse to be measured is the short MM pulse in
+  solenoid packets, high for 13 µs (1/8 of 104 µs, `docs/protocols.md` 3.1).
+  At 2 MHz it is sampled 26 times instead of 13 times at 1 MHz, which halves the
+  quantisation error at the tightest point. The cost is about one bit per time
+  counter (roughly ten flip-flops in total). The UART rates 9600 and 19200 baud
+  divide with 0.16 % error. 1 MHz was proposed in ARCHITECTURE.md 4.1 and would
+  also have worked.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-012 – DCC reset packet switches off a running coil
+
+- **Date:** 2026-11-29 (recorded 2026-12-01)
+- **Decision:** A DCC reset packet switches off a running coil immediately,
+  whatever its turnout, and starts no new action. The receiver passes it on as
+  an `AccessoryCommand` with `all_off = 1`; `AddressFilter` forwards such a
+  command regardless of the address block, and `CoilSequencer` switches the
+  running coil off. ARCHITECTURE.md 7.2 ("reset packets must be ignored") is
+  changed accordingly.
+- **Rationale:** RCN-211 3/4.1 requires accessory decoders to switch off all
+  loads on a reset packet; RCN-213 1.2 requires all decoders to support it
+  (`docs/protocols.md` Q1). Carrying the reset in the command stream keeps it
+  in the normal data path, so it is tested with the same stream tests; a
+  separate strobe past the streams was rejected.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-013 – Pulse behaviour: one activate command gives exactly one pulse
+
+- **Date:** 2026-11-29 (recorded 2026-12-01)
+- **Decision:** The decoder is preconfigured for solenoid turnouts. One activate
+  command (DCC D = 1, MM enable = 1) gives exactly one pulse of `PULSE_MS`.
+  Repeated activate commands neither extend the pulse nor start another one;
+  `ProtocolMux` suppresses them (D-018). There is no option to swap the turnout
+  position.
+- **Rationale:** RCN-213 2.1 allows a fixed switch-off time for decoders
+  preconfigured for a specific application. Recorded deviations from RCN-213
+  2.1: no extension by repeated activate commands, no position swap
+  (`docs/protocols.md` Q2).
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-014 – Off commands end the running pulse
+
+- **Date:** 2026-11-29 and 2026-12-01
+- **Decision:** A command with `activate = 0` (DCC D = 0, MM enable = 0) for
+  **any** turnout of this decoder's block ends the running pulse early,
+  whatever its turnout and position. Without such a command the pulse ends after
+  `PULSE_MS`. `MAX_PULSE_MS` stays the hard, non-configurable limit (S2).
+  `MmReceiver` reports an MM off packet as an off command for the first turnout
+  of the decoder address (four turnouts, `docs/protocols.md` 3.2); because MM
+  addresses cover turnouts 4k to 4k + 3 and blocks cover 8b to 8b + 7, this
+  turnout is always in the same block as the other three.
+- **Rationale:** Answers Q4, Q5 and Q6 of `docs/protocols.md` with one rule.
+  Q5: an MM off packet switches off all outputs of the decoder address and its
+  coil bits have no meaning [Meyer digit_5; Scorzoni]. Q6: a DCC D = 0 for the
+  other output of the pair also ends the pulse. Ending a pulse early is always
+  the safe direction; the rule needs no new field in `AccessoryCommand`. A rule
+  per turnout or per coil was rejected because MM would then need an extra
+  group field.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-015 – A new activate command replaces the running pulse
+
+- **Date:** 2026-12-01
+- **Decision:** If an activate command for a different coil arrives while a coil
+  is on, `CoilSequencer` switches the running coil off and the new coil on in
+  the same clock cycle, with the full pulse duration for the new coil. There is
+  never more than one coil on (S1). An activate command for the coil that is
+  already on is ignored (D-013).
+- **Rationale:** No command is lost when turnouts are switched quickly one after
+  another; this is also how MM decoders behave: a command for a different coil
+  switches the running coil off [Meyer digit_5]. Dropping the new command was
+  rejected because a quick second key press would then switch nothing. A dead
+  time between the coils was rejected as an extra constant without a known
+  need.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-016 – Coil times
+
+- **Date:** 2026-12-01
+- **Decision:** `PULSE_MS` is 250 ms after reset and can be set via SPI from
+  50 ms to 1000 ms in steps of 10 ms. `MAX_PULSE_MS` = 1200 ms is the hard limit
+  (S2); it is not configurable and lies above the largest settable `PULSE_MS`,
+  so it only acts if the normal switch-off fails. A new `PULSE_MS` is taken over
+  at the start of the next pulse.
+- **Rationale:** Neither the standards nor the secondary sources give a value
+  (RCN-213 2.1 only requires the time to be configurable). The values are
+  engineering choices with margin for slow solenoid drives.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-017 – Configuration word via SPI
+
+- **Date:** 2026-11-29 and 2026-12-01
+- **Decision:** The RP2350 on the demo board can send a configuration word over
+  SPI1 (`uio[5]` SCK, `uio[6]` MOSI, `uio[7]` CS active low; SPI mode 0, MSB
+  first). There is no readback. The word has exactly 24 bits:
+
+  | Bits (MSB first) | Field | Valid | Default after reset |
+  |---|---|---|---|
+  | 23–20 | magic code `1101` | only this value | – |
+  | 19–13 | `PULSE_MS` in 10 ms | 5–100 (50–1000 ms) | 25 (250 ms) |
+  | 12–7 | `REPEAT_WINDOW_MS` in 10 ms | 1–63 (10–630 ms) | 10 (100 ms) |
+  | 6–3 | glitch filter length in clock cycles | 0–15 (0–7.5 µs) | 4 (2 µs) |
+  | 2–1 | status LED mode (D-020) | 0–3 | 0 |
+  | 0 | reserved | 0 | – |
+
+  The word is evaluated when CS goes high. It is discarded as a whole if the
+  number of bits is not exactly 24, the magic code does not match or the
+  reserved bit is not 0. A field outside its valid range is replaced by its
+  default; the other fields are taken over. SCK, MOSI and CS are sampled in the
+  `sync` domain; SCK must stay below `SPI_SCK_MAX_HZ` (`timing.py`).
+  `MAX_PULSE_MS` and nothing else related to S1–S5 can be configured.
+- **Rationale:** Commissioning aid, because there is no FPGA prototype. 24 bits
+  are three bytes for the RP2350. The magic code `1101` is not 0000/1111, not
+  alternating and not a palindrome, so stuck or swapped lines do not produce a
+  valid word.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-018 – Repetition suppression with a retriggering window
+
+- **Date:** 2026-12-01
+- **Decision:** `ProtocolMux` discards a command that is identical (turnout,
+  position, activate, all_off) to the last command it received, if that one is
+  at most `REPEAT_WINDOW_MS` ago. Every received copy restarts the window, so the
+  window only has to cover the largest gap between two repetitions, not the
+  whole burst. `ProtocolMux` gets `tick_1ms` for this.
+- **Rationale:** The MS2 repeats every command (DCC: RCN-211 6; MM: every
+  command twice, `docs/protocols.md` 3.3); how often and how far apart is
+  measured by M3. A retriggering window stays correct if the burst turns out to
+  be longer than expected. Default 100 ms, adjustable via SPI (D-017).
+- **Open:** The window remembers only the last command. If M3 shows that the
+  MS2 interleaves the repetitions of two commands, a second pulse could result.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-019 – No debug mode; debug signals always on `uio[1..3]`
+
+- **Date:** 2026-12-01
+- **Decision:** The switchable debug mode is removed (scope item 7 changed).
+  The pin `debug`, `Settings.debug` and requirement S6 are dropped. Instead,
+  three receiver signals are always present: `uio[1]` bit strobe, `uio[2]`
+  packet OK, `uio[3]` receive error. `uo_out[7:4]` always drive the coils of
+  turnouts 0 and 1. If `MmReceiver` is included, `DebugMux` selects with
+  `mm_enable`: 1 shows the MM receiver, 0 the DCC receiver; without
+  `MmReceiver` it always shows DCC.
+- **Rationale:** A switchable mode is an extra state with its own risk: a wrong
+  or floating `debug` pin silences the decoder, and the change of mode during a
+  pulse needs S6 and its tests. With fixed debug pins, the commissioning aid is
+  kept without any mode. The RP2350 GPIO26–28 connected to `uio[1..3]` are
+  inputs by default; the firmware must not drive them.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-020 – Status LED with four modes
+
+- **Date:** 2026-12-01
+- **Decision:** A new module `StatusLed` drives `uo_out[3]`. It sits in the
+  command stream between `ProtocolMux` and `AddressFilter` and passes commands
+  on unchanged. The mode is set via SPI (D-017):
+
+  | Mode | LED shows |
+  |---|---|
+  | 0 (default) | every received turnout command, any address |
+  | 1 | a coil is on |
+  | 2 | every packet without error, including locomotive and idle packets |
+  | 3 | a receive error (checksum, framing or timing) |
+
+  In modes 0, 2 and 3 every event lights the LED for at least
+  `LED_BLINK_MS` = 200 ms. Modes 2 and 3 use the debug signals selected by
+  `DebugMux` (D-019).
+- **Rationale:** The LED is the simplest sign of life (ARCHITECTURE.md 6.2).
+  Mode 0 separates "receiver does not work" from "address wrong"; mode 3 helps
+  to set the glitch filter. The LED does not touch S1–S5. 200 ms makes a
+  single event clearly visible; 50 ms was rejected as easy to miss. Events less
+  than 200 ms apart merge into one light; the debug pins resolve them. A mode "commands for
+  this decoder only" was rejected because it needs an extra signal from
+  `AddressFilter` and mode 1 shows almost the same.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-021 – Diagnostic events: three inputs at `DiagUart`
+
+- **Date:** 2026-12-01
+- **Decision:** `DccReceiver`, `MmReceiver` and `CoilSequencer` each have their
+  own `diag` stream of `DiagEvent`. `DiagUart` (Soll) has three inputs with
+  fixed priority: `CoilSequencer` before DCC before MM. A source never waits:
+  if its event is not taken in the cycle it is offered, it is discarded
+  (ARCHITECTURE.md 4.3). Without `DiagUart` the `diag` outputs stay unconnected.
+- **Rationale:** No extra merging module; the interface is fixed now so that
+  `DiagUart` can be added or left out on Thu 03.12. without changing other
+  modules (ARCHITECTURE.md 4.4).
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-022 – Smaller interface values
+
+- **Date:** 2026-12-01
+- **Decision:**
+  - `DCC_SYNC_BITS_MIN` = 10: a packet needs at least 10 sync bits.
+  - `DCC_ZERO_HALF_MAX_US` = 10 000 µs: stretched "0" half bits are accepted
+    up to the full range.
+  - `UART_BAUD` = 19 200 (104 clock cycles per bit, 0.16 % error).
+  - Without `DiagUart`, `uio[4]` is held at 1, the UART idle level.
+- **Rationale:** A decoder must accept ≥ 12 sync bits and must not accept fewer
+  than 10 [RCN-211 2 item 1; S-9.2]; 10 is the most tolerant compliant value,
+  and the checksum still protects against noise (S4). RCN-210 5 requires
+  acceptance up to 10 000 µs; its alternative maximum of 119 µs "for
+  compatibility with other protocols" is not needed because MM pulses are far
+  outside the DCC "1" and "0" windows. 19 200 baud divides 2 MHz with small
+  error and keeps one text line (about 30 characters) at about 16 ms. An idle
+  level of 1 keeps the RP2350 UART from reporting a break.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-023 – Shift register path: direct pins, snapshot, refresh, external watchdog
+
+- **Date:** 2026-12-01
+- **Decision:**
+  1. **Direct pins through `ShiftOut`.** `uo_out[7:4]` are driven by a new
+     output `ShiftOut.direct` (bits 3–0 of the latched word), not by
+     `CoilSequencer.coils` directly. They change in the same clock cycle as
+     `sr_latch` rises, so the direct pins and the 595 outputs switch together.
+  2. **Snapshot.** Each transfer shifts a snapshot of `coils` taken at its
+     start. If `coils` differs from the last latched snapshot, also after a
+     change during a transfer, another transfer follows.
+  3. **Refresh.** `ShiftOut` gets `tick_1ms` and starts a transfer at every
+     tick, also if nothing changed, so `sr_latch` pulses at least every
+     `SR_REFRESH_MS` = 1 ms while the chip runs.
+  4. **External watchdog (board requirement).** Every board or test setup that
+     switches real coils has a retriggerable monostable on `sr_latch`. Its
+     output enables the 595 outputs (/OE) and the drivers of the direct pins
+     only while latch pulses arrive; after 5 ms without a pulse all coil
+     outputs are off. The timeout must be longer than
+     `SR_REFRESH_MS` plus one transfer and much shorter than `MAX_PULSE_MS`.
+- **Rationale:** Review of PR #21:
+  - **M1.** With direct pins driven by `coils`, a change from one coil to
+    another (D-015) left the old coil on at the 595 for one transfer
+    (about 17 µs) while the new coil was already on at a direct pin, which
+    violates S1.
+  - **M2.** Without the snapshot rule, a word mixed from two values of
+    `coils` could be latched.
+  - **M3.** The 595 keep their outputs while reset is held, while the clock
+    stops and while Tiny Tapeout has deselected the design. The chip cannot
+    switch them off in these cases, so S2 and S3 for the shift register path
+    (and for the direct pins while the clock stops) need the external
+    watchdog. The refresh lets the watchdog detect all of these cases without
+    an extra pin.
+  - Freeing a pin for /OE was rejected, because it does not help while the
+    clock stops or the design is deselected.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-024 – The hard pulse limit counts clock cycles
+
+- **Date:** 2026-12-01
+- **Decision:** `CoilSequencer` counts `MAX_PULSE_MS` directly in clock cycles
+  (`MAX_PULSE_CYCLES` = 2 400 000, 22 bits), not with `tick_1ms`. This is a
+  documented exception to ARCHITECTURE.md 4.2.
+- **Rationale:** Review of PR #21, note N3. With both timers on `tick_1ms`, a
+  single fault in `TickGen` would disable the normal switch-off and the hard
+  limit at the same time. The cost is about 11 flip-flops.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-025 – Clarifications and corrections after the review of PR #21
+
+- **Date:** 2026-12-01
+- **Decision:**
+  - **Invalid setting inputs (m4).** If `CoilSequencer.pulse_len` (valid
+    5–100) or `ProtocolMux.repeat_window` (valid 1–63) carries a value outside
+    its range, the module behaves as with the default (250 ms, 100 ms), the
+    same rule as in `ConfigSpi` (D-017).
+  - **Status LED, mode 0 (N5).** Every element of the command stream counts,
+    also `all_off`. `StatusLed` passes every element on unchanged and in the
+    same cycle in every LED mode; it is in the command path (N1).
+  - **`ConfigSpi` after reset (N4).** The synchroniser of `cs_n` is 1
+    (inactive) after reset, so the release of reset is never taken as a CS
+    edge.
+  - **UART rounding (m1).** `UART_BIT_CYCLES` is the only rounded value in
+    `timing.py`; the import fails if the real baud rate deviates by more than
+    1 %. 8N1 tolerates a few percent of total deviation between both ends; 1 %
+    leaves the larger share to the receiver.
+  - **SPI clock (m7).** SCK at most `F_CLK` / 8 = 250 kHz. SCK passes two
+    synchroniser flip-flops and an edge detector, which needs each phase to
+    last at least four clock cycles.
+  - **Debug pins (N2).** The debug strobes last one clock cycle (500 ns).
+    Captures and debug measurements use a sample rate of at least 4 MHz
+    (ARCHITECTURE.md 8, `docs/protocols.md` 7).
+- **Corrections:**
+  - **D-022, sync bits (m3).** The rationale for `DCC_SYNC_BITS_MIN` = 10 is
+    incomplete. With 10 instead of 12, slightly more noise sequences can start
+    a packet candidate, and S4 then rests on the checksum and the bit timing
+    windows. This trade-off was accepted on 2026-12-01; capture M5 shows how
+    many sync bits the MS2 actually sends.
+  - **D-022, "0" half bits (m2).** The rationale is wrong in one point. MM
+    pulses are **not** all outside the DCC windows: the 91 µs phases of
+    solenoid pulses and the 182 µs high phase of long locomotive pulses fall
+    inside the DCC "0" window. The conclusion stands, because every MM pulse
+    also has a phase of 13 µs or 26 µs, which is outside every DCC window, so
+    an MM packet never forms a valid DCC bit. Test case TC-DCC-01 checks this.
+  - **D-014, MM group (m8).** That the first turnout of an MM address is always
+    in the same block of eight assumes that the MS2 numbers MM turnouts in
+    groups of four starting at 1 (turnouts 1–4 = address 1). This depends on
+    capture M8 (O4).
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-026 – Limits of the watchdog; operating rule for deselection
+
+- **Date:** 2026-12-01
+- **Decision:**
+  - **Correction of D-023 (deselection).** The external watchdog does **not**
+    cover a deselected design. When another Tiny Tapeout project is selected,
+    it drives the same pins and can keep the watchdog triggered through
+    `uo_out[2]` while it shifts any pattern into the 595 or drives the direct
+    pins. The watchdog covers reset held and clock stopped only.
+  - **Operating rule.** In every setup that switches real coils, the coil
+    supply is off while another project is selected on the Tiny Tapeout chip
+    and while the selection changes. S1–S5 are guaranteed only while our
+    design is selected. The board of version 2 gets an interlock of the coil
+    supply.
+  - **Watchdog details (completes D-023).** The monostable triggers on the
+    rising edge of `sr_latch` and is inactive (coil outputs off) after power-up
+    until the first latch pulse. If the clock stops during a pulse, a coil can
+    stay on for at most `MAX_PULSE_MS` plus the watchdog timeout, about
+    1205 ms.
+  - **Hard limit (completes D-024).** The cycle counter for `MAX_PULSE_MS`
+    starts when a coil is switched on and is not restarted while the same coil
+    stays on; a new coil (D-015) starts a new count. TC-COIL-01 tests this
+    with `tick_1ms` held at 0.
+  - **Direct pins.** `uo_out[4]` = `direct[0]` = coil 0 (turnout 0 round),
+    up to `uo_out[7]` = `direct[3]` = coil 3 (turnout 1 straight).
+- **Rationale:** Follow-up review of PR #21, findings F1, F2, F3, F5. An
+  interlock already in version 1 was rejected as extra hardware and firmware
+  for the test setups; the operating rule is enough for supervised tests.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)

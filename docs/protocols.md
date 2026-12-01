@@ -387,27 +387,26 @@ Nothing is measured yet. See section 7.
 
 ## 6. Open questions
 
-Decisions taken on 2026-11-29 are listed in issue #11 and recorded in
-`docs/decisions.md` and ARCHITECTURE.md with the interface pull request. Until
-then, **ARCHITECTURE.md still says otherwise** in the places named below.
+Decisions are recorded in `docs/decisions.md`; ARCHITECTURE.md was changed
+accordingly with the interface pull request (issue #11).
 
 | No. | Question | Why it matters | Status |
 |---|---|---|---|
-| Q1 | RCN-211 3/4.1 requires accessory decoders to observe the reset packet and switch off all loads; RCN-213 1.2 requires all decoders to support it. ARCHITECTURE.md 7.2 says reset packets must be ignored. | Coil behaviour, test cases | **Decided 2026-11-29:** a reset packet switches off a running coil immediately and causes no new action. To change: ARCHITECTURE.md 7.2; 5.1/5.2 need a way to pass the reset to `CoilSequencer` (`AccessoryCommand` cannot carry it today) (#11) |
-| Q2 | RCN-213 2.1: switch-off time configurable unless preconfigured; repeated activate commands extend the output time; option to swap the turnout position. | Conformance statement, `CoilSequencer` | **Decided 2026-11-29:** dedicated function for solenoid turnouts; one activate command gives exactly one pulse; no extension, no multiple pulses; `REPEAT_WINDOW_MS` covers the whole MS2 repetition burst (M3); no option to swap the turnout position. As a commissioning aid, `PULSE_MS` can be adjusted via an SPI configuration word from the demo board's RP2350, always below the fixed `MAX_PULSE_MS`. This is a scope change; to change: ARCHITECTURE.md 2, 5.1–5.3, 6.2 (#11). Recorded deviations from RCN-213 2.1: no extension by repetition, no position swap |
+| Q1 | RCN-211 3/4.1 requires accessory decoders to observe the reset packet and switch off all loads; RCN-213 1.2 requires all decoders to support it. ARCHITECTURE.md 7.2 says reset packets must be ignored. | Coil behaviour, test cases | **Decided 2026-11-29 (D-012):** a reset packet switches off a running coil immediately and causes no new action. It is passed on as `AccessoryCommand.all_off = 1` |
+| Q2 | RCN-213 2.1: switch-off time configurable unless preconfigured; repeated activate commands extend the output time; option to swap the turnout position. | Conformance statement, `CoilSequencer` | **Decided 2026-11-29:** dedicated function for solenoid turnouts; one activate command gives exactly one pulse; no extension, no multiple pulses; repeated copies are discarded by a retriggering window `REPEAT_WINDOW_MS` that must cover the largest gap between two repetitions (D-018, M3); no option to swap the turnout position. As a commissioning aid, `PULSE_MS` can be adjusted via an SPI configuration word from the demo board's RP2350, always below the fixed `MAX_PULSE_MS`. Scope change recorded in ARCHITECTURE.md 2 (D-013, D-016, D-017). Recorded deviations from RCN-213 2.1: no extension by repetition, no position swap |
 | Q3 | Does the MS2 follow RCN (≥ 17 sync bits) or NMRA (≥ 14)? | Only informative; the decoder accepts ≥ 12 | open, M5 |
-| Q4 | In MM, the command station decides how long a coil stays on (on/off commands, [Meyer digit_5]); in our design `CoilSequencer` uses `PULSE_MS`. | `CoilSequencer`, S2 | **Decided 2026-11-29:** an off command (DCC D = 0, MM enable = 0) ends a running pulse early; without one the pulse ends after `PULSE_MS`. To change: ARCHITECTURE.md 5.2 ("feste Einschaltdauer") (#11). M2/M9 show how long the MS2 keeps a coil on |
-| Q5 | An MM off packet (enable = 0) switches off **all** outputs of the decoder address, i.e. 4 turnouts, and its coil bits have no meaning [Meyer digit_5; Scorzoni "About the trits"]. A command for a different coil of the same address also switches the running coil off [Meyer digit_5]. How is this mapped to `AccessoryCommand`, which addresses a single turnout? | `MmReceiver` interface, Q4 | open (#11) |
-| Q6 | Does a DCC deactivate command (D = 0) for one output of a pair end a running pulse on the other output of the same pair? | `CoilSequencer`, Q4 | open (#11) |
+| Q4 | In MM, the command station decides how long a coil stays on (on/off commands, [Meyer digit_5]); in our design `CoilSequencer` uses `PULSE_MS`. | `CoilSequencer`, S2 | **Decided 2026-11-29 (D-014):** an off command (DCC D = 0, MM enable = 0) ends a running pulse early; without one the pulse ends after `PULSE_MS`. M2/M9 show how long the MS2 keeps a coil on |
+| Q5 | An MM off packet (enable = 0) switches off **all** outputs of the decoder address, i.e. 4 turnouts, and its coil bits have no meaning [Meyer digit_5; Scorzoni "About the trits"]. A command for a different coil of the same address also switches the running coil off [Meyer digit_5]. How is this mapped to `AccessoryCommand`, which addresses a single turnout? | `MmReceiver` interface, Q4 | **Decided 2026-12-01 (D-014):** any off command for a turnout of the decoder's block ends the running pulse; `MmReceiver` reports an MM off packet as an off command for the first turnout of the MM address. A command for another coil replaces the running pulse (D-015) |
+| Q6 | Does a DCC deactivate command (D = 0) for one output of a pair end a running pulse on the other output of the same pair? | `CoilSequencer`, Q4 | **Decided 2026-12-01 (D-014):** yes; any off command for a turnout of the decoder's block ends the running pulse |
 | O3 | MS2 turnout numbering for DCC (offset, linear or non-linear) | `dcc_offset`, address tests | open, M1 |
 | O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | open, M8; the sources agree on the structure (3.2) |
 
 ## 7. Required captures
 
 Logic analyser behind the optocoupler, CSV with time stamp and level
-(ARCHITECTURE.md 8). Proposed sample rate **≥ 4 MHz**, so that the
-tolerance limits of a few µs (2.1) can be resolved; ARCHITECTURE.md requires at
-least 1 MHz.
+(ARCHITECTURE.md 8). Sample rate **≥ 4 MHz**, so that the
+tolerance limits of a few µs (2.1) can be resolved and the 500 ns debug strobes
+on `uio[3:1]` are not missed (D-025).
 
 | No. | Capture | Answers |
 |---|---|---|
