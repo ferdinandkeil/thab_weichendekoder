@@ -93,10 +93,12 @@ def packet_bits(
     Deliberate violations must be asked for explicitly:
 
     - ``check`` replaces the computed checksum (TC-GEN-06)
-    - ``end_bit=False`` omits the end bit (TC-GEN-07). This is a fault only if
-      no packet follows directly, because the first sync bit of a following
-      packet counts as the end bit [RCN-211 2, item 6]. For an invalid end
-      bit, append ``0`` to the sequence without end bit.
+    - ``end_bit=False`` omits the end bit (TC-GEN-07). If the next bit on the
+      track is a ``1``, for example the first sync bit of a packet that
+      follows directly, the omission is not visible: the signal equals a
+      complete packet followed by one sync bit less [RCN-211 2, item 6]. For
+      a ``0`` in place of the end bit, append ``0`` to the sequence without
+      end bit.
     - ``sync_bits`` below the standard minimum (TC-GEN-05)
     - ``allow_short=True`` allows a single data byte, i.e. a packet of 2 bytes
       below the minimum of 3 (TC-GEN-07); without it this is an error

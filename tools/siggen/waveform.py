@@ -211,7 +211,8 @@ class Waveform:
         A glitch that starts or ends exactly on an existing level change does
         not add a pulse: it moves that edge, or removes edges. That is a
         change of a half-bit duration, not an interference pulse, so it is
-        rejected unless ``allow_edge=True`` (TC-GEN-18).
+        rejected unless ``allow_edge=True`` (TC-GEN-18). ``allow_edge`` must be
+        ``True`` or ``False``.
 
         Only edges inside the waveform are checked. The level before and after
         the waveform is unknown, so a glitch at its very start or end is
