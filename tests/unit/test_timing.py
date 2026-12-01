@@ -90,7 +90,7 @@ def test_tc_time_08_spi():
 
 def test_tc_time_09_led():
     """TC-TIME-09: D-020."""
-    assert T.LED_BLINK_MS == 50
+    assert T.LED_BLINK_MS == 200
 
 
 def test_tc_time_10_exact_conversion():

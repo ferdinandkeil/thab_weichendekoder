@@ -344,11 +344,14 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   | 2 | every packet without error, including locomotive and idle packets |
   | 3 | a receive error (checksum, framing or timing) |
 
-  In modes 0, 2 and 3 every event lights the LED for at least `LED_BLINK_MS`.
-  Modes 2 and 3 use the debug signals selected by `DebugMux` (D-019).
+  In modes 0, 2 and 3 every event lights the LED for at least
+  `LED_BLINK_MS` = 200 ms. Modes 2 and 3 use the debug signals selected by
+  `DebugMux` (D-019).
 - **Rationale:** The LED is the simplest sign of life (ARCHITECTURE.md 6.2).
   Mode 0 separates "receiver does not work" from "address wrong"; mode 3 helps
-  to set the glitch filter. The LED does not touch S1–S5. A mode "commands for
+  to set the glitch filter. The LED does not touch S1–S5. 200 ms makes a
+  single event clearly visible; 50 ms was rejected as easy to miss. Events less
+  than 200 ms apart merge into one light; the debug pins resolve them. A mode "commands for
   this decoder only" was rejected because it needs an extra signal from
   `AddressFilter` and mode 1 shows almost the same.
 - **Participants:** Prof. Keil, Claude Code session (issue #11)

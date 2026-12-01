@@ -95,7 +95,7 @@ the expected values from `interfaces.py` itself.
 | TC-TIME-06 | Glitch filter cannot swallow a valid pulse | Glitch constants and MM nominal values | Default 4 cycles (2 µs); maximum 15 cycles (7.5 µs) fits into `Config.glitch_cycles` and is shorter than the high time of a short MM solenoid pulse (13 µs = 26 cycles) | D-017; `docs/protocols.md` 3.1 | `tests/unit/test_timing.py` (unit) |
 | TC-TIME-07 | Diagnostic UART | `UART_BAUD`, `UART_BIT_CYCLES` | 19 200 baud, 104 cycles per bit; deviation of the real baud rate below 1 % | ARCHITECTURE.md 5.2 (`DiagUart`); interface pull request #11 | `tests/unit/test_timing.py` (unit) |
 | TC-TIME-08 | SPI clock limit | `SPI_SCK_MAX_HZ` | 250 kHz, i.e. at least 4 clock cycles per SCK phase | D-017 | `tests/unit/test_timing.py` (unit) |
-| TC-TIME-09 | Status LED | `LED_BLINK_MS` | 50 ms | D-020 | `tests/unit/test_timing.py` (unit) |
+| TC-TIME-09 | Status LED | `LED_BLINK_MS` | 200 ms | D-020 | `tests/unit/test_timing.py` (unit) |
 | TC-TIME-10 | Derived values are exact | Convert a time that is not a whole number of clock cycles | Error at import instead of a rounded value | ARCHITECTURE.md 4.2 | `tests/unit/test_timing.py` (unit) |
 
 ### DOC – Generated documentation
