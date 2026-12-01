@@ -1,6 +1,6 @@
 # Projektbeschreibung und Architektur – Weichendekoder auf Tiny Tapeout
 
-Stand: 29.11.2026 · Status: Entwurf, Schnittstellen noch nicht freigegeben
+Stand: 01.12.2026 · Status: Schnittstellen zur Freigabe vorgelegt (Issue #11)
 
 Dieses Dokument ist die maßgebliche Beschreibung des Projekts. Es legt fest, **was** gebaut wird und **wie die Teile zusammenpassen**. Die Modulschnittstellen in Abschnitt 5 sind der Vertrag zwischen allen Beteiligten und ihren KI-Sitzungen: Wer ein Modul umsetzt, darf sich auf die Schnittstellen der anderen Module verlassen und muss die eigene exakt einhalten.
 
@@ -38,14 +38,16 @@ Wichtig: Einen FPGA-Prototyp gibt es nicht. Das Design läuft vor der Einreichun
 4. Spulenausgänge über zwei verkettete 74HCT595 (8 Weichen = 16 Spulen)
 5. Die Spulen der Weichen 0 und 1 zusätzlich direkt an Ausgangspins
 6. Spulenschutz nach S1–S5 (Abschnitt 6)
-7. Debug-Modus: interne Signale des Empfängers auf Ausgangspins
+7. Debugsignale: drei interne Signale des Empfängers ständig auf Ausgangspins, ohne umschaltbaren Modus (D-019)
+8. Konfiguration per SPI vom RP2350 des Demoboards als Inbetriebnahmehilfe: Pulsdauer, Wiederholungsfenster, Glitchfilter, Modus der Status-LED; ohne Rücklesen (D-017)
+9. Status-LED mit vier Anzeigemodi (D-020)
 
 ### Soll (nur wenn Entscheidungspunkt am Do 03.12. positiv)
 
-8. Empfang von MM-Magnetartikelpaketen, abschaltbar per Pin
-9. Diagnose-UART mit einer Textzeile je empfangenem Befehl bzw. Fehler
+10. Empfang von MM-Magnetartikelpaketen, abschaltbar per Pin
+11. Diagnose-UART mit einer Textzeile je empfangenem Befehl bzw. Fehler
 
-Voraussetzung für 8: Bis Mi 02.12. liegen MS2-Mitschnitte vor, die Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete belegen. Voraussetzung für beide: Die Fläche reicht laut GDS-Bericht.
+Voraussetzung für 10: Bis Mi 02.12. liegen MS2-Mitschnitte vor, die Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete belegen. Voraussetzung für beide: Die Fläche reicht laut GDS-Bericht.
 
 ### Nicht in Version 1
 
@@ -53,94 +55,94 @@ Servos, Befehlswarteschlange, EEPROM, Lernmodus, Lichtsignale. Sie sind für Ver
 
 ## 3. Systemübersicht
 
-Das Diagramm zeigt die Module aus Abschnitt 5.2 und die Pins aus Abschnitt 5.3. Durchgezogene Pfeile sind Signale zwischen Modulen; davon sind `cmd` und `local` Streams. Gestrichelte Pfeile sind stehende Einstellungen aus den Pins. Module der Soll-Stufe sind gestrichelt umrandet. Rot markiert sind Punkte, die in Abschnitt 5 noch nicht festgelegt sind; sie werden vor dem Einfrieren der Schnittstellen geklärt.
+Das Diagramm zeigt die Module aus Abschnitt 5.2 und die Pins aus Abschnitt 5.3. Durchgezogene Pfeile sind Signale zwischen Modulen; davon sind `cmd`, `local` und `diag` Streams. Gestrichelte Pfeile sind stehende Einstellungen aus den Pins oder aus dem SPI-Konfigurationswort. Module der Soll-Stufe sind gestrichelt umrandet. `TickGen` liefert `tick_1us` an die Empfänger und `tick_1ms` an `ProtocolMux`, `StatusLed` und `CoilSequencer`; diese Pfeile sind der Übersicht halber weggelassen.
 
 ```mermaid
 flowchart LR
   gleis(["Gleis B/0"]) --> opto["Optokoppler (extern)"] --> ui0["ui_in[0]"]
+  rp(["RP2350 (Demoboard)"]) --> spi["uio[7:5] SPI"]
 
   subgraph top["tt_um_ferdinandkeil_weichendekoder (Top: nur Pinzuordnung und Verbindungen)"]
     direction LR
+    TG["TickGen"]
+    CFG["ConfigSpi"]
     IS["InputSync"]
     DCC["DccReceiver"]
     MM["MmReceiver (soll)"]
     PM["ProtocolMux"]
+    LED["StatusLed"]
     AF["AddressFilter"]
     CS["CoilSequencer"]
     SO["ShiftOut"]
     DM["DebugMux"]
     UART["DiagUart (soll)"]
-    TG["TickGen: tick_1us, tick_100us, tick_1ms an DccReceiver, MmReceiver, CoilSequencer"]
-    Q_LED["offen: kein Modul erzeugt die Status-LED; Zeitbasis für das Blinken"]
-    Q_DIAG["offen: Zusammenführung der diag-Ereignisse"]
-    Q_TICK["offen: ProtocolMux braucht REPEAT_WINDOW_MS, hat laut 5.2 keinen Tick-Eingang"]
-    Q_S6["offen: S6 – wer schaltet im Debug-Modus die Spulen am Schieberegister ab?"]
-    Q_DBG["offen: welcher Empfänger liefert die Debugsignale, wenn MmReceiver eingebunden ist?"]
 
     IS -->|track| DCC
     IS -->|track| MM
     DCC -->|"cmd: Stream(AccessoryCommand)"| PM
     MM -->|"cmd: Stream(AccessoryCommand)"| PM
-    PM -->|"cmd: Stream(AccessoryCommand)"| AF
+    PM -->|"cmd"| LED
+    LED -->|"cmd (unverändert)"| AF
     AF -->|"local: Stream(LocalCommand)"| CS
     CS -->|"coils (16 Bit)"| SO
-    CS -->|"Spulen Weichen 0 und 1 (laut Verhalten DebugMux)"| DM
-    IS -->|"track (Debug)"| DM
-    DCC -->|"debug: Bitstrobe, Paket gültig, Prüfsummenfehler"| DM
-    MM -->|debug| Q_DBG
-    Q_DBG --> DM
-    DCC -->|diag| Q_DIAG
-    MM -->|diag| Q_DIAG
-    CS -->|diag| Q_DIAG
-    Q_DIAG --> UART
-    Q_TICK --- PM
-    Q_S6 --- SO
+    CS -->|active| LED
+    DCC -->|debug| DM
+    MM -->|debug| DM
+    DM -->|debug| LED
+    DCC -->|diag| UART
+    MM -->|diag| UART
+    CS -->|diag| UART
+    CFG -.->|glitch_cycles| IS
+    CFG -.->|repeat_window| PM
+    CFG -.->|led_mode| LED
+    CFG -.->|pulse_len| CS
   end
 
   ui0 --> IS
+  spi --> CFG
   pin_off["ui_in[1] dcc_offset"] -.-> DCC
   pin_block["ui_in[7:2] block"] -.-> AF
   pin_mm["uio[0] mm_enable"] -.-> MM
-  pin_dbg["uio[1] debug"] -.-> DM
+  pin_mm -.->|select_mm| DM
 
   SO -->|"sr_data, sr_clk, sr_latch"| sr["uo_out[2:0] → 2 × 74HCT595 → 16 Spulen"]
-  DM --> direct["uo_out[7:4] Direktpins / Debug"]
-  Q_LED --> led["uo_out[3] Status-LED"]
-  UART -->|tx| tx["uio[2] UART TX"]
+  CS -->|"coils[3:0]"| direct["uo_out[7:4] Spulen Weichen 0 und 1"]
+  LED --> led["uo_out[3] Status-LED"]
+  DM --> dbg["uio[3:1] Debugsignale"]
+  UART -->|tx| tx["uio[4] UART TX"]
 
   classDef soll stroke-dasharray: 5 5
-  classDef offen fill:#fdd,stroke:#c00,color:#600
   class MM,UART soll
-  class Q_LED,Q_DIAG,Q_TICK,Q_S6,Q_DBG offen
 ```
 
-Extern (für Tests und spätere Platine): 74HCT595 mit Logic-Level-MOSFETs und Freilaufdioden, DIP-Schalter für Adressblock und Optionen, Status-LED, UART-Stiftleiste. Auf dem DevKit übernimmt der Mikrocontroller Projektauswahl, Takt und Versorgung.
+Extern (für Tests und spätere Platine): 74HCT595 mit Logic-Level-MOSFETs und Freilaufdioden, DIP-Schalter für Adressblock und Optionen, Status-LED, UART-Stiftleiste. Auf dem DevKit übernimmt der Mikrocontroller Projektauswahl, Takt und Versorgung sowie das SPI-Konfigurationswort. An die Pads werden nur 3,3-V-Pegel angelegt (D-010). Die Ausgänge der 74HCT595 sind nach dem Einschalten undefiniert, bis `ShiftOut` nach dem Reset das erste Mal Nullen übernommen hat (Abschnitt 5.2).
 
 ## 4. Globale Konventionen (gelten für alle Module)
 
 ### 4.1 Takt und Reset
 
 - Genau eine Taktdomäne `sync`. Keine weiteren Domänen, keine abgeleiteten Takte, keine Latches.
-- Taktfrequenz `F_CLK` ist ein Parameter in `timing.py`. Festlegung bis Mo 30.11. (Vorschlag: 1 MHz). Der Takt kommt im Betrieb vom DevKit.
-- Reset: `rst_n` aus der Tiny-Tapeout-Schnittstelle. Nach dem Reset sind alle Spulen aus.
+- Taktfrequenz `F_CLK` = 2 MHz (`timing.F_CLK_HZ`, D-011). Der Takt kommt im Betrieb vom DevKit.
+- Reset: `rst_n` aus der Tiny-Tapeout-Schnittstelle. Die Domäne `sync` wird asynchron zurückgesetzt, sobald `rst_n` low wird, und synchron zu `clk` freigegeben (D-008). Nach dem Reset sind alle Spulen aus, auch ohne laufenden Takt.
 
 ### 4.2 Zeitbasen
 
-- Längere Zeiten werden aus den Strobes von `TickGen` abgeleitet, nicht durch eigene Taktzähler.
-- Alle Zeitkonstanten (Bitzeiten, Toleranzen, Impulsdauern, Baudrate) stehen zentral in `timing.py` und werden aus `F_CLK` berechnet. Keine Zahlenwerte für Zeiten in den Modulen.
+- `TickGen` liefert `tick_1us` und `tick_1ms`. Zeiten ab etwa 1 ms (Pulsdauer, Wiederholungsfenster, LED, Zeitgrenze für gedehnte DCC-Nullen) werden aus diesen Strobes abgeleitet, nicht durch eigene Taktzähler.
+- Kurze Zeiten (Halbbits, MM-Pulse, Glitchfilter, UART-Bit) werden in Takten gemessen, damit die Auflösung von 0,5 µs erhalten bleibt. Die Taktzahlen stehen in `timing.py`.
+- Alle Zeitkonstanten (Bitzeiten, Toleranzen, Impulsdauern, Baudrate) stehen zentral in `timing.py` und werden aus `F_CLK` berechnet; geht eine Umrechnung nicht ganzzahlig auf, bricht der Import mit Fehler ab. Keine Zahlenwerte für Zeiten in den Modulen.
 
 ### 4.3 Datenübergabe
 
 - Datenpfade zwischen Modulen sind Streams nach `amaranth.lib.stream` (`valid`, `ready`, `payload`).
 - Payloads sind Layouts aus `amaranth.lib.data`, definiert ausschließlich in `interfaces.py`.
-- Ein Empfänger von Gleissignalen blockiert nie. Ist der Folgeblock nicht bereit (`ready = 0`), wird das Element verworfen und, falls vorhanden, ein Diagnoseereignis `OVERFLOW` gemeldet.
-- Einstellungen (Adressblock, Optionen) sind keine Streams, sondern stehende Signale aus den Eingangspins.
+- Kein Sender wird je blockiert: Alle Streams sind `always_ready`, `ready` ist konstant 1. Jede Senke nimmt jedes Element in dem Takt an, in dem es anliegt; ein Element ist genau ein Takt mit `valid = 1`. Kann eine Senke ein Element nicht verarbeiten, verwirft sie es selbst (z. B. `DiagUart` während einer laufenden Ausgabe).
+- Einstellungen (Adressblock, Optionen aus den Pins; Werte aus dem SPI-Konfigurationswort) sind keine Streams, sondern stehende Signale.
 
 ### 4.4 Module
 
 - Jedes Modul ist eine `amaranth.lib.wiring.Component` mit einer Signatur aus `interfaces.py`.
 - Das Top-Modul enthält nur Pinzuordnung und Verbindungen (`wiring.connect`), keine eigene Logik.
-- Module der Soll-Stufe (`MmReceiver`, `DiagUart`) werden über einen Parameter im Top-Modul eingebunden oder weggelassen, ohne dass andere Module geändert werden müssen.
+- Module der Soll-Stufe (`MmReceiver`, `DiagUart`) werden über einen Parameter im Top-Modul eingebunden oder weggelassen, ohne dass andere Module geändert werden müssen. Eingänge, die dann nicht verbunden sind, bleiben auf 0 (kein Element, keine Debugsignale); ohne `MmReceiver` erhält `DebugMux.select_mm` den Wert 0.
 
 ## 5. Schnittstellen (der Vertrag)
 
@@ -148,76 +150,113 @@ Die verbindliche Definition ist `hdl/weichendekoder/interfaces.py`. Dieser Absch
 
 ### 5.1 Datentypen
 
+Felder sind vom niederwertigsten Bit an aufgeführt (Reihenfolge von `amaranth.lib.data.StructLayout`).
+
 **`Protocol`** (Enum, 1 Bit): `DCC = 0`, `MM = 1`
 
-**`AccessoryCommand`** (StructLayout): ein auf dem Gleis empfangener Schaltbefehl
+**`AccessoryCommand`** (15 Bit): ein auf dem Gleis empfangener Schaltbefehl
 
 | Feld | Breite | Bedeutung |
 |---|---|---|
 | `proto` | 1 | Herkunftsformat |
 | `turnout` | 11 | Weichennummer, wie sie die MS2 anzeigt, minus 1 (0-basiert) |
 | `position` | 1 | 0 = rund/abzweigend (rote Taste), 1 = gerade (grüne Taste) |
-| `activate` | 1 | 1 = Spule einschalten, 0 = Spule ausschalten |
+| `activate` | 1 | 1 = Spule einschalten, 0 = Ausschaltbefehl (beendet den laufenden Puls, wenn die Weiche im eigenen Block liegt, D-014) |
+| `all_off` | 1 | 1 = laufende Spule unabhängig von der Adresse abschalten (DCC-Reset-Paket, D-012); `turnout`, `position`, `activate` sind dann 0 |
 
-Die Umrechnung von der Paketadresse auf die MS2-Weichennummer geschieht **im jeweiligen Empfänger**, beim DCC-Empfänger abhängig vom Pin für den Adressversatz. Alle Module dahinter kennen nur Weichennummern. Die Zuordnung steht in `docs/protocols.md` und ist durch Mitschnitte belegt.
+Die Umrechnung von der Paketadresse auf die MS2-Weichennummer geschieht **im jeweiligen Empfänger**, beim DCC-Empfänger abhängig vom Pin für den Adressversatz. Alle Module dahinter kennen nur Weichennummern. Die Zuordnung steht in `docs/protocols.md` und ist durch Mitschnitte belegt. Ein MM-Aus-Paket meldet der `MmReceiver` als Ausschaltbefehl für die erste der vier Weichen der MM-Adresse (D-014).
 
-**`LocalCommand`** (StructLayout): Befehl für eine Weiche dieses Dekoders
+**`LocalCommand`** (6 Bit): Befehl für eine Weiche dieses Dekoders
 
 | Feld | Breite | Bedeutung |
 |---|---|---|
 | `index` | 3 | lokale Weiche 0–7 |
 | `position` | 1 | wie oben |
 | `activate` | 1 | wie oben |
+| `all_off` | 1 | wie oben; `index`, `position`, `activate` sind dann 0 |
 
-**`DiagEvent`** (StructLayout, nur wenn `DiagUart` eingebunden)
+**`DiagEvent`** (21 Bit, für `DiagUart`, D-021)
 
 | Feld | Breite | Bedeutung |
 |---|---|---|
-| `kind` | 4 | Enum `DiagKind`: `PACKET_OK`, `CHECKSUM_ERR`, `FRAMING_ERR`, `TIMING_ERR`, `OVERFLOW`, `COIL_TIMEOUT` (Rest reserviert) |
+| `kind` | 4 | Enum `DiagKind`: `PACKET_OK` = 0, `CHECKSUM_ERR` = 1, `FRAMING_ERR` = 2, `TIMING_ERR` = 3, `COIL_TIMEOUT` = 4 (5–15 reserviert) |
 | `proto` | 1 | Format, sofern zutreffend |
-| `data` | 16 | ereignisabhängig, z. B. Weichennummer und Position |
+| `data` | 16 | `PACKET_OK`: Bits 10–0 Weichennummer, 11 `position`, 12 `activate`, 13 `all_off`; `COIL_TIMEOUT`: Bits 3–0 Spulennummer; sonst 0 |
 
-**`Settings`** (StructLayout): stehende Einstellungen aus den Pins
+**`ReceiverDebug`** (3 Bit, D-019): Strobes, je Ereignis genau einen Takt high
 
-| Feld | Breite | Bedeutung |
+| Feld | Bedeutung |
+|---|---|
+| `bit` | ein Bit (DCC) bzw. eine Position (MM) wurde dekodiert |
+| `packet_ok` | ein vollständiges, fehlerfreies Paket beliebigen Typs (Lok, Idle, Zubehör, …) |
+| `error` | ein Empfangsfehler: Prüfsumme, Rahmen oder Zeit |
+
+**`LedMode`** (Enum, 2 Bit, D-020): `COMMAND = 0`, `COIL = 1`, `PACKET = 2`, `ERROR = 3`
+
+**`Config`** (19 Bit, D-017): geprüfte Konfiguration aus `ConfigSpi`. Jedes Feld liegt immer im gültigen Bereich; nach Reset gelten die Standardwerte.
+
+| Feld | Breite | Bedeutung | Gültig | Standard |
+|---|---|---|---|---|
+| `pulse_len` | 7 | `PULSE_MS` in 10-ms-Schritten | 5–100 (50–1000 ms) | 25 (250 ms) |
+| `repeat_window` | 6 | `REPEAT_WINDOW_MS` in 10-ms-Schritten | 1–63 (10–630 ms) | 10 (100 ms) |
+| `glitch_cycles` | 4 | Glitchfilter in Takten | 0–15 (0–7,5 µs) | 4 (2 µs) |
+| `led_mode` | 2 | `LedMode` | 0–3 | 0 |
+
+**SPI-Konfigurationswort** (`ConfigWord`, 24 Bit, D-017): SPI-Modus 0, MSB zuerst, `cs_n` aktiv low. Ausgewertet wird beim Loslassen von CS.
+
+| Bits | Feld | Regel |
 |---|---|---|
-| `block` | 6 | Adressblock; erste Weichennummer = `block × 8` |
-| `dcc_offset` | 1 | DCC-Adressversatz: 0 = Zählweise laut Mitschnitt, 1 = um 4 Weichennummern verschoben |
-| `mm_enable` | 1 | MM-Empfang ein (nur wirksam, wenn `MmReceiver` eingebunden) |
-| `debug` | 1 | Debug-Modus |
+| 23–20 | Magic | muss `1101` sein |
+| 19–13 | `pulse_len` | außerhalb 5–100 → Standard |
+| 12–7 | `repeat_window` | 0 → Standard |
+| 6–3 | `glitch_cycles` | immer gültig |
+| 2–1 | `led_mode` | immer gültig |
+| 0 | reserviert | muss 0 sein |
+
+Das Wort wird vollständig verworfen, wenn nicht genau 24 Bit übertragen wurden, das Magic nicht stimmt oder das reservierte Bit nicht 0 ist. Ein Feld außerhalb seines Bereichs wird durch seinen Standard ersetzt, die übrigen Felder werden übernommen. `MAX_PULSE_MS` und alles andere, was S1–S5 betrifft, ist nicht konfigurierbar.
 
 ### 5.2 Module
 
+Alle Streams sind `always_ready` (4.3). Die verbindlichen Signaturen stehen in `interfaces.py`; die Vertragstests TC-IF-06 prüfen jedes Modul gegen diese Tabelle.
+
 | Modul | Eingänge | Ausgänge | Verhalten (Kurzform) |
 |---|---|---|---|
-| `TickGen` | – | `tick_1us`, `tick_100us`, `tick_1ms` (je 1 Takt breit) | teilt `F_CLK` |
-| `InputSync` | `raw` (Pin) | `track` | 2-FF-Synchronisierung, Glitchfilter laut `timing.py` |
-| `DccReceiver` | `track`, Ticks, `Settings.dcc_offset` | `cmd: Out(Stream(AccessoryCommand))`, `debug` (Bitstrobe, Paket gültig, Prüfsummenfehler), `diag` | Halbbitmessung, Präambel, Prüfsumme; gibt nur Basic-Accessory-Pakete aus |
-| `MmReceiver` (soll) | `track`, Ticks, `Settings.mm_enable` | wie `DccReceiver` | Pulsweitenmessung, Doppelpaketvergleich; gibt nur Magnetartikelpakete aus |
-| `ProtocolMux` | 1–2 × `cmd` | `cmd` | führt zusammen, unterdrückt Wiederholungen desselben Befehls innerhalb `REPEAT_WINDOW_MS` |
-| `AddressFilter` | `cmd`, `Settings.block` | `local: Out(Stream(LocalCommand))` | reicht nur Befehle im eigenen Block weiter, rechnet auf lokale Weiche um |
-| `CoilSequencer` | `local`, Ticks | `coils` (16 Bit), `diag` | genau eine Spule gleichzeitig, feste Einschaltdauer `PULSE_MS`, harte Grenze `MAX_PULSE_MS` |
-| `ShiftOut` | `coils` | `sr_data`, `sr_clk`, `sr_latch` | überträgt bei jeder Änderung, Latch erst nach vollständigem Schieben |
-| `DebugMux` | `Settings.debug`, Debugsignale | 4 Bit für `uo_out[7:4]` | Normalbetrieb: Spulen der Weichen 0 und 1; Debug: interne Signale |
-| `DiagUart` (soll) | `diag` | `tx` | eine Textzeile je Ereignis, 8N1, Baudrate aus `timing.py` |
+| `TickGen` | – | `tick_1us`, `tick_1ms` (je 1 Takt breit) | teilt `F_CLK`; jeder `tick_1ms` fällt auf einen `tick_1us` |
+| `ConfigSpi` | `sck`, `mosi`, `cs_n` (Pins) | `config: Config` | liest das Konfigurationswort (5.1), synchronisiert die Pins intern; nach Reset Standardwerte |
+| `InputSync` | `raw` (Pin), `glitch_cycles` | `track` | invertiert (`track` = 1, wenn der Optokoppler leitet), 2-FF-Synchronisierung; eine Änderung wird erst weitergegeben, wenn sie `glitch_cycles` Takte stabil war |
+| `DccReceiver` | `track`, `tick_1us`, `dcc_offset` | `cmd`, `debug: ReceiverDebug`, `diag` | Halbbitmessung, Präambel, Prüfsumme; gibt nur Basic-Accessory-Pakete und Reset-Pakete (`all_off`) aus |
+| `MmReceiver` (soll) | `track`, `tick_1us`, `mm_enable` | wie `DccReceiver` | Pulsweitenmessung, Doppelpaketvergleich; gibt nur Magnetartikelpakete aus; bei `mm_enable = 0` still |
+| `ProtocolMux` | `dcc_cmd`, `mm_cmd`, `tick_1ms`, `repeat_window` | `cmd` | führt zusammen (gleichzeitig: DCC vor MM); verwirft einen Befehl, der dem zuletzt empfangenen gleicht (Weiche, Position, `activate`, `all_off`), wenn dieser höchstens `REPEAT_WINDOW_MS` zurückliegt; jede Wiederholung startet das Fenster neu (D-018) |
+| `StatusLed` | `cmd_in`, `coil_active`, `debug`, `tick_1ms`, `led_mode` | `cmd_out`, `led` | reicht `cmd_in` unverändert und ohne Verzögerung an `cmd_out` weiter; LED nach `led_mode`, in den Modi 0, 2, 3 je Ereignis mindestens `LED_BLINK_MS` an (D-020) |
+| `AddressFilter` | `cmd`, `block` | `local` | reicht Befehle für die Weichen `block × 8` bis `block × 8 + 7` als lokale Weiche weiter, außerdem jeden Befehl mit `all_off = 1` |
+| `CoilSequencer` | `local`, `tick_1ms`, `pulse_len` | `coils` (16 Bit), `active`, `diag` | `coils[2 × index + position]`; höchstens eine Spule an (S1). Einschaltbefehl: Spule an für `PULSE_MS`, übernommen beim Pulsbeginn (D-016); Einschaltbefehl für die bereits laufende Spule wird ignoriert (D-013); für eine andere Spule: alte aus, neue an im selben Takt (D-015). Ausschaltbefehl oder `all_off`: laufende Spule sofort aus (D-012, D-014). Unabhängig davon harte Grenze `MAX_PULSE_MS` (S2), dann `COIL_TIMEOUT` |
+| `ShiftOut` | `coils` | `sr_data`, `sr_clk`, `sr_latch` | nach Reset und nach jeder Änderung von `coils` alle 16 Bit schieben, `coils[15]` zuerst, danach Latch-Impuls; `coils[0]` landet an QA des ersten 595, `coils[15]` an QH des zweiten; der 595 übernimmt bei steigender Flanke von `sr_clk` |
+| `DebugMux` | `dcc_debug`, `mm_debug`, `select_mm` | `debug` | `select_mm = 1`: MM, sonst DCC (D-019) |
+| `DiagUart` (soll) | `coil_diag`, `dcc_diag`, `mm_diag` | `tx` (Ruhepegel 1) | eine Textzeile je Ereignis, 8N1, `UART_BAUD`; Vorrang `coil_diag` vor `dcc_diag` vor `mm_diag`; Ereignisse während einer Ausgabe werden verworfen (D-021) |
 | `Top` | Tiny-Tapeout-Ports | Tiny-Tapeout-Ports | nur Pinzuordnung und Verbindungen |
 
-### 5.3 Pinbelegung Version 1 (Vorschlag)
+### 5.3 Pinbelegung Version 1
 
 | Pin | Richtung | Funktion |
 |---|---|---|
 | `ui_in[0]` | In | Gleissignal (Optokoppler, aktiv low) |
-| `ui_in[1]` | In | `dcc_offset` |
-| `ui_in[7:2]` | In | `block` (Adressblock 0–63) |
+| `ui_in[1]` | In | `dcc_offset`: 0 = Zählweise laut Mitschnitt, 1 = um 4 Weichennummern verschoben |
+| `ui_in[7:2]` | In | `block` (Adressblock 0–63; erste Weichennummer = `block × 8`) |
 | `uo_out[0]` | Out | `sr_data` |
 | `uo_out[1]` | Out | `sr_clk` |
 | `uo_out[2]` | Out | `sr_latch` |
-| `uo_out[3]` | Out | Status-LED (blinkt kurz bei jedem gültigen Paket für diesen Dekoder) |
-| `uo_out[7:4]` | Out | Normal: Spulen der Weichen 0 und 1 direkt (0 rund, 0 gerade, 1 rund, 1 gerade). Debug: `track` synchronisiert, Bitstrobe, Paket gültig, Prüfsummenfehler |
-| `uio[0]` | In | `mm_enable` |
-| `uio[1]` | In | `debug` |
-| `uio[2]` | Out | UART TX (nur wenn `DiagUart` eingebunden, sonst 0) |
-| `uio[7:3]` | In | reserviert |
+| `uo_out[3]` | Out | Status-LED (`StatusLed`, D-020) |
+| `uo_out[7:4]` | Out | Spulen der Weichen 0 und 1 direkt: `coils[3:0]` (Weiche 0 rund, Weiche 0 gerade, Weiche 1 rund, Weiche 1 gerade) |
+| `uio[0]` | In | `mm_enable` (nur wirksam, wenn `MmReceiver` eingebunden) |
+| `uio[1]` | Out | Debug: `bit` |
+| `uio[2]` | Out | Debug: `packet_ok` |
+| `uio[3]` | Out | Debug: `error` |
+| `uio[4]` | Out | UART TX (nur wenn `DiagUart` eingebunden, sonst 1) → RP2350 UART0.rx |
+| `uio[5]` | In | Konfiguration SCK → RP2350 SPI1.sck |
+| `uio[6]` | In | Konfiguration MOSI → RP2350 SPI1.tx |
+| `uio[7]` | In | Konfiguration CS, aktiv low → RP2350 GPIO32 |
+
+Quelle für die RP2350-Zuordnung: TinyTapeout/tt-demo-pcb, README, Abschnitt „RP2 Pinout“. Die RP2350-Pins an `uio[1..4]` (GPIO26–29) muss die Firmware als Eingänge lassen (D-019).
 
 ## 6. Sicherheitsanforderungen und Inbetriebnahmehilfen
 
@@ -230,7 +269,7 @@ Diese Anforderungen haben Vorrang vor allen Funktionswünschen. Jede ist durch m
 - **S3** Nach Reset sind alle Spulen aus.
 - **S4** Ein fehlerhaftes oder unvollständiges Paket führt nie zu einer Schaltaktion.
 - **S5** Bei ausbleibendem oder gestörtem Gleissignal wird eine laufende Spule nach regulärer Dauer abgeschaltet, neue Aktionen gibt es keine.
-- **S6** Im Debug-Modus sind alle Spulenausgänge aus.
+- ~~**S6** Im Debug-Modus sind alle Spulenausgänge aus.~~ Entfallen mit dem Debug-Modus (D-019). Die Nummern S1–S5 bleiben unverändert.
 
 ### 6.2 Inbetriebnahmehilfen
 
@@ -238,8 +277,9 @@ Weil kein FPGA-Test möglich ist, enthält der Chip Hilfen für den Fall, dass e
 
 - Adressversatz per Pin (`dcc_offset`), MM per Pin abschaltbar (`mm_enable`)
 - Spulen der Weichen 0 und 1 direkt an Pins, damit ein Fehler im Schieberegisterpfad nicht den ganzen Chip unbrauchbar macht
-- Debug-Modus mit internen Empfängersignalen, mit einem Logikanalysator mitzuschneiden
-- Status-LED als einfachste Lebenszeichenanzeige
+- Drei Debugsignale des Empfängers ständig an `uio[3:1]`, mit einem Logikanalysator mitzuschneiden; mit `mm_enable` wird zwischen DCC und MM gewählt (D-019)
+- Status-LED als einfachste Lebenszeichenanzeige, vier Modi (D-020)
+- SPI-Konfigurationswort vom RP2350: Pulsdauer, Wiederholungsfenster, Glitchfilter und LED-Modus lassen sich ohne neues Silizium anpassen, jeweils in festen Grenzen (D-017)
 
 ## 7. Teststrategie
 
@@ -258,13 +298,13 @@ Das Ergebnis muss gründlich getestet sein. Weil der Code von einer KI erzeugt w
 | Protokolltests | pytest + Testsignalgenerator | Empfänger gegen normgerechte, grenzwertige und gestörte Signale |
 | Mitschnitttests | pytest | Abspielen echter MS2-Mitschnitte aus `tests/captures/`, darunter mindestens ein Mitschnitt von mehreren Minuten realem Betrieb |
 | Integrationstests | pytest + Amaranth-Simulator | Gesamtdesign vom Gleissignal bis zu den Pins |
-| Sicherheitstests | pytest, zufallsgesteuert | S1–S6 über lange Zufallsfolgen (Pakete, Störungen, Resets, Moduswechsel) |
+| Sicherheitstests | pytest, zufallsgesteuert | S1–S5 über lange Zufallsfolgen (Pakete, Störungen, Resets, Konfigurationswörter) |
 | RTL-Tests | cocotb in der Vorlage | Kernszenarien am exportierten Verilog |
 | Gate-Level-Tests | cocotb in der GitHub Action | dieselben Szenarien an der Netzliste, Pflicht vor Einreichung |
 
 ### 7.2 Testfallkatalog
 
-`docs/test_cases.md` beschreibt jeden Testfall in Klartext: Kennung, Anforderung (Funktion oder S1–S6), Eingabe, erwartetes Ergebnis, Quelle (Normabschnitt, Mitschnitt oder diese Architektur). Jeder automatische Test verweist auf seine Kennung. Die Studierenden prüfen den Katalog gegen Norm und Mitschnitte. Ein Testfall ohne Quelle gilt als offen.
+`docs/test_cases.md` beschreibt jeden Testfall in Klartext: Kennung, Anforderung (Funktion oder S1–S5), Eingabe, erwartetes Ergebnis, Quelle (Normabschnitt, Mitschnitt oder diese Architektur). Jeder automatische Test verweist auf seine Kennung. Die Studierenden prüfen den Katalog gegen Norm und Mitschnitte. Ein Testfall ohne Quelle gilt als offen.
 
 Pflichtfälle je Empfänger (Auszug):
 
@@ -272,7 +312,7 @@ Pflichtfälle je Empfänger (Auszug):
 - beide Einstellungen von `dcc_offset`
 - Bitzeiten an beiden Toleranzgrenzen und knapp außerhalb
 - zu kurze Präambel, falsche Prüfsumme, abgebrochenes Paket, Störimpulse
-- Lok-, Idle- und Reset-Pakete (müssen ignoriert werden)
+- Lok- und Idle-Pakete (müssen ignoriert werden); Reset-Pakete schalten eine laufende Spule ab und lösen nichts aus (D-012)
 - Pakete in maximaler Dichte
 - Wechsel zwischen DCC und MM ohne Pause (falls MM eingebunden)
 
@@ -294,7 +334,7 @@ Mitschnitte sind die wichtigste unabhängige Quelle und werden an der Märklin-A
 
 - Format: CSV mit Zeitstempel und Pegel, Abtastrate mindestens 1 MHz
 - Je Mitschnitt eine Beschreibung in `tests/captures/README.md`: Datum, Aufbau, Einstellung der MS2, was genau geschaltet wurde (Weichennummer, Taste, Format)
-- Pflichtumfang bis Di 01.12.: DCC und MM je für die Weichen 1, 2, 4, 5, 8, 9 und eine hohe Nummer (z. B. 300), beide Tasten; dazu je ein Mitschnitt von mehreren Minuten Betrieb mit fahrenden Loks und Schaltbefehlen
+- Pflichtumfang bis Di 01.12.: DCC für die Weichen 1, 2, 4, 5, 8, 9, 253–257 und 300, MM für die Weichen 1, 2, 4, 5, 8, 9 und 256 (MM reicht nur bis 256), jeweils beide Tasten; dazu je ein Mitschnitt von mehreren Minuten Betrieb mit fahrenden Loks und Schaltbefehlen. Vollständige Messliste M1–M14 in `docs/protocols.md`, Abschnitt 7
 - Klärt offene Punkte O3 und O4 (Abschnitt 10)
 
 ## 9. Repository, Abläufe und Zeitplan
@@ -360,7 +400,7 @@ flowchart TD
 | Prof. Keil | Schnittstellen und Umfang freigeben, Entscheidungspunkte, Freigabe der Einreichung |
 | Studierende/r 1 | Mitschnitte an der Anlage, `docs/protocols.md`, Prüfung der Mitschnitttests; KI-Sitzungen für Eingangspfad (`InputSync`, `DccReceiver`, `MmReceiver`, `ProtocolMux`) |
 | Studierende/r 2 | Testfallkatalog gegen die Norm prüfen, `docs/info.md`; KI-Sitzungen für Testsignalgenerator und Ausgangspfad (`AddressFilter`, `CoilSequencer`, `ShiftOut`, `DebugMux`) |
-| gemeinsam | `TickGen`, `Top`, Integration, cocotb, Gate-Level-Tests |
+| gemeinsam | `TickGen`, `ConfigSpi`, `StatusLed`, `Top`, Integration, cocotb, Gate-Level-Tests |
 
 ### 9.5 Zeitplan Version 1
 
@@ -381,7 +421,7 @@ flowchart TD
 | Nr. | Frage | Klärung bis | Stand |
 |---|---|---|---|
 | O1 | Tile-Größe und Kapazität auf GF 26e, I/O-Spannung laut Datenblatt | So 29.11.; I/O-Spannung Mo 30.11. | Geklärt (29.11., erster GDS-Lauf, Bericht in Issue #1): 2×2 = 711,20 × 325,36 µm (`tile_sizes.yaml` der tt-support-tools); Core 223.686 µm², davon nach Abzug der Tap- und Endcap-Zellen (7.095 µm²) ≈ 216.600 µm² für Logik; Zellbibliothek `gf180mcu_fd_sc_mcu7t5v0`; die Timing-Abnahme läuft in den Corners 3,0 V / 3,3 V / 3,6 V, die Logik wird also mit 3,3 V betrieben (`metrics.json` des GDS-Laufs). Die Bewertung, ob MM und UART passen, erfolgt am Entscheidungspunkt Do 03.12. anhand des GDS-Berichts. I/O-Spannung (01.12., D-010): ohne Einfluss auf das Design; externe Beschaltung mit 3,3-V-Pegeln, bis zu einer Bestätigung der 5-V-Toleranz durch Tiny Tapeout keine 5-V-Signale an die Pads |
-| O2 | Taktfrequenz `F_CLK` (Vorschlag 1 MHz) | Mo 30.11. | offen |
+| O2 | Taktfrequenz `F_CLK` (Vorschlag 1 MHz) | Mo 30.11. | Geklärt (01.12., D-011): 2 MHz |
 | O3 | Welche Weichennummerierung verwendet die MS2 bei DCC? | Di 01.12. (Mitschnitt) | offen |
 | O4 | Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete | Mi 02.12. (Mitschnitt) | offen |
 | O5 | Lizenzvermerke für übernommene Dateien der Tiny-Tapeout-Vorlage | So 29.11. | Geklärt (29.11.): Apache-2.0 für eigene Dateien (Abschnitt 1); übernommene Dateien behalten Lizenz und Vermerke, Änderungen werden nach Apache-2.0 §4(b) gekennzeichnet. Umsetzung in `LICENSE`, `NOTICE` und `README.md` mit Issue #1 |

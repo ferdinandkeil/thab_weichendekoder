@@ -15,7 +15,7 @@ Each test case has:
 | Field | Meaning |
 |---|---|
 | ID | Unique identifier, `TC-<area>-<number>` |
-| Requirement | Function from ARCHITECTURE.md section 2, or S1–S6 |
+| Requirement | Function from ARCHITECTURE.md section 2, or S1–S5 (S6 was dropped, D-019) |
 | Input | Stimulus in plain language |
 | Expected result | Observable behaviour at the module or chip pins |
 | Source | Standard and section, capture file, or ARCHITECTURE.md section |
@@ -42,7 +42,7 @@ Each test case has:
 | DBG | `DebugMux` |
 | UART | `DiagUart` (only if included) |
 | TOP | Integration of the complete design |
-| SAFE | Safety requirements S1–S6 over long random sequences |
+| SAFE | Safety requirements S1–S5 over long random sequences |
 | CAP | Replay of MS2 captures |
 | DOC | Generated documentation (diagrams) |
 
