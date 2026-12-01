@@ -34,13 +34,63 @@ def test_tc_area_01_counts_flip_flops():
     figures = area_estimate.synthesise(area_estimate.to_rtlil(FiveBitRegister()))
     assert figures["flip_flops"] == 5
     assert figures["latches"] == 0
-    assert area_estimate.is_flip_flop("$_DFF_P_")
-    assert area_estimate.is_flip_flop("$_SDFFE_PP0P_")
-    assert not area_estimate.is_flip_flop("$_DLATCH_P_")
-    assert area_estimate.is_latch("$_DLATCH_P_")
-    assert not area_estimate.is_latch("$_DFF_P_")
+    for flip_flop in ("$_DFF_P_", "$_DFF_PN0_", "$_SDFFE_PP0P_", "$_FF_"):
+        assert area_estimate.is_flip_flop(flip_flop), flip_flop
+        assert not area_estimate.is_latch(flip_flop), flip_flop
+    for latch in ("$_DLATCH_P_", "$_DLATCHSR_PPP_", "$_SR_PP_"):
+        assert area_estimate.is_latch(latch), latch
+        assert not area_estimate.is_flip_flop(latch), latch
     assert not area_estimate.is_flip_flop("$_AND_")
     assert not area_estimate.is_latch("$_AND_")
+    assert area_estimate.is_gate("$_AND_")
+    assert not area_estimate.is_gate("$scopeinfo")
+
+
+# A netlist with one latch, written directly in RTLIL (Amaranth cannot
+# describe a latch): q follows d while en is 1.
+LATCH_RTLIL = """
+module \\top
+  wire input 1 \\d
+  wire input 2 \\en
+  wire output 3 \\q
+  cell $dlatch $latch
+    parameter \\WIDTH 1
+    parameter \\EN_POLARITY 1
+    connect \\D \\d
+    connect \\EN \\en
+    connect \\Q \\q
+  end
+end
+"""
+
+
+def test_tc_area_01_detects_latch(monkeypatch, capsys):
+    """TC-AREA-01: a latch is reported and makes the tool fail."""
+    figures = area_estimate.synthesise(LATCH_RTLIL)
+    assert figures["latches"] == 1
+    assert figures["flip_flops"] == 0
+    monkeypatch.setattr(area_estimate, "estimate", lambda: {"Latch": figures})
+    monkeypatch.setattr("sys.argv", ["area_estimate.py"])
+    assert area_estimate.main() == 1
+    assert "latches found" in capsys.readouterr().out
+
+
+def test_tc_area_01_cells_without_bookkeeping():
+    """TC-AREA-01: a module containing a 5-bit register submodule still counts 5 cells."""
+
+    class Parent(wiring.Component):
+        d: In(5)
+        q: Out(5)
+
+        def elaborate(self, platform):
+            m = Module()
+            m.submodules.child = child = FiveBitRegister()
+            m.d.comb += [child.d.eq(self.d), self.q.eq(child.q)]
+            return m
+
+    figures = area_estimate.synthesise(area_estimate.to_rtlil(Parent()))
+    assert figures["flip_flops"] == 5
+    assert figures["cells"] == 5
 
 
 def test_tc_area_02_whole_design():
@@ -52,7 +102,6 @@ def test_tc_area_02_whole_design():
         "ShiftOut", "DebugMux", "DiagUart", "Top",
     ])
     assert all(f["latches"] == 0 for f in figures.values())
-    assert figures["Top"]["flip_flops"] == 2  # placeholder, D-007
 
 
 def test_tc_area_03_compare():
@@ -67,3 +116,5 @@ def test_tc_area_03_compare():
     row_b = next(line for line in lines if line.startswith("B "))
     assert row_a.split()[-2:] == ["+3", "+10"]
     assert row_b.split()[-2:] == ["+2", "+4"]
+    removed = area_estimate.format_table({}, baseline)
+    assert "removed: A (-5 flip-flops, -20 cells)" in removed

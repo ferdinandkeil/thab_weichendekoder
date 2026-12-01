@@ -49,8 +49,8 @@ make -C test                # cocotb RTL test of the template testbench
 
 `tools/area_estimate.py` synthesises every module with Yosys (`yowasp-yosys`,
 a WebAssembly build pinned in `requirements.txt`) without the gf180mcu cell
-library. It reports flip-flop and cell counts, not µm², and fails if it finds a
-latch. To compare a branch with `main`, save the figures on `main` with
+library. It reports flip-flop and cell counts (cells include the flip-flops), not
+µm², and fails if it finds a latch. To compare a branch with `main`, save the figures on `main` with
 `--json main.json` and run the branch with `--compare main.json`. The area in
 µm² comes only from the GDS run in CI.
 

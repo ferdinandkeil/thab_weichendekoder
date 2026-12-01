@@ -9,6 +9,10 @@ check for "use registers sparingly" (CLAUDE.md) and for comparing a branch
 with ``main``. It is **not** an area in µm²: that comes only from the GDS run
 in CI (issue #22).
 
+"Cells" counts gate-level cells only, flip-flops included. Every module is
+built with its default constructor, so modules with options are estimated in
+their default configuration.
+
 Usage:
     python tools/area_estimate.py                    print a table
     python tools/area_estimate.py --json out.json    also save the figures
@@ -69,9 +73,16 @@ def to_rtlil(component):
     return rtlil.convert(component, name="top", ports=ports)
 
 
+def is_gate(cell_type: str) -> bool:
+    """True for Yosys gate-level cells ($_AND_, $_DFF_P_, ...), not for
+    bookkeeping cells such as $scopeinfo."""
+    return cell_type.startswith("$_")
+
+
 def is_flip_flop(cell_type: str) -> bool:
-    """True for every Yosys gate-level flip-flop type ($_DFF_P_, $_SDFFE_PP0P_, ...)."""
-    return "DFF" in cell_type
+    """True for every Yosys gate-level flip-flop type ($_DFF_P_, $_DFF_PN0_,
+    $_SDFFE_PP0P_, $_FF_, ...)."""
+    return "DFF" in cell_type or cell_type == "$_FF_"
 
 
 def is_latch(cell_type: str) -> bool:
@@ -87,13 +98,15 @@ def synthesise(rtlil_text: str) -> dict:
         src.write_text(rtlil_text)
         # YoWASP only sees the working directory, so run there with relative paths.
         script = f"read_rtlil {src.name}; synth -flatten -top top; tee -q -o {stat.name} stat -json"
-        subprocess.run([YOSYS, "-q", "-p", script], cwd=tmp, check=True, capture_output=True)
+        result = subprocess.run([YOSYS, "-q", "-p", script], cwd=tmp, capture_output=True, text=True)
+        if result.returncode:
+            raise RuntimeError(f"Yosys failed:\n{result.stdout}{result.stderr}")
         report = json.loads(stat.read_text())
     by_type = report["modules"]["\\top"]["num_cells_by_type"]
     return {
         "flip_flops": sum(n for t, n in by_type.items() if is_flip_flop(t)),
         "latches": sum(n for t, n in by_type.items() if is_latch(t)),
-        "cells": sum(by_type.values()),
+        "cells": sum(n for t, n in by_type.items() if is_gate(t)),
     }
 
 
@@ -117,6 +130,12 @@ def format_table(figures: dict, baseline: dict | None = None) -> str:
         if f["latches"]:
             line += f"  LATCHES: {f['latches']}"
         lines.append(line)
+    if baseline is not None:
+        for name in sorted(set(baseline) - set(figures)):
+            base = baseline[name]
+            lines.append(
+                f"removed: {name} ({-base['flip_flops']:+} flip-flops, {-base['cells']:+} cells)"
+            )
     lines.append(
         "Generic Yosys synthesis without the PDK: counts only, not µm². "
         "Area in µm² comes from the CI GDS run."
