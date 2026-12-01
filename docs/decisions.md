@@ -507,3 +507,28 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   interlock already in version 1 was rejected as extra hardware and firmware
   for the test setups; the operating rule is enough for supervised tests.
 - **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-027 – Safety-relevant modules; correction of D-020
+
+- **Date:** 2026-12-01
+- **Decision:** All modules except `DebugMux` and `DiagUart`, together with
+  `Top` and the reset behaviour, are safety-relevant in the sense of CLAUDE.md
+  (changed only together with their tests, reviewed with S1–S5 in mind).
+  **Correction of D-020:** its sentence "The LED does not touch S1–S5" is
+  wrong. The LED output itself switches no coil, but `StatusLed` sits in the
+  command path, so a fault in its pass-through can drop or change commands
+  (S1, S4; review of PR #21, N1; D-025).
+- **Rationale:** Review of PR #24, M1. Almost the whole path from the track to
+  the coil carries S1–S5:
+  - `InputSync`, `DccReceiver` and `MmReceiver` carry S4.
+  - `ProtocolMux`, `StatusLed` and `AddressFilter` pass every command on.
+  - `TickGen` drives the regular switch-off (S5) and the watchdog refresh
+    (D-023).
+  - `CoilSequencer`, `ShiftOut` and `ConfigSpi` switch the coils or set their
+    duration.
+
+  Only `DebugMux` (debug pins and LED, D-019) and `DiagUart` (diagnostic text)
+  reach neither a coil nor a command. A short list of exceptions is more
+  robust than a list of included modules. A table per module, or a list of
+  only the modules that switch coils directly, was rejected.
+- **Participants:** Prof. Keil, Claude Code session (issue #22)
