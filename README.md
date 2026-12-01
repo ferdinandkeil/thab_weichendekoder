@@ -28,6 +28,7 @@ Verilog for the Tiny Tapeout flow.
 | `tools/export.py` | Verilog export; the only way `src/` is produced |
 | `tools/render_diagrams.py` | Renders the WaveDrom diagrams in `docs/diagrams/` |
 | `tools/area_estimate.py` | Local size estimate per module (flip-flops and cells) |
+| `tools/siggen/` | Test signal generator for DCC and MM (pure Python, independent of `hdl/`) |
 | `src/` | Generated Verilog and Tiny Tapeout hardening configuration |
 | `tests/` | pytest tests (unit, integration, captures) |
 | `test/` | cocotb tests from the template (RTL and gate level) |
