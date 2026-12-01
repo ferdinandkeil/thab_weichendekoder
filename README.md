@@ -28,6 +28,7 @@ Verilog for the Tiny Tapeout flow.
 | `tools/export.py` | Verilog export; the only way `src/` is produced |
 | `tools/render_diagrams.py` | Renders the WaveDrom diagrams in `docs/diagrams/` |
 | `tools/area_estimate.py` | Local size estimate per module (flip-flops and cells) |
+| `tools/capture_to_edges.py` | Converts an oscilloscope capture (Rigol `.bin`) into an edge list for `tests/captures/` |
 | `tools/siggen/` | Test signal generator for DCC and MM (pure Python, independent of `hdl/`) |
 | `src/` | Generated Verilog and Tiny Tapeout hardening configuration |
 | `tests/` | pytest tests (unit, integration, captures) |
@@ -45,6 +46,7 @@ python tools/export.py --check
 python tools/render_diagrams.py         # render docs/diagrams/*.json5 to SVG
 python tools/render_diagrams.py --check
 python tools/area_estimate.py           # flip-flops and cells per module
+python tools/capture_to_edges.py capture.bin tests/captures/<name>.csv
 make -C test                # cocotb RTL test of the template testbench
 ```
 

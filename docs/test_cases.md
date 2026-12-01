@@ -46,6 +46,7 @@ Each test case has:
 | CAP | Replay of MS2 captures |
 | DOC | Generated documentation (diagrams) |
 | AREA | Local size estimate `tools/area_estimate.py` |
+| CONV | Capture converter `tools/capture_to_edges.py` |
 | GEN | Test signal generator `tools/siggen/` (issue #19) |
 
 ## Test cases
@@ -126,6 +127,25 @@ the expected values from `interfaces.py` itself.
 | TC-AREA-01 | The estimate counts flip-flops, cells and latches correctly | (a) A test module that only stores a 5-bit input in a 5-bit register every clock cycle, alone and as submodule of a module without own logic. (b) A netlist with exactly one latch. (c) Yosys cell type names (Yosys calls its basic gates `$_…_`): flip-flops `$_DFF_P_` (plain), `$_DFF_PN0_` (asynchronous reset, as D-008 produces), `$_SDFFE_PP0P_` (synchronous reset and enable), `$_FF_`; latches `$_DLATCH_P_`, `$_DLATCHSR_PPP_`, `$_SR_PP_`; gate `$_AND_`; bookkeeping cell `$scopeinfo` | (a) 5 flip-flops and 5 cells in both cases (bookkeeping cells are not counted), no latches. (b) 1 latch; the tool ends with an error. (c) each type is classified as named; `$scopeinfo` is not a cell | Issue #22; definition of the test modules; review of PR #23 (m1–m3) | `tests/unit/test_area_estimate.py` (unit) |
 | TC-AREA-02 | The estimate covers the whole design | Run the estimate on all modules of `hdl/weichendekoder` | One entry each for the 12 modules of ARCHITECTURE.md 5.2 and for `Top`; no latches | Issue #22; ARCHITECTURE.md 5.2 | `tests/unit/test_area_estimate.py` (unit) |
 | TC-AREA-03 | Comparison with saved figures | Figures of two modules, compared with a baseline in which one module had 3 flip-flops and 10 cells fewer and the other module is missing | The table shows +3 and +10 for the first module and the full figures as change for the missing one; compared with an empty current set, the baseline module is listed as removed with −5 flip-flops and −20 cells | Issue #22; review of PR #23 (n2) | `tests/unit/test_area_estimate.py` (unit) |
+
+### CONV – Capture converter
+
+Expected values come from the file layout in the MHO98 user guide, section
+23.2.4 (tables 23.1–23.4), and from the definition of the edge list in
+`tests/captures/README.md`. The synthetic test files are built in the test from
+that layout, independent of the converter. The byte order is not stated in the
+guide; the converter assumes little-endian and checks it against the file size
+field. The reference export (TC-CONV-06) confirms it.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-CONV-01 | Read the Rigol `.bin` format | Synthetic file: file header "RG", 1 waveform; waveform header of 140 bytes (128 documented + 12 unspecified), 5 points, x increment 0.1 µs, x origin −0.2 µs, channel "CH1"; data header buffer type 1 (32-bit float), 4 bytes per point; samples −10, −1, 0.5, 3, 12 V | Channel "CH1" with exactly these 5 samples, sample interval 0.1 µs, origin −0.2 µs | [MHO98] 23.2.4 | `tests/unit/test_capture_to_edges.py` (unit) |
+| TC-CONV-02 | Reject files that do not match the layout | (a) cookie not "RG"; (b) file size field differs from the real size; (c) buffer type not 1; (d) bytes per point not 4; (e) channel name not in the file | An error naming the problem; no edge list | [MHO98] 23.2.4 | `tests/unit/test_capture_to_edges.py` (unit) |
+| TC-CONV-03 | Edge at the zero crossing (RCN-210 2.2: times between zero crossings) | Samples every 100 ns: −10, −10, −2, +2, +10, +10 V, hysteresis ±3 V | One rising edge; the level is 0 before and 1 after; the edge time is the linearly interpolated 0 V crossing between −2 V and +2 V, i.e. 250 ns after the first sample | RCN-210 2.2; `tests/captures/README.md` (edge definition) | `tests/unit/test_capture_to_edges.py` (unit) |
+| TC-CONV-04 | Hysteresis suppresses small disturbances | Level −10 V with a spike to +2.5 V (inside ±3 V hysteresis), then a spike to +4 V for one sample, back to −10 V | The +2.5 V spike gives no edge; the +4 V spike gives one rising and one falling edge at the interpolated zero crossings | Definition of the converter (issue #25) | `tests/unit/test_capture_to_edges.py` (unit) |
+| TC-CONV-05 | Processing in blocks gives the same result | A long synthetic square wave (≈ 58 µs and ≈ 100 µs halves at 10 MSa/s, with noise and crossings that fall exactly on block boundaries), converted with block sizes 7, 1000 and the default | Identical edge lists for all block sizes | Definition of the converter (issue #25) | `tests/unit/test_capture_to_edges.py` (unit) |
+| TC-CONV-06 | The binary reader agrees with the oscilloscope's own CSV | Reference export: one short record saved as `.bin` and as CSV (`docs/measurement_plan.md` 2.4) | Same number of samples; every value equal within the CSV's printed precision; same time of the first sample and same sample interval | [MHO98] 23.2.2, 23.2.4; D-028 | open: needs the reference export from the first capture session |
+| TC-CONV-07 | Edge list format | Converted signal of TC-CONV-03 | Lines starting with `#` give the metadata (source file name, channel, sample interval, number of samples, hysteresis, converter version); then header `time_ns,level`; first row is time 0 with the starting level; one row per edge; the last row repeats the last level and gives the end of the capture | `tests/captures/README.md` (edge list definition) | `tests/unit/test_capture_to_edges.py` (unit) |
 
 ### DOC – Generated documentation
 

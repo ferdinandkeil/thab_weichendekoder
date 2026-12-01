@@ -102,8 +102,11 @@ point.
      (M14) about 2 GB.
    - Use a USB stick with enough free space, formatted with exFAT or NTFS if
      possible.
-3. Convert it with `tools/capture_to_edges.py` into the edge list. The edge
-   list is the capture file in the repository.
+3. Convert it into the edge list, the capture file in the repository:
+   `python tools/capture_to_edges.py <file>.bin tests/captures/<name>.csv`.
+   - The default hysteresis is ±3 V; change it only with `--hysteresis` and
+     record the value in the description.
+   - A 50-Mpts file takes a few seconds.
 4. Delete the raw file once the capture's pull request is merged; it is not
    kept (D-028).
 

@@ -15,8 +15,19 @@ with a capture, the capture wins.
   resolved (`docs/protocols.md` 2.1 and 7)
 - Each file is an **edge list** produced by `tools/capture_to_edges.py` from the
   oscilloscope's binary export (`.bin`). Time is in integer ns and level 1 means B positive
-  against 0, the same convention as the signal generator. The exact column
-  layout is fixed with the converter (issue #25).
+  against 0, the same convention as the signal generator.
+- **Edge list format:**
+  - Lines starting with `#` hold metadata: source file name, channel, sample
+    interval, number of samples, hysteresis and converter version.
+  - Then follows the header line `time_ns,level`.
+  - The first row is time 0, at the first sample, with the starting level.
+    This is the level of the first sample outside the hysteresis band.
+  - Then comes one row per edge. The level changes only when the voltage
+    leaves the hysteresis band on the other side. The edge time is the 0 V
+    crossing before that, linearly interpolated between the two samples
+    around it and rounded to whole ns (zero crossings as in RCN-210 2.2).
+  - The last row repeats the last level and gives the end of the capture,
+    which is the number of samples × the sample interval.
 - The raw oscilloscope data is not kept (D-028).
 - File name: `m<no>_<format>_<detail>.csv`, see `docs/measurement_plan.md` 2.5
 
