@@ -157,3 +157,21 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 - **Known side effects:** `wavedrom-cli` pulls in `svg2img` for PNG output, which
   is not used (122 npm packages in total; `phin` is marked deprecated).
 - **Participants:** Prof. Keil, Claude Code session (issue #7)
+
+## D-010 – I/O pad voltage has no influence on the design
+
+- **Date:** 2026-12-01
+- **Decision:** Open point O1 (I/O pad voltage and 5 V tolerance) is closed
+  for the design. Nothing in `hdl/` depends on the pad voltage, and the pads
+  belong to the Tiny Tapeout harness, so we cannot configure them. All external
+  circuits (test setups, capture setups and the later board) use 3.3 V logic
+  levels at the chip pins. Until Tiny Tapeout confirms that the pads tolerate
+  5 V, no 5 V signal is connected to any pad. The request to Tiny Tapeout stays
+  open but does not block anything.
+- **Rationale:** The timing sign-off of the first GDS run uses the corners
+  3.0 V / 3.3 V / 3.6 V (O1, issue #1). The planned external parts work with
+  3.3 V: the optocoupler pull-up can go to 3.3 V, a 74HCT595 recognises 2.0 V as
+  high even when supplied with 5 V, and the RP2350 on the demo board uses 3.3 V.
+  If an assumption about the pads turns out to be wrong, the board can be
+  adapted; the silicon cannot.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
