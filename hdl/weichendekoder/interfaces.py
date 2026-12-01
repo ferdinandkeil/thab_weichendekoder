@@ -306,7 +306,8 @@ ADDRESS_FILTER = wiring.Signature({
 #: ``timing.CONFIG_TIME_STEP_MS``, taken over at the start of a pulse; a value
 #: outside the valid range acts like the default (D-025). The hard limit
 #: ``MAX_PULSE_MS`` is counted in clock cycles, independent of ``tick_1ms``
-#: (D-024).
+#: (D-024); the count starts when a coil is switched on and is not restarted
+#: while the same coil stays on (D-026).
 COIL_SEQUENCER = wiring.Signature({
     "local": In(LocalStream),
     "tick_1ms": In(1),
@@ -326,9 +327,10 @@ COIL_SEQUENCER = wiring.Signature({
 #: * A transfer starts after reset, at every ``tick_1ms`` (refresh for the
 #:   external watchdog) and whenever ``coils`` differs from the last latched
 #:   snapshot, also if it changed during a transfer.
-#: * ``direct`` = bits 3–0 of the latched snapshot. It changes in the same
-#:   clock cycle as ``sr_latch`` rises, so the direct pins and the 595 outputs
-#:   switch together (S1).
+#: * ``direct`` = bits 3–0 of the latched snapshot (``direct[0]`` = coil 0 =
+#:   turnout 0 round, on ``uo_out[4]``). It changes in the same clock cycle as
+#:   ``sr_latch`` rises, so the direct pins and the 595 outputs switch
+#:   together (S1).
 #: * Each ``sr_clk`` phase lasts ``timing.SR_CLK_PHASE_CYCLES`` clock cycles.
 SHIFT_OUT = wiring.Signature({
     "coils": In(COIL_COUNT),

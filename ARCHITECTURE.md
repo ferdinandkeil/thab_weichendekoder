@@ -115,7 +115,7 @@ flowchart LR
   class MM,UART soll
 ```
 
-Extern (für Tests und spätere Platine): 74HCT595 mit Logic-Level-MOSFETs und Freilaufdioden, DIP-Schalter für Adressblock und Optionen, Status-LED, UART-Stiftleiste. Auf dem DevKit übernimmt der Mikrocontroller Projektauswahl, Takt und Versorgung sowie das SPI-Konfigurationswort. An die Pads werden nur 3,3-V-Pegel angelegt (D-010). Die 74HCT595 halten ihre Ausgänge auch bei Reset, stehendem Takt oder abgewähltem Chip und sind nach dem Einschalten undefiniert. Deshalb hat jeder Aufbau, der echte Spulen schaltet, einen externen Watchdog: ein nachtriggerbares Monoflop an `sr_latch`, das /OE der 595 und die Treiber der Direktpins nur freigibt, solange Latch-Impulse kommen; nach 5 ms ohne Impuls sind alle Spulenausgänge aus. `ShiftOut` erzeugt dafür mindestens jede Millisekunde einen Latch-Impuls (D-023).
+Extern (für Tests und spätere Platine): 74HCT595 mit Logic-Level-MOSFETs und Freilaufdioden, DIP-Schalter für Adressblock und Optionen, Status-LED, UART-Stiftleiste. Auf dem DevKit übernimmt der Mikrocontroller Projektauswahl, Takt und Versorgung sowie das SPI-Konfigurationswort. An die Pads werden nur 3,3-V-Pegel angelegt (D-010). Die 74HCT595 halten ihre Ausgänge auch bei Reset, stehendem Takt oder abgewähltem Chip und sind nach dem Einschalten undefiniert. Deshalb hat jeder Aufbau, der echte Spulen schaltet, einen externen Watchdog: ein nachtriggerbares Monoflop, das auf die steigende Flanke von `sr_latch` triggert, nach dem Einschalten inaktiv ist und /OE der 595 sowie die Treiber der Direktpins nur freigibt, solange Latch-Impulse kommen; nach 5 ms ohne Impuls sind alle Spulenausgänge aus. `ShiftOut` erzeugt dafür mindestens jede Millisekunde einen Latch-Impuls (D-023, D-026). Betriebsregel: Die Spulenversorgung ist aus, solange auf dem Tiny-Tapeout-Chip ein anderes Projekt ausgewählt ist oder umgeschaltet wird, denn ein anderes Projekt treibt dieselben Pins und kann auch den Watchdog auslösen (D-026).
 
 ## 4. Globale Konventionen (gelten für alle Module)
 
@@ -230,7 +230,7 @@ Alle Streams sind `always_ready` (4.3). Die verbindlichen Signaturen stehen in `
 | `ProtocolMux` | `dcc_cmd`, `mm_cmd`, `tick_1ms`, `repeat_window` | `cmd` | führt zusammen (gleichzeitig: DCC vor MM); verwirft einen Befehl, der dem zuletzt empfangenen gleicht (Weiche, Position, `activate`, `all_off`), wenn dieser höchstens `REPEAT_WINDOW_MS` zurückliegt; jede Wiederholung startet das Fenster neu (D-018); ein ungültiger Wert von `repeat_window` (0) wirkt wie der Standard (D-025) |
 | `StatusLed` | `cmd_in`, `coil_active`, `debug`, `tick_1ms`, `led_mode` | `cmd_out`, `led` | reicht in jedem Modus `cmd_in` unverändert und im selben Takt an `cmd_out` weiter (liegt im Befehlspfad); Modus 0 zählt jedes Element, auch `all_off`; LED nach `led_mode`, in den Modi 0, 2, 3 je Ereignis mindestens `LED_BLINK_MS` an (D-020) |
 | `AddressFilter` | `cmd`, `block` | `local` | reicht Befehle für die Weichen `block × 8` bis `block × 8 + 7` als lokale Weiche weiter, außerdem jeden Befehl mit `all_off = 1` |
-| `CoilSequencer` | `local`, `tick_1ms`, `pulse_len` | `coils` (16 Bit), `active`, `diag` | `coils[2 × index + position]`; höchstens eine Spule an (S1). Einschaltbefehl: Spule an für `PULSE_MS`, übernommen beim Pulsbeginn (D-016), ungültiger Wert von `pulse_len` wirkt wie der Standard (D-025); Einschaltbefehl für die bereits laufende Spule wird ignoriert (D-013); für eine andere Spule: alte aus, neue an im selben Takt (D-015). Ausschaltbefehl oder `all_off`: laufende Spule sofort aus (D-012, D-014). Unabhängig davon harte Grenze `MAX_PULSE_MS` (S2), in Takten gezählt (D-024), dann `COIL_TIMEOUT` |
+| `CoilSequencer` | `local`, `tick_1ms`, `pulse_len` | `coils` (16 Bit), `active`, `diag` | `coils[2 × index + position]`; höchstens eine Spule an (S1). Einschaltbefehl: Spule an für `PULSE_MS`, übernommen beim Pulsbeginn (D-016), ungültiger Wert von `pulse_len` wirkt wie der Standard (D-025); Einschaltbefehl für die bereits laufende Spule wird ignoriert (D-013); für eine andere Spule: alte aus, neue an im selben Takt (D-015). Ausschaltbefehl oder `all_off`: laufende Spule sofort aus (D-012, D-014). Unabhängig davon harte Grenze `MAX_PULSE_MS` (S2), in Takten gezählt (D-024): Der Zähler startet, wenn eine Spule eingeschaltet wird, und wird nicht neu gestartet, solange dieselbe Spule an bleibt; danach `COIL_TIMEOUT` |
 | `ShiftOut` | `coils`, `tick_1ms` | `sr_data`, `sr_clk`, `sr_latch`, `direct` (4 Bit) | eine Übertragung schiebt einen Schnappschuss von `coils`, `coils[15]` zuerst, danach Latch-Impuls; `coils[0]` landet an QA des ersten 595, `coils[15]` an QH des zweiten; der 595 übernimmt bei steigender Flanke von `sr_clk` bzw. `sr_latch`. Übertragung nach Reset, bei jedem `tick_1ms` (Auffrischung für den Watchdog) und immer dann, wenn `coils` vom zuletzt übernommenen Wort abweicht, auch nach einer Änderung während einer Übertragung. `direct` = Bits 3–0 des übernommenen Worts, wechselt im selben Takt wie die steigende Flanke von `sr_latch` (S1). Schiebetakt `SR_CLK_PHASE_CYCLES` je Phase (D-023) |
 | `DebugMux` | `dcc_debug`, `mm_debug`, `select_mm` | `debug` | `select_mm = 1`: MM, sonst DCC (D-019) |
 | `DiagUart` (soll) | `coil_diag`, `dcc_diag`, `mm_diag` | `tx` (Ruhepegel 1) | eine Textzeile je Ereignis, 8N1, `UART_BAUD`; Vorrang `coil_diag` vor `dcc_diag` vor `mm_diag`; Ereignisse während einer Ausgabe werden verworfen (D-021) |
@@ -247,7 +247,7 @@ Alle Streams sind `always_ready` (4.3). Die verbindlichen Signaturen stehen in `
 | `uo_out[1]` | Out | `sr_clk` |
 | `uo_out[2]` | Out | `sr_latch` |
 | `uo_out[3]` | Out | Status-LED (`StatusLed`, D-020) |
-| `uo_out[7:4]` | Out | Spulen der Weichen 0 und 1 direkt: `ShiftOut.direct`, gleichzeitig mit den 595 (Weiche 0 rund, Weiche 0 gerade, Weiche 1 rund, Weiche 1 gerade) |
+| `uo_out[7:4]` | Out | Spulen der Weichen 0 und 1 direkt, gleichzeitig mit den 595: `uo_out[4]` = `direct[0]` = Weiche 0 rund, `uo_out[5]` = `direct[1]` = Weiche 0 gerade, `uo_out[6]` = `direct[2]` = Weiche 1 rund, `uo_out[7]` = `direct[3]` = Weiche 1 gerade |
 | `uio[0]` | In | `mm_enable` (nur wirksam, wenn `MmReceiver` eingebunden) |
 | `uio[1]` | Out | Debug: `bit` |
 | `uio[2]` | Out | Debug: `packet_ok` |
@@ -272,7 +272,10 @@ Diese Anforderungen haben Vorrang vor allen Funktionswünschen. Jede ist durch m
 - **S5** Bei ausbleibendem oder gestörtem Gleissignal wird eine laufende Spule nach regulärer Dauer abgeschaltet, neue Aktionen gibt es keine.
 - ~~**S6** Im Debug-Modus sind alle Spulenausgänge aus.~~ Entfallen mit dem Debug-Modus (D-019). Die Nummern S1–S5 bleiben unverändert.
 
-Grenze des Chips: Bei gehaltenem Reset, stehendem Takt oder abgewähltem Chip kann der Chip die Ausgänge der 74HCT595 nicht abschalten, bei stehendem Takt auch die Direktpins nicht. S2 und S3 gelten für diese Fälle nur zusammen mit dem externen Watchdog an `sr_latch` (Abschnitt 3, D-023).
+Grenzen des Chips (D-023, D-026):
+
+- S1–S5 gelten, solange unser Design auf dem Tiny-Tapeout-Chip ausgewählt ist. Ist ein anderes Projekt ausgewählt, treibt es dieselben Pins; dagegen hilft nur die Betriebsregel aus Abschnitt 3 (Spulenversorgung aus). Für die Platine von Version 2 ist eine Verriegelung der Spulenversorgung vorzusehen.
+- Bei gehaltenem Reset oder stehendem Takt kann der Chip die Ausgänge der 74HCT595 nicht abschalten, bei stehendem Takt auch die Direktpins nicht. S2 und S3 gelten für diese Fälle nur zusammen mit dem externen Watchdog an `sr_latch` (Abschnitt 3). Eine Spule kann dann höchstens `MAX_PULSE_MS` plus Watchdog-Zeit an sein, also etwa 1205 ms.
 
 ### 6.2 Inbetriebnahmehilfen
 

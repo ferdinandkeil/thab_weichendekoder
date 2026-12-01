@@ -105,6 +105,12 @@ the expected values from `interfaces.py` itself.
 |---|---|---|---|---|---|
 | TC-DCC-01 | S4: a signal in another format is never taken as DCC | MM solenoid and locomotive packets from the signal generator, alone and between DCC packets | No command and no `packet_ok` from `DccReceiver`; DCC packets before and after are received | `docs/protocols.md` 3.1 (every MM pulse has a 13 µs or 26 µs phase, outside every DCC window, 2.1); D-025 | open: test follows with `DccReceiver` |
 
+### COIL – `CoilSequencer`
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-COIL-01 | S2: hard limit independent of `TickGen` | Activate command for one coil, `tick_1ms` held at 0 (so the normal pulse never ends), no further commands | The coil is on for exactly `MAX_PULSE_CYCLES` = 2 400 000 clock cycles, then off; one `COIL_TIMEOUT` event with the coil number | D-024, D-026 | open: test follows with `CoilSequencer` |
+
 ### LED – `StatusLed`
 
 | ID | Requirement | Input | Expected result | Source | Test |

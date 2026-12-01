@@ -477,3 +477,33 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     groups of four starting at 1 (turnouts 1–4 = address 1). This depends on
     capture M8 (O4).
 - **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-026 – Limits of the watchdog; operating rule for deselection
+
+- **Date:** 2026-12-01
+- **Decision:**
+  - **Correction of D-023 (deselection).** The external watchdog does **not**
+    cover a deselected design. When another Tiny Tapeout project is selected,
+    it drives the same pins and can keep the watchdog triggered through
+    `uo_out[2]` while it shifts any pattern into the 595 or drives the direct
+    pins. The watchdog covers reset held and clock stopped only.
+  - **Operating rule.** In every setup that switches real coils, the coil
+    supply is off while another project is selected on the Tiny Tapeout chip
+    and while the selection changes. S1–S5 are guaranteed only while our
+    design is selected. The board of version 2 gets an interlock of the coil
+    supply.
+  - **Watchdog details (completes D-023).** The monostable triggers on the
+    rising edge of `sr_latch` and is inactive (coil outputs off) after power-up
+    until the first latch pulse. If the clock stops during a pulse, a coil can
+    stay on for at most `MAX_PULSE_MS` plus the watchdog timeout, about
+    1205 ms.
+  - **Hard limit (completes D-024).** The cycle counter for `MAX_PULSE_MS`
+    starts when a coil is switched on and is not restarted while the same coil
+    stays on; a new coil (D-015) starts a new count. TC-COIL-01 tests this
+    with `tick_1ms` held at 0.
+  - **Direct pins.** `uo_out[4]` = `direct[0]` = coil 0 (turnout 0 round),
+    up to `uo_out[7]` = `direct[3]` = coil 3 (turnout 1 straight).
+- **Rationale:** Follow-up review of PR #21, findings F1, F2, F3, F5. An
+  interlock already in version 1 was rejected as extra hardware and firmware
+  for the test setups; the operating rule is enough for supervised tests.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
