@@ -1,4 +1,4 @@
 [tool.pytest.ini_options]
 # Only our own tests; the cocotb tests in test/ are run via test/Makefile.
 testpaths = ["tests"]
-pythonpath = ["hdl"]
+pythonpath = ["hdl", "tools"]
