@@ -532,3 +532,29 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   robust than a list of included modules. A table per module, or a list of
   only the modules that switch coils directly, was rejected.
 - **Participants:** Prof. Keil, Claude Code session (issue #22)
+
+## D-028 – Captures at the track with an oscilloscope; only edge lists kept
+
+- **Date:** 2026-12-02
+- **Decision:**
+  - The MS2 captures are recorded **at the track** between centre conductor
+    B and rails 0 with an oscilloscope (Rigol MHO98, 10:1 probe), not behind
+    an optocoupler with a logic analyser (deviation from ARCHITECTURE.md 8).
+  - The optocoupler part of M4 (delay and asymmetry) and M11 are deferred
+    until an optocoupler is available.
+  - Only the **edge list** derived from each capture is stored in
+    `tests/captures/`, in the format of the signal generator: time in integer
+    ns, level 1 = B positive against 0. The raw oscilloscope data is not kept.
+  - The conversion uses `tools/capture_to_edges.py` (issue #25); its settings
+    are recorded with each capture.
+  - Procedure: `docs/measurement_plan.md`.
+- **Rationale:**
+  - No optocoupler can be obtained in time.
+  - The standards measure DCC at the zero crossings of the track voltage
+    (RCN-210 2.2), so a capture at the track is the reference that the
+    tolerances in `docs/protocols.md` refer to.
+  - Raw oscilloscope data is several hundred MB per capture, too large for
+    the repository. Keeping it outside the repository was rejected for
+    simplicity, so a faulty conversion cannot be checked against the raw data
+    afterwards; the converter is covered by its own tests instead.
+- **Participants:** Prof. Keil, Claude Code session (issue #25)

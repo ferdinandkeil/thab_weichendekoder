@@ -1,8 +1,9 @@
 # MS2 captures
 
-Captures of the track signal recorded at the Märklin layout with a logic
-analyser behind the optocoupler. They are the primary independent reference
-for the receivers (ARCHITECTURE.md section 8).
+Captures of the track signal recorded at the Märklin layout with an
+oscilloscope at the track, between centre conductor B and rails 0 (D-028).
+They are the primary independent reference for the receivers
+(ARCHITECTURE.md section 8). The procedure is in `docs/measurement_plan.md`.
 
 Captures are never modified, only added. If the signal generator disagrees
 with a capture, the capture wins.
@@ -12,15 +13,19 @@ with a capture, the capture wins.
 - CSV with timestamp and level, sample rate at least 4 MHz (ARCHITECTURE.md 8, D-025);
   **recommended ≥ 4 MHz**, so that the DCC tolerance limits of a few µs can be
   resolved (`docs/protocols.md` 2.1 and 7)
-- Column layout: to be defined with the first capture
-- File name: to be defined with the first capture
+- Each file is an **edge list** produced by `tools/capture_to_edges.py` from the
+  oscilloscope's CSV export. Time is in integer ns and level 1 means B positive
+  against 0, the same convention as the signal generator. The exact column
+  layout is fixed with the converter (issue #25).
+- The raw oscilloscope data is not kept (D-028).
+- File name: `m<no>_<format>_<detail>.csv`, see `docs/measurement_plan.md` 2.5
 
 ## Required set (by Tue 2026-12-01)
 
 - DCC and MM, each for turnouts 1, 2, 4, 5, 8, 9 and one high number (e.g. 300),
   both buttons (ARCHITECTURE.md 8)
-  - MM reaches only turnouts 1–256 (`docs/protocols.md` 3.2); for MM the highest
-    capture is turnout 256
+  - MM: turnouts 1, 2, 4, 5, 8, 9, 256, 257 and 320; the MS2 addresses MM
+    turnouts 1–320 (`docs/protocols.md` 3.2)
 - **DCC only: in addition turnouts 253, 254, 255, 256 and 257**: only these distinguish the
   linear from the non-linear DCC address convention; 300 gives the same packet in
   both (`docs/protocols.md` 2.4)
@@ -38,10 +43,12 @@ One entry per capture file, using this template:
 ### <file name>
 
 - Date:
-- Setup: (MS2 firmware, track box, optocoupler circuit, logic analyser, sample rate)
+- Setup: (MS2 software version, track box, oscilloscope, probe connection
+  tip to B / clip to 0, sample rate and memory depth actually used)
+- Conversion: (converter version or commit, thresholds and hysteresis)
 - MS2 settings: (protocol, address range, other relevant settings)
 - Action: (turnout number as shown on the MS2, button red/green, format DCC/MM,
-  anything else happening on the track)
+  short or long press, anything else happening on the track)
 - Notes:
 ```
 
