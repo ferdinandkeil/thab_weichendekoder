@@ -9,7 +9,7 @@ with a capture, the capture wins.
 
 ## File format
 
-- CSV with timestamp and level, sample rate at least 1 MHz (ARCHITECTURE.md 8);
+- CSV with timestamp and level, sample rate at least 4 MHz (ARCHITECTURE.md 8, D-025);
   **recommended ≥ 4 MHz**, so that the DCC tolerance limits of a few µs can be
   resolved (`docs/protocols.md` 2.1 and 7)
 - Column layout: to be defined with the first capture

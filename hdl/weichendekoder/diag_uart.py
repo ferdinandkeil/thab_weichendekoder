@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``DiagUart``: Diagnostic UART, one text line per event (Soll, D-021).
+
+Interface and behaviour: ``interfaces.DIAG_UART`` and ARCHITECTURE.md 5.2.
+
+Skeleton from the interface pull request (issue #11). It has the final
+signature but no behaviour yet: all outputs stay at their reset value.
+Safe state: ``tx`` = 1 (idle).
+"""
+
+from amaranth import Module
+from amaranth.lib import wiring
+
+from . import interfaces
+
+
+class DiagUart(wiring.Component):
+    """Diagnostic UART, one text line per event (Soll, D-021)."""
+
+    def __init__(self):
+        super().__init__(interfaces.DIAG_UART)
+
+    def elaborate(self, platform):
+        m = Module()
+        return m
