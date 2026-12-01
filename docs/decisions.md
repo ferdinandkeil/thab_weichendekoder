@@ -368,3 +368,22 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   `DiagUart` can be added or left out on Thu 03.12. without changing other
   modules (ARCHITECTURE.md 4.4).
 - **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-022 – Smaller interface values
+
+- **Date:** 2026-12-01
+- **Decision:**
+  - `DCC_SYNC_BITS_MIN` = 10: a packet needs at least 10 sync bits.
+  - `DCC_ZERO_HALF_MAX_US` = 10 000 µs: stretched "0" half bits are accepted
+    up to the full range.
+  - `UART_BAUD` = 19 200 (104 clock cycles per bit, 0.16 % error).
+  - Without `DiagUart`, `uio[4]` is held at 1, the UART idle level.
+- **Rationale:** A decoder must accept ≥ 12 sync bits and must not accept fewer
+  than 10 [RCN-211 2 item 1; S-9.2]; 10 is the most tolerant compliant value,
+  and the checksum still protects against noise (S4). RCN-210 5 requires
+  acceptance up to 10 000 µs; its alternative maximum of 119 µs "for
+  compatibility with other protocols" is not needed because MM pulses are far
+  outside the DCC "1" and "0" windows. 19 200 baud divides 2 MHz with small
+  error and keeps one text line (about 30 characters) at about 16 ms. An idle
+  level of 1 keeps the RP2350 UART from reporting a break.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
