@@ -5,6 +5,9 @@ All times used by any module come from here, either directly or through the
 strobes of ``TickGen``. Modules contain no time values as numbers. Values in
 clock cycles are derived from ``F_CLK_HZ``; every derived value is checked to
 be exact, so a change of ``F_CLK_HZ`` that does not divide fails at import.
+The one exception is ``UART_BIT_CYCLES``: a baud rate rarely divides the
+clock, so it is rounded and its error is checked against
+``UART_BAUD_ERROR_MAX`` at import instead (D-025).
 
 Each value names its source: a standard (see ``docs/protocols.md`` for the
 references) or a decision in ``docs/decisions.md``.
@@ -37,6 +40,7 @@ __all__ = [
     "PULSE_MS_MIN",
     "PULSE_MS_MAX",
     "MAX_PULSE_MS",
+    "MAX_PULSE_CYCLES",
     "REPEAT_WINDOW_MS_DEFAULT",
     "REPEAT_WINDOW_MS_MIN",
     "REPEAT_WINDOW_MS_MAX",
@@ -46,7 +50,11 @@ __all__ = [
     "LED_BLINK_MS",
     "UART_BAUD",
     "UART_BIT_CYCLES",
+    "UART_BAUD_ERROR_MAX",
     "SPI_SCK_MAX_HZ",
+    "SR_CLK_PHASE_CYCLES",
+    "SR_TRANSFER_CYCLES_MAX",
+    "SR_REFRESH_MS",
 ]
 
 
@@ -136,6 +144,10 @@ PULSE_MS_MIN = 50
 PULSE_MS_MAX = 1000
 #: Hard limit of every coil pulse, not configurable (S2, D-016).
 MAX_PULSE_MS = 1200
+#: The same limit in clock cycles. ``CoilSequencer`` counts it directly from
+#: the clock, not from ``tick_1ms``, so a fault in ``TickGen`` cannot disable
+#: both the normal switch-off and the hard limit (D-024).
+MAX_PULSE_CYCLES = us_to_cycles(MAX_PULSE_MS * 1000)
 
 #: Repetition window after reset (D-018).
 REPEAT_WINDOW_MS_DEFAULT = 100
@@ -169,15 +181,43 @@ LED_BLINK_MS = 200
 
 #: Baud rate of ``DiagUart``, 8N1.
 UART_BAUD = 19_200
-#: Clock cycles per UART bit, rounded to the nearest whole cycle.
+#: Clock cycles per UART bit, rounded to the nearest whole cycle (the only
+#: rounded value in this file, D-025).
 UART_BIT_CYCLES = round(F_CLK_HZ / UART_BAUD)
+#: Largest allowed relative deviation of the real baud rate (D-025).
+UART_BAUD_ERROR_MAX = 0.01
+
+
+def _check_baud(f_clk_hz: int, baud: int, bit_cycles: int, error_max: float) -> None:
+    """Fail if ``bit_cycles`` gives a baud rate more than ``error_max`` off."""
+    error = abs(f_clk_hz / bit_cycles - baud) / baud
+    if error > error_max:
+        raise ValueError(f"UART baud error {error:.2%} exceeds {error_max:.0%}")
+
+
+_check_baud(F_CLK_HZ, UART_BAUD, UART_BIT_CYCLES, UART_BAUD_ERROR_MAX)
 
 
 # --------------------------------------------------------------------------
 # SPI configuration (D-017)
 # --------------------------------------------------------------------------
 
-#: Highest SCK frequency the RP2350 may use. SCK is sampled in the ``sync``
-#: domain through two flip-flops, so each SCK phase must last at least four
-#: clock cycles.
+#: Highest SCK frequency the RP2350 may use (at most this value). SCK is
+#: sampled in the ``sync`` domain through two flip-flops and an edge detector,
+#: so each SCK phase must last at least four clock cycles (D-025).
 SPI_SCK_MAX_HZ = _exact(F_CLK_HZ, 8, "SPI_SCK_MAX_HZ")
+
+
+# --------------------------------------------------------------------------
+# Shift register 74HCT595 (D-023)
+# --------------------------------------------------------------------------
+
+#: Clock cycles per ``sr_clk`` phase (high or low): 0.5 µs at 2 MHz, so
+#: ``sr_clk`` runs at 1 MHz, far below the limits of the 74HCT595.
+SR_CLK_PHASE_CYCLES = 1
+#: Longest time of one transfer: 16 bits of two phases, one cycle for the
+#: latch pulse and one cycle to take the snapshot.
+SR_TRANSFER_CYCLES_MAX = 16 * 2 * SR_CLK_PHASE_CYCLES + 2
+#: Longest time between two latch pulses while the clock runs: ``ShiftOut``
+#: refreshes the 595 at every ``tick_1ms`` (watchdog on the board, D-023).
+SR_REFRESH_MS = 1

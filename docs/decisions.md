@@ -387,3 +387,93 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   error and keeps one text line (about 30 characters) at about 16 ms. An idle
   level of 1 keeps the RP2350 UART from reporting a break.
 - **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-023 – Shift register path: direct pins, snapshot, refresh, external watchdog
+
+- **Date:** 2026-12-01
+- **Decision:**
+  1. **Direct pins through `ShiftOut`.** `uo_out[7:4]` are driven by a new
+     output `ShiftOut.direct` (bits 3–0 of the latched word), not by
+     `CoilSequencer.coils` directly. They change in the same clock cycle as
+     `sr_latch` rises, so the direct pins and the 595 outputs switch together.
+  2. **Snapshot.** Each transfer shifts a snapshot of `coils` taken at its
+     start. If `coils` differs from the last latched snapshot, also after a
+     change during a transfer, another transfer follows.
+  3. **Refresh.** `ShiftOut` gets `tick_1ms` and starts a transfer at every
+     tick, also if nothing changed, so `sr_latch` pulses at least every
+     `SR_REFRESH_MS` = 1 ms while the chip runs.
+  4. **External watchdog (board requirement).** Every board or test setup that
+     switches real coils has a retriggerable monostable on `sr_latch`. Its
+     output enables the 595 outputs (/OE) and the drivers of the direct pins
+     only while latch pulses arrive; after 5 ms without a pulse all coil
+     outputs are off. The timeout must be longer than
+     `SR_REFRESH_MS` plus one transfer and much shorter than `MAX_PULSE_MS`.
+- **Rationale:** Review of PR #21:
+  - **M1.** With direct pins driven by `coils`, a change from one coil to
+    another (D-015) left the old coil on at the 595 for one transfer
+    (about 17 µs) while the new coil was already on at a direct pin, which
+    violates S1.
+  - **M2.** Without the snapshot rule, a word mixed from two values of
+    `coils` could be latched.
+  - **M3.** The 595 keep their outputs while reset is held, while the clock
+    stops and while Tiny Tapeout has deselected the design. The chip cannot
+    switch them off in these cases, so S2 and S3 for the shift register path
+    (and for the direct pins while the clock stops) need the external
+    watchdog. The refresh lets the watchdog detect all of these cases without
+    an extra pin.
+  - Freeing a pin for /OE was rejected, because it does not help while the
+    clock stops or the design is deselected.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-024 – The hard pulse limit counts clock cycles
+
+- **Date:** 2026-12-01
+- **Decision:** `CoilSequencer` counts `MAX_PULSE_MS` directly in clock cycles
+  (`MAX_PULSE_CYCLES` = 2 400 000, 22 bits), not with `tick_1ms`. This is a
+  documented exception to ARCHITECTURE.md 4.2.
+- **Rationale:** Review of PR #21, note N3. With both timers on `tick_1ms`, a
+  single fault in `TickGen` would disable the normal switch-off and the hard
+  limit at the same time. The cost is about 11 flip-flops.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-025 – Clarifications and corrections after the review of PR #21
+
+- **Date:** 2026-12-01
+- **Decision:**
+  - **Invalid setting inputs (m4).** If `CoilSequencer.pulse_len` (valid
+    5–100) or `ProtocolMux.repeat_window` (valid 1–63) carries a value outside
+    its range, the module behaves as with the default (250 ms, 100 ms), the
+    same rule as in `ConfigSpi` (D-017).
+  - **Status LED, mode 0 (N5).** Every element of the command stream counts,
+    also `all_off`. `StatusLed` passes every element on unchanged and in the
+    same cycle in every LED mode; it is in the command path (N1).
+  - **`ConfigSpi` after reset (N4).** The synchroniser of `cs_n` is 1
+    (inactive) after reset, so the release of reset is never taken as a CS
+    edge.
+  - **UART rounding (m1).** `UART_BIT_CYCLES` is the only rounded value in
+    `timing.py`; the import fails if the real baud rate deviates by more than
+    1 %. 8N1 tolerates a few percent of total deviation between both ends; 1 %
+    leaves the larger share to the receiver.
+  - **SPI clock (m7).** SCK at most `F_CLK` / 8 = 250 kHz. SCK passes two
+    synchroniser flip-flops and an edge detector, which needs each phase to
+    last at least four clock cycles.
+  - **Debug pins (N2).** The debug strobes last one clock cycle (500 ns).
+    Captures and debug measurements use a sample rate of at least 4 MHz
+    (ARCHITECTURE.md 8, `docs/protocols.md` 7).
+- **Corrections:**
+  - **D-022, sync bits (m3).** The rationale for `DCC_SYNC_BITS_MIN` = 10 is
+    incomplete. With 10 instead of 12, slightly more noise sequences can start
+    a packet candidate, and S4 then rests on the checksum and the bit timing
+    windows. This trade-off was accepted on 2026-12-01; capture M5 shows how
+    many sync bits the MS2 actually sends.
+  - **D-022, "0" half bits (m2).** The rationale is wrong in one point. MM
+    pulses are **not** all outside the DCC windows: the 91 µs phases of
+    solenoid pulses and the 182 µs high phase of long locomotive pulses fall
+    inside the DCC "0" window. The conclusion stands, because every MM pulse
+    also has a phase of 13 µs or 26 µs, which is outside every DCC window, so
+    an MM packet never forms a valid DCC bit. Test case TC-DCC-01 checks this.
+  - **D-014, MM group (m8).** That the first turnout of an MM address is always
+    in the same block of eight assumes that the MS2 numbers MM turnouts in
+    groups of four starting at 1 (turnouts 1–4 = address 1). This depends on
+    capture M8 (O4).
+- **Participants:** Prof. Keil, Claude Code session (issue #11)

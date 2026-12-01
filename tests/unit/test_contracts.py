@@ -82,6 +82,22 @@ def test_tc_if_01_02_layouts(name):
     assert actual == fields
 
 
+# Fields that must carry an enum type, not a plain number (ARCHITECTURE.md 5.1)
+ENUM_FIELDS = [
+    ("AccessoryCommand", "proto", "Protocol"),
+    ("DiagEvent", "proto", "Protocol"),
+    ("DiagEvent", "kind", "DiagKind"),
+    ("Config", "led_mode", "LedMode"),
+]
+
+
+@pytest.mark.parametrize("layout_name, field, enum_name", ENUM_FIELDS)
+def test_tc_if_01_enum_typed_fields(layout_name, field, enum_name):
+    """TC-IF-01: enum fields have their enum type."""
+    layout = data.Layout.cast(getattr(I, layout_name))
+    assert layout[field].shape is getattr(I, enum_name)
+
+
 def test_tc_if_02_config_word_constants():
     """TC-IF-02: magic code 1101 and exactly 24 bits (D-017)."""
     assert I.CONFIG_MAGIC == 0b1101
@@ -208,11 +224,13 @@ SIGNATURES = {
         "active": (OUT, 1, 0),
         "diag": (OUT, STREAM("DiagEvent"), None),
     },
-    ShiftOut: {
+    ShiftOut: {  # D-023: tick_1ms for the refresh, direct pins
         "coils": (IN, 16, 0),
+        "tick_1ms": (IN, 1, 0),
         "sr_data": (OUT, 1, 0),
         "sr_clk": (OUT, 1, 0),
         "sr_latch": (OUT, 1, 0),
+        "direct": (OUT, 4, 0),
     },
     DebugMux: {
         "dcc_debug": (IN, "ReceiverDebug", 0),

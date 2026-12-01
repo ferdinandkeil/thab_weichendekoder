@@ -7,6 +7,8 @@ Expected values are written out literally from the sources named in each
 test (standards via docs/protocols.md, decisions in docs/decisions.md).
 """
 
+from pathlib import Path
+
 import pytest
 from amaranth.lib import data
 
@@ -52,9 +54,12 @@ def test_tc_time_04_coil_times():
     assert (T.PULSE_MS_MIN, T.PULSE_MS_MAX) == (50, 1000)
     assert T.MAX_PULSE_MS == 1200
     assert T.MAX_PULSE_MS > T.PULSE_MS_MAX
+    assert T.MAX_PULSE_CYCLES == 2_400_000  # 1200 ms at 2 MHz, counted in cycles (D-024)
     assert 1000 // 10 <= _field_max(I.Config, "pulse_len")
-    # The hard limit must not be configurable: no field of Config refers to it.
-    assert not any("max" in name for name, _ in data.Layout.cast(I.Config))
+    # The hard limit must not be configurable: Config has exactly these four
+    # fields (TC-IF-01), none of them for the hard limit.
+    fields = [name for name, _ in data.Layout.cast(I.Config)]
+    assert fields == ["pulse_len", "repeat_window", "glitch_cycles", "led_mode"]
 
 
 def test_tc_time_05_repeat_window():
@@ -75,11 +80,16 @@ def test_tc_time_06_glitch_filter():
 
 
 def test_tc_time_07_uart():
-    """TC-TIME-07: 19200 baud, 104 cycles per bit, error below 1 %."""
+    """TC-TIME-07: 19200 baud, 104 cycles per bit, error below 1 % (D-022, D-025)."""
     assert T.UART_BAUD == 19_200
     assert T.UART_BIT_CYCLES == 104
     real_baud = 2_000_000 / 104
     assert abs(real_baud - 19_200) / 19_200 < 0.01
+    assert T.UART_BAUD_ERROR_MAX == 0.01
+    # The import check rejects a bit length that is more than 1 % off:
+    # 100 cycles at 2 MHz give 20 000 baud, 4.2 % above 19 200.
+    with pytest.raises(ValueError):
+        T._check_baud(2_000_000, 19_200, 100, 0.01)
 
 
 def test_tc_time_08_spi():
@@ -94,7 +104,19 @@ def test_tc_time_09_led():
 
 
 def test_tc_time_10_exact_conversion():
-    """TC-TIME-10: a time that is not a whole number of cycles is an error."""
+    """TC-TIME-10: importing timing.py with 1.5 MHz fails (1 µs = 1.5 cycles)."""
+    source = Path(T.__file__).read_text()
+    assert source.count("F_CLK_HZ = 2_000_000") == 1
+    patched = source.replace("F_CLK_HZ = 2_000_000", "F_CLK_HZ = 1_500_000")
     with pytest.raises(ValueError):
-        T._exact(1, 3, "test value")
+        exec(compile(patched, "timing_1_5MHz", "exec"), {"__name__": "timing_1_5MHz"})
     assert T.us_to_cycles(13) == 26
+
+
+def test_tc_time_11_shift_register():
+    """TC-TIME-11: 1 cycle per sr_clk phase, at most 34 cycles per transfer, refresh 1 ms (D-023)."""
+    assert T.SR_CLK_PHASE_CYCLES == 1
+    assert T.SR_TRANSFER_CYCLES_MAX == 34
+    assert T.SR_REFRESH_MS == 1
+    watchdog_timeout_ms = 5  # board requirement, D-023
+    assert T.SR_REFRESH_MS + 34 / 2_000 < watchdog_timeout_ms

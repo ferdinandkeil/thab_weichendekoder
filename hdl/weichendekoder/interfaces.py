@@ -268,7 +268,8 @@ MM_RECEIVER = wiring.Signature({
 
 #: Merges both receivers and discards repetitions (D-018). If both inputs are
 #: valid in the same cycle, ``dcc_cmd`` is taken and ``mm_cmd`` discarded.
-#: ``repeat_window`` in units of ``timing.CONFIG_TIME_STEP_MS``.
+#: ``repeat_window`` in units of ``timing.CONFIG_TIME_STEP_MS``; a value
+#: outside the valid range (0) acts like the default (D-025).
 PROTOCOL_MUX = wiring.Signature({
     "dcc_cmd": In(CommandStream),
     "mm_cmd": In(CommandStream),
@@ -278,7 +279,9 @@ PROTOCOL_MUX = wiring.Signature({
 })
 
 #: Status LED (D-020). Passes ``cmd_in`` to ``cmd_out`` unchanged and without
-#: delay; ``coil_active`` from ``CoilSequencer``; ``debug`` from ``DebugMux``.
+#: delay, in every LED mode (it is in the command path, D-025);
+#: ``coil_active`` from ``CoilSequencer``; ``debug`` from ``DebugMux``. In mode
+#: ``COMMAND`` every element of ``cmd_in`` counts, including ``all_off``.
 STATUS_LED = wiring.Signature({
     "cmd_in": In(CommandStream),
     "cmd_out": Out(CommandStream),
@@ -300,7 +303,10 @@ ADDRESS_FILTER = wiring.Signature({
 #: Coil control (S1, S2, S3, D-013 to D-016). ``coils[2 × index + position]``
 #: is the coil of local turnout ``index`` and ``position``; at most one bit is
 #: 1. ``active`` = 1 while a coil is on. ``pulse_len`` in units of
-#: ``timing.CONFIG_TIME_STEP_MS``, taken over at the start of a pulse.
+#: ``timing.CONFIG_TIME_STEP_MS``, taken over at the start of a pulse; a value
+#: outside the valid range acts like the default (D-025). The hard limit
+#: ``MAX_PULSE_MS`` is counted in clock cycles, independent of ``tick_1ms``
+#: (D-024).
 COIL_SEQUENCER = wiring.Signature({
     "local": In(LocalStream),
     "tick_1ms": In(1),
@@ -310,16 +316,27 @@ COIL_SEQUENCER = wiring.Signature({
     "diag": Out(DiagStream),
 })
 
-#: Drives two chained 74HCT595. After reset and after every change of
-#: ``coils`` it shifts all 16 bits, ``coils[15]`` first, and then pulses
-#: ``sr_latch``; so ``coils[0]`` ends up at output QA of the first 595 and
-#: ``coils[15]`` at QH of the second. Data is taken by the 595 on the rising
-#: edge of ``sr_clk``.
+#: Drives two chained 74HCT595 and the direct coil pins (D-023).
+#:
+#: * A transfer takes a snapshot of ``coils`` and shifts it, ``coils[15]``
+#:   first, then pulses ``sr_latch``; so ``coils[0]`` ends up at output QA of
+#:   the first 595 and ``coils[15]`` at QH of the second. The 595 takes data on
+#:   the rising edge of ``sr_clk`` and copies it to its outputs on the rising
+#:   edge of ``sr_latch``.
+#: * A transfer starts after reset, at every ``tick_1ms`` (refresh for the
+#:   external watchdog) and whenever ``coils`` differs from the last latched
+#:   snapshot, also if it changed during a transfer.
+#: * ``direct`` = bits 3–0 of the latched snapshot. It changes in the same
+#:   clock cycle as ``sr_latch`` rises, so the direct pins and the 595 outputs
+#:   switch together (S1).
+#: * Each ``sr_clk`` phase lasts ``timing.SR_CLK_PHASE_CYCLES`` clock cycles.
 SHIFT_OUT = wiring.Signature({
     "coils": In(COIL_COUNT),
+    "tick_1ms": In(1),
     "sr_data": Out(1),
     "sr_clk": Out(1),
     "sr_latch": Out(1),
+    "direct": Out(4),
 })
 
 #: Selects the receiver whose debug signals go to ``uio[1..3]`` and to
@@ -342,7 +359,9 @@ DIAG_UART = wiring.Signature({
 })
 
 #: Configuration via SPI from the demo board's RP2350 (D-017). Mode 0, MSB
-#: first, ``cs_n`` active low. The raw pins are synchronised inside.
+#: first, ``cs_n`` active low. The raw pins are synchronised inside; the
+#: synchroniser of ``cs_n`` is 1 (inactive) after reset, so the release of
+#: reset never looks like a CS edge (D-025).
 CONFIG_SPI = wiring.Signature({
     "sck": In(1),
     "mosi": In(1),
