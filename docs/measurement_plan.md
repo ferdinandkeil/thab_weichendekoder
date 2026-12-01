@@ -11,6 +11,8 @@ References:
   oder höher)*, 60653/60657/66950/66955, document 335842/1126/Sc8Ef. Page
   numbers refer to the German part. The manual is not stored in the
   repository.
+- **[MHO98]**: Rigol, *MHO98 User Guide* (English edition titled "MHO98用户手册");
+  section numbers as printed. Not stored in the repository.
 - **[74461]**: Märklin, *Einbau-Digital-Decoder 74461*, operating instructions;
   page numbers of the German part. Not stored in the repository.
 - `docs/protocols.md` for the protocol background and the open questions.
@@ -57,9 +59,10 @@ connection in the capture description; MM depends on the polarity.
 
 | Setting | Value |
 |---|---|
+| Channels | **only CH1 on** (all others off), so the full memory of 500 Mpts is available [MHO98 7.4] |
 | CH1 | DC coupling, probe 10:1, 5 V/div, offset 0 V |
-| Sample rate | **≥ 4 MSa/s**, preferably 10 MSa/s |
-| Record length | as given per measurement (memory depth = sample rate × time) |
+| Memory depth | **50 Mpts** for all captures except M14; **500 Mpts** for M14 [MHO98 7.4] |
+| Time base | chosen so that the record covers the length given per measurement; then read the sample rate in the acquisition label ("A" icon) and check that it is **≥ 4 MSa/s**, preferably 10 MSa/s. Memory depth ≥ sample rate × time base × number of divisions [MHO98 7.4] |
 | Acquisition | normal, no averaging, no high-resolution mode |
 | Trigger | edge, CH1, rising, level 0 V, sweep **Single** |
 | Horizontal position | trigger at the left edge of the record (about 5 %) |
@@ -71,9 +74,9 @@ The track signal changes all the time, so the trigger fires immediately after
 2. Immediately afterwards, carry out the action at the MS2.
 3. The oscilloscope stops at the end of the record.
 
-If the memory of the MHO98 is not enough for the record length at 10 MSa/s,
-lower the sample rate, but never below 4 MSa/s. Record the value actually
-used.
+With 50 Mpts, a record of 4–6 s gives 8–12 MSa/s. With 500 Mpts, a record of
+about 100 s gives 5 MSa/s. Never go below 4 MSa/s. Record the sample rate
+actually used.
 
 ### 2.4 Export and conversion
 
@@ -90,8 +93,15 @@ point.
    3. Send both files to the converter session. The test of
       `tools/capture_to_edges.py` checks that the binary reader gives exactly
       the values of the CSV (issue #25).
-2. **For every capture:** save the full record (**all memory points**, not
-   only the screen) as `.bin` on a USB stick.
+2. **For every capture:** Storage → Save → Save Wave, data source
+   **"Memory"** (not "Screen"), format **`*.bin`**, to the USB stick
+   [MHO98 23.2.2]. Only "Memory" saves all points.
+   - The `.bin` file holds 32-bit floating-point values, 4 bytes per point
+     [MHO98 23.2.4].
+   - A 50-Mpts capture is therefore about 200 MB, and a 500-Mpts capture
+     (M14) about 2 GB.
+   - Use a USB stick with enough free space, formatted with exFAT or NTFS if
+     possible.
 3. Convert it with `tools/capture_to_edges.py` into the edge list. The edge
    list is the capture file in the repository.
 4. Delete the raw file once the capture's pull request is merged; it is not
@@ -152,7 +162,7 @@ block. Before each block, set the accessory protocol:
 |---|---|---|---|---|
 | M10 | One locomotive with a **DCC** decoder running, accessory protocol **MM**: switch turnout 1 red and green. Then the opposite: an MM locomotive with accessory protocol DCC | 4 s each | `m10_dcc_loco_mm_acc.csv`, `m10_mm_loco_dcc_acc.csv` | switching between formats without a pause |
 | M13 | One **mfx** locomotive running, no accessory command | 1 s | `m13_mfx_loco.csv` | mfx bit times and the pauses around embedded commands (`docs/protocols.md` 4) |
-| M14 | Normal operation: locomotives running, switch several turnouts, for as long as the memory allows; repeat several times | maximum | `m14_<format>_<n>.csv` | long capture tests (ARCHITECTURE.md 8) |
+| M14 | Normal operation: locomotives running, switch several turnouts; 500 Mpts at 5 MSa/s, about 100 s per record; repeat to cover several minutes | about 100 s | `m14_<format>_<n>.csv` | long capture tests (ARCHITECTURE.md 8) |
 
 ### 3.4 Deferred
 
@@ -178,8 +188,9 @@ block. Before each block, set the accessory protocol:
 
 ## 5. Open points
 
-- The exact memory depth of the MHO98 at 10 MSa/s and the layout of its
-  binary export are not yet known. They are taken from the MHO98 user manual
-  and checked against the reference export (2.4, step 1; issue #25).
+- The MHO98 manual does not state the byte order of the `.bin` file, and it
+  lists the waveform header as 140 bytes although its fields add up to
+  128 bytes [MHO98 23.2.4]. The converter reads the header sizes from the
+  file and is checked against the reference export (2.4, step 1; issue #25).
 - Whether the power supply of the track box is isolated from protective
   earth is not stated in [MS2]. Ensure it with the check in 2.2.
