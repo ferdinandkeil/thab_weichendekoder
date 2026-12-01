@@ -32,18 +32,18 @@ An diesem Projekt arbeiten mehrere Personen mit jeweils eigenen KI-Sitzungen. Di
 ## HDL-Regeln
 
 - Amaranth 0.5.x (Version laut `requirements.txt`), Komponenten als `amaranth.lib.wiring.Component`, Datenpfade als `amaranth.lib.stream`, Payloads als `amaranth.lib.data`. Keine veralteten APIs (`Record`, `reset=` statt `init=`, `amaranth.lib.coding`).
-- Eine Taktdomäne `sync`. Keine weiteren Domänen, keine abgeleiteten Takte, keine Latches, keine asynchronen Schleifen.
-- Keine Zeitwerte als Zahlen in Modulen. Alle Zeiten kommen aus `timing.py` oder aus den Strobes von `TickGen`.
+- Eine Taktdomäne `sync`. Keine weiteren Domänen, keine abgeleiteten Takte, keine Latches, keine asynchronen Schleifen. Erlaubt ist nur der Reset von `sync`: asynchron gesetzt, synchron freigegeben (D-008).
+- Keine Zeitwerte als Zahlen in Modulen. Alle Zeiten kommen aus `timing.py`, aus den Strobes von `TickGen` oder aus den Feldern der SPI-Konfiguration (`Config`, deren Grenzen und Standardwerte wiederum in `timing.py` stehen).
 - Jedes Modul hat einen definierten sicheren Zustand nach Reset.
 - Fläche ist knapp (4 Tiles auf gf180mcu). Register sparsam einsetzen, Zählerbreiten aus den Konstanten berechnen. Jeder Pull Request nennt den Flächenbedarf laut CI-Bericht und die Veränderung gegenüber `main`.
 - Das Verilog in `src/` wird ausschließlich mit `tools/export.py` erzeugt und nie von Hand bearbeitet.
 
 ## Sicherheitsanforderungen
 
-Die Anforderungen S1–S6 aus `ARCHITECTURE.md`, Abschnitt 6, haben Vorrang vor jedem Funktionswunsch.
+Die Anforderungen S1–S5 aus `ARCHITECTURE.md`, Abschnitt 6, haben Vorrang vor jedem Funktionswunsch (S6 ist mit dem Debug-Modus entfallen, D-019).
 
 - Die harte Obergrenze der Spuleneinschaltdauer wird nie abschaltbar, umgehbar oder konfigurierbar gemacht.
-- Code, der S1–S6 berührt (`CoilSequencer`, `ShiftOut`, `DebugMux`, `Top`, Reset-Verhalten), wird nur zusammen mit den zugehörigen Tests geändert.
+- Fast der ganze Pfad vom Gleis bis zur Spule trägt S1–S5. Deshalb gelten alle Module außer `DebugMux` und `DiagUart` sowie `Top` und das Reset-Verhalten als sicherheitsrelevant (D-027). Sie werden nur zusammen mit den zugehörigen Tests geändert.
 
 ## Tests
 
@@ -60,8 +60,8 @@ Die Anforderungen S1–S6 aus `ARCHITECTURE.md`, Abschnitt 6, haben Vorrang vor 
 
 Jeder Pull Request wird vor der Freigabe durch einen Menschen von einer **eigenen KI-Sitzung** geprüft, die den Verlauf der entwickelnden Sitzung nicht kennt. Diese Sitzung:
 
-- liest nur `ARCHITECTURE.md`, `docs/protocols.md`, `docs/test_cases.md`, die Mitschnittbeschreibung und die Änderung,
-- prüft, ob die Implementierung Schnittstelle, Anforderungen und S1–S6 erfüllt, ob die Tests die zugehörigen Testfälle wirklich abdecken und ob Erwartungswerte unabhängig begründet sind,
+- liest nur `ARCHITECTURE.md`, `docs/protocols.md`, `docs/test_cases.md`, `docs/decisions.md`, die Mitschnittbeschreibung und die Änderung,
+- prüft, ob die Implementierung Schnittstelle, Anforderungen und S1–S5 erfüllt, ob die Tests die zugehörigen Testfälle wirklich abdecken und ob Erwartungswerte unabhängig begründet sind,
 - schreibt einen Prüfbericht auf Englisch als Kommentar in den Pull Request, mit Befunden nach Schwere sortiert,
 - ändert selbst keinen Code.
 
@@ -81,7 +81,7 @@ Jeder Pull Request wird vor der Freigabe durch einen Menschen von einer **eigene
 ## Umgebung
 
 - Entwickelt und getestet wird ausschließlich im Devcontainer des Repos (`.devcontainer/`), lokal in Docker, in GitHub Codespaces oder auf einer VM. Werkzeuge werden nie außerhalb des Containers auf dem Host installiert.
-- Der Devcontainer enthält: Python, Amaranth, pytest, cocotb, Icarus Verilog, Yosys, jeweils mit festen Versionen. Abhängigkeiten werden nur über `requirements.txt` und die Devcontainer-Konfiguration geändert und im Pull Request begründet.
+- Der Devcontainer enthält: Python, Amaranth, pytest, cocotb, Icarus Verilog, Yosys (als `yowasp-yosys`, ohne PDK; Flipflops und Zellen je Modul mit `tools/area_estimate.py`, Fläche in µm² nur über den GDS-Lauf der CI), jeweils mit festen Versionen. Abhängigkeiten werden nur über `requirements.txt` und die Devcontainer-Konfiguration geändert und im Pull Request begründet.
 - Die CI verwendet dieselben Versionen wie der Devcontainer.
 
 ## Git und GitHub
