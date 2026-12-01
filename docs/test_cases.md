@@ -45,6 +45,7 @@ Each test case has:
 | SAFE | Safety requirements S1–S5 over long random sequences |
 | CAP | Replay of MS2 captures |
 | DOC | Generated documentation (diagrams) |
+| AREA | Local size estimate `tools/area_estimate.py` |
 
 ## Test cases
 
@@ -116,6 +117,14 @@ the expected values from `interfaces.py` itself.
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
 | TC-LED-01 | `StatusLed` is in the command path and must not change commands (S1, S4) | In each of the four LED modes, a sequence of commands on `cmd_in` with all field values, including `all_off`, and gaps of 0 and more cycles | `cmd_out` carries the identical payload with `valid` in the same clock cycle, for every element | ARCHITECTURE.md 5.2; D-025 | open: test follows with `StatusLed` |
+
+### AREA – Local size estimate
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-AREA-01 | The estimate counts flip-flops correctly | A test module that only stores a 5-bit input in a 5-bit register every clock cycle; the Yosys cell type names `$_DFF_P_`, `$_SDFFE_PP0P_`, `$_DLATCH_P_` and `$_AND_` | 5 flip-flops, no latches; `$_DFF_P_` and `$_SDFFE_PP0P_` count as flip-flops, `$_DLATCH_P_` as a latch, `$_AND_` as neither | Issue #22; definition of the test module (5 bits stored) | `tests/unit/test_area_estimate.py` (unit) |
+| TC-AREA-02 | The estimate covers the whole design | Run the estimate on all modules of `hdl/weichendekoder` | One entry each for the 12 modules of ARCHITECTURE.md 5.2 and for `Top`; no latches; the placeholder `Top` has 2 flip-flops | Issue #22; ARCHITECTURE.md 5.2; D-007 (placeholder: two flip-flops) | `tests/unit/test_area_estimate.py` (unit) |
+| TC-AREA-03 | Comparison with saved figures | Figures of two modules, compared with a baseline in which one module had 3 flip-flops and 10 cells fewer and the other module is missing | The table shows +3 and +10 for the first module and the full figures as change for the missing one | Issue #22 | `tests/unit/test_area_estimate.py` (unit) |
 
 ### DOC – Generated documentation
 
