@@ -338,7 +338,7 @@ Pflichtfälle je Empfänger (Auszug):
 
 Mitschnitte sind die wichtigste unabhängige Quelle. Sie werden an der Märklin-Anlage vor Ort mit einem Oszilloskop direkt am Gleis zwischen Mittelleiter B und Schienen 0 aufgenommen, weil kein Optokoppler verfügbar ist; der Anteil des Optokopplers (M4, M11) wird nachgeholt (D-028). Ablauf: `docs/measurement_plan.md`.
 
-- Format: Flankenliste als CSV (Zeit in ganzen ns, Pegel 1 = B positiv), erzeugt aus dem Oszilloskop-Export mit `tools/capture_to_edges.py`; Abtastrate mindestens 4 MHz (D-025). Die Rohdaten werden nicht aufbewahrt (D-028)
+- Format: Flankenliste als CSV (Zeit in ganzen ns, Pegel 1 = B positiv), erzeugt aus dem Binärexport des Oszilloskops mit `tools/capture_to_edges.py`; Abtastrate mindestens 4 MHz (D-025). Die Rohdaten werden nicht aufbewahrt (D-028)
 - Je Mitschnitt eine Beschreibung in `tests/captures/README.md`: Datum, Aufbau, Einstellung der MS2, was genau geschaltet wurde (Weichennummer, Taste, Format)
 - Pflichtumfang bis Di 01.12.: DCC für die Weichen 1, 2, 4, 5, 8, 9, 253–257 und 300, MM für die Weichen 1, 2, 4, 5, 8, 9, 256, 257 und 320 (die MS2 adressiert MM-Weichen 1–320, `docs/protocols.md` 3.2), jeweils beide Tasten; dazu je ein Mitschnitt von mehreren Minuten Betrieb mit fahrenden Loks und Schaltbefehlen. Vollständige Messliste M1–M14 in `docs/protocols.md`, Abschnitt 7
 - Klärt offene Punkte O3 und O4 (Abschnitt 10)

@@ -77,11 +77,24 @@ used.
 
 ### 2.4 Export and conversion
 
-1. Save the full record (**all memory points**, not only the screen) as CSV
-   on a USB stick.
-2. Convert it with `tools/capture_to_edges.py` (issue #25) into the edge
-   list. The edge list is the capture file in the repository.
-3. Delete the raw CSV once the capture's pull request is merged; it is not
+Export in the oscilloscope's **binary waveform format** (`.bin`), not CSV. A
+CSV export of tens of millions of points takes minutes per file on the
+oscilloscope and produces files of about 1 GB; the binary format holds the raw
+ADC values with scale, offset and sample rate in its header, at 1–2 bytes per
+point.
+
+1. **Once, at the start of the session (reference for the converter):**
+   1. Record a short capture of about 1 ms (a few thousand points).
+   2. Export **this same record twice**: once as `.bin` and once as CSV,
+      both with all memory points.
+   3. Send both files to the converter session. The test of
+      `tools/capture_to_edges.py` checks that the binary reader gives exactly
+      the values of the CSV (issue #25).
+2. **For every capture:** save the full record (**all memory points**, not
+   only the screen) as `.bin` on a USB stick.
+3. Convert it with `tools/capture_to_edges.py` into the edge list. The edge
+   list is the capture file in the repository.
+4. Delete the raw file once the capture's pull request is merged; it is not
    kept (D-028).
 
 ### 2.5 File names and description
@@ -154,8 +167,10 @@ block. Before each block, set the accessory protocol:
    - earthing check (2.2)
    - record the MS2 version
    - a first test capture
-   - send one CSV export to the converter session, so that
-     `tools/capture_to_edges.py` matches the real format
+   - the reference export (2.4, step 1): one short record as `.bin` and as
+     CSV, sent to the converter session together with the MHO98 user manual
+     (PDF, kept outside the repository), so that `tools/capture_to_edges.py`
+     follows the documented binary format
 2. **DCC block:** about 30 files, roughly 1 hour.
 3. **MM block:** about 22 files, roughly 45 min. M8 is the most urgent,
    because the MM decision on Thu 03.12. depends on it.
@@ -163,7 +178,8 @@ block. Before each block, set the accessory protocol:
 
 ## 5. Open points
 
-- The exact memory depth of the MHO98 at 10 MSa/s and its CSV format are not
-  yet known. They are taken from the first test export (issue #25).
+- The exact memory depth of the MHO98 at 10 MSa/s and the layout of its
+  binary export are not yet known. They are taken from the MHO98 user manual
+  and checked against the reference export (2.4, step 1; issue #25).
 - Whether the power supply of the track box is isolated from protective
   earth is not stated in [MS2]. Ensure it with the check in 2.2.

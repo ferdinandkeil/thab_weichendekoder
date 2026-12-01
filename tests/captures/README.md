@@ -14,7 +14,7 @@ with a capture, the capture wins.
   **recommended ≥ 4 MHz**, so that the DCC tolerance limits of a few µs can be
   resolved (`docs/protocols.md` 2.1 and 7)
 - Each file is an **edge list** produced by `tools/capture_to_edges.py` from the
-  oscilloscope's CSV export. Time is in integer ns and level 1 means B positive
+  oscilloscope's binary export (`.bin`). Time is in integer ns and level 1 means B positive
   against 0, the same convention as the signal generator. The exact column
   layout is fixed with the converter (issue #25).
 - The raw oscilloscope data is not kept (D-028).

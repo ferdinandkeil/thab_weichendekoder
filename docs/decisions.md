@@ -545,16 +545,23 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   - Only the **edge list** derived from each capture is stored in
     `tests/captures/`, in the format of the signal generator: time in integer
     ns, level 1 = B positive against 0. The raw oscilloscope data is not kept.
-  - The conversion uses `tools/capture_to_edges.py` (issue #25); its settings
-    are recorded with each capture.
+  - The oscilloscope exports in its binary waveform format (`.bin`), not CSV.
+    One short record is exported in both formats once. That CSV is the
+    independent reference for the test of the binary reader.
+  - The conversion uses `tools/capture_to_edges.py` (issue #25), written
+    from the format description in the MHO98 user manual; its settings are
+    recorded with each capture.
   - Procedure: `docs/measurement_plan.md`.
 - **Rationale:**
   - No optocoupler can be obtained in time.
   - The standards measure DCC at the zero crossings of the track voltage
     (RCN-210 2.2), so a capture at the track is the reference that the
     tolerances in `docs/protocols.md` refer to.
-  - Raw oscilloscope data is several hundred MB per capture, too large for
-    the repository. Keeping it outside the repository was rejected for
+  - A CSV export of tens of millions of points takes minutes per file on the
+    oscilloscope and is about 1 GB in size; the binary export is fast and
+    small, and keeps the raw ADC values.
+  - Raw oscilloscope data is too large for the repository even in binary
+    form. Keeping it outside the repository was rejected for
     simplicity, so a faulty conversion cannot be checked against the raw data
     afterwards; the converter is covered by its own tests instead.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
