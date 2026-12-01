@@ -175,3 +175,193 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   If an assumption about the pads turns out to be wrong, the board can be
   adapted; the silicon cannot.
 - **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-011 – Clock frequency `F_CLK` = 2 MHz
+
+- **Date:** 2026-12-01
+- **Decision:** The design runs at `F_CLK` = 2 MHz, supplied by the demo board
+  (closes O2). All cycle counts in `timing.py` are derived from this value.
+- **Rationale:** The shortest pulse to be measured is the short MM pulse in
+  solenoid packets, high for 13 µs (1/8 of 104 µs, `docs/protocols.md` 3.1).
+  At 2 MHz it is sampled 26 times instead of 13 times at 1 MHz, which halves the
+  quantisation error at the tightest point. The cost is about one bit per time
+  counter (roughly ten flip-flops in total). The UART rates 9600 and 19200 baud
+  divide with 0.16 % error. 1 MHz was proposed in ARCHITECTURE.md 4.1 and would
+  also have worked.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-012 – DCC reset packet switches off a running coil
+
+- **Date:** 2026-11-29 (recorded 2026-12-01)
+- **Decision:** A DCC reset packet switches off a running coil immediately,
+  whatever its turnout, and starts no new action. The receiver passes it on as
+  an `AccessoryCommand` with `all_off = 1`; `AddressFilter` forwards such a
+  command regardless of the address block, and `CoilSequencer` switches the
+  running coil off. ARCHITECTURE.md 7.2 ("reset packets must be ignored") is
+  changed accordingly.
+- **Rationale:** RCN-211 3/4.1 requires accessory decoders to switch off all
+  loads on a reset packet; RCN-213 1.2 requires all decoders to support it
+  (`docs/protocols.md` Q1). Carrying the reset in the command stream keeps it
+  in the normal data path, so it is tested with the same stream tests; a
+  separate strobe past the streams was rejected.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-013 – Pulse behaviour: one activate command gives exactly one pulse
+
+- **Date:** 2026-11-29 (recorded 2026-12-01)
+- **Decision:** The decoder is preconfigured for solenoid turnouts. One activate
+  command (DCC D = 1, MM enable = 1) gives exactly one pulse of `PULSE_MS`.
+  Repeated activate commands neither extend the pulse nor start another one;
+  `ProtocolMux` suppresses them (D-018). There is no option to swap the turnout
+  position.
+- **Rationale:** RCN-213 2.1 allows a fixed switch-off time for decoders
+  preconfigured for a specific application. Recorded deviations from RCN-213
+  2.1: no extension by repeated activate commands, no position swap
+  (`docs/protocols.md` Q2).
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-014 – Off commands end the running pulse
+
+- **Date:** 2026-11-29 and 2026-12-01
+- **Decision:** A command with `activate = 0` (DCC D = 0, MM enable = 0) for
+  **any** turnout of this decoder's block ends the running pulse early,
+  whatever its turnout and position. Without such a command the pulse ends after
+  `PULSE_MS`. `MAX_PULSE_MS` stays the hard, non-configurable limit (S2).
+  `MmReceiver` reports an MM off packet as an off command for the first turnout
+  of the decoder address (four turnouts, `docs/protocols.md` 3.2); because MM
+  addresses cover turnouts 4k to 4k + 3 and blocks cover 8b to 8b + 7, this
+  turnout is always in the same block as the other three.
+- **Rationale:** Answers Q4, Q5 and Q6 of `docs/protocols.md` with one rule.
+  Q5: an MM off packet switches off all outputs of the decoder address and its
+  coil bits have no meaning [Meyer digit_5; Scorzoni]. Q6: a DCC D = 0 for the
+  other output of the pair also ends the pulse. Ending a pulse early is always
+  the safe direction; the rule needs no new field in `AccessoryCommand`. A rule
+  per turnout or per coil was rejected because MM would then need an extra
+  group field.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-015 – A new activate command replaces the running pulse
+
+- **Date:** 2026-12-01
+- **Decision:** If an activate command for a different coil arrives while a coil
+  is on, `CoilSequencer` switches the running coil off and the new coil on in
+  the same clock cycle, with the full pulse duration for the new coil. There is
+  never more than one coil on (S1). An activate command for the coil that is
+  already on is ignored (D-013).
+- **Rationale:** No command is lost when turnouts are switched quickly one after
+  another; this is also how MM decoders behave: a command for a different coil
+  switches the running coil off [Meyer digit_5]. Dropping the new command was
+  rejected because a quick second key press would then switch nothing. A dead
+  time between the coils was rejected as an extra constant without a known
+  need.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-016 – Coil times
+
+- **Date:** 2026-12-01
+- **Decision:** `PULSE_MS` is 250 ms after reset and can be set via SPI from
+  50 ms to 1000 ms in steps of 10 ms. `MAX_PULSE_MS` = 1200 ms is the hard limit
+  (S2); it is not configurable and lies above the largest settable `PULSE_MS`,
+  so it only acts if the normal switch-off fails. A new `PULSE_MS` is taken over
+  at the start of the next pulse.
+- **Rationale:** Neither the standards nor the secondary sources give a value
+  (RCN-213 2.1 only requires the time to be configurable). The values are
+  engineering choices with margin for slow solenoid drives.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-017 – Configuration word via SPI
+
+- **Date:** 2026-11-29 and 2026-12-01
+- **Decision:** The RP2350 on the demo board can send a configuration word over
+  SPI1 (`uio[5]` SCK, `uio[6]` MOSI, `uio[7]` CS active low; SPI mode 0, MSB
+  first). There is no readback. The word has exactly 24 bits:
+
+  | Bits (MSB first) | Field | Valid | Default after reset |
+  |---|---|---|---|
+  | 23–20 | magic code `1101` | only this value | – |
+  | 19–13 | `PULSE_MS` in 10 ms | 5–100 (50–1000 ms) | 25 (250 ms) |
+  | 12–7 | `REPEAT_WINDOW_MS` in 10 ms | 1–63 (10–630 ms) | 10 (100 ms) |
+  | 6–3 | glitch filter length in clock cycles | 0–15 (0–7.5 µs) | 4 (2 µs) |
+  | 2–1 | status LED mode (D-020) | 0–3 | 0 |
+  | 0 | reserved | 0 | – |
+
+  The word is evaluated when CS goes high. It is discarded as a whole if the
+  number of bits is not exactly 24, the magic code does not match or the
+  reserved bit is not 0. A field outside its valid range is replaced by its
+  default; the other fields are taken over. SCK, MOSI and CS are sampled in the
+  `sync` domain; SCK must stay below `SPI_SCK_MAX_HZ` (`timing.py`).
+  `MAX_PULSE_MS` and nothing else related to S1–S5 can be configured.
+- **Rationale:** Commissioning aid, because there is no FPGA prototype. 24 bits
+  are three bytes for the RP2350. The magic code `1101` is not 0000/1111, not
+  alternating and not a palindrome, so stuck or swapped lines do not produce a
+  valid word.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-018 – Repetition suppression with a retriggering window
+
+- **Date:** 2026-12-01
+- **Decision:** `ProtocolMux` discards a command that is identical (turnout,
+  position, activate, all_off) to the last command it received, if that one is
+  at most `REPEAT_WINDOW_MS` ago. Every received copy restarts the window, so the
+  window only has to cover the largest gap between two repetitions, not the
+  whole burst. `ProtocolMux` gets `tick_1ms` for this.
+- **Rationale:** The MS2 repeats every command (DCC: RCN-211 6; MM: every
+  command twice, `docs/protocols.md` 3.3); how often and how far apart is
+  measured by M3. A retriggering window stays correct if the burst turns out to
+  be longer than expected. Default 100 ms, adjustable via SPI (D-017).
+- **Open:** The window remembers only the last command. If M3 shows that the
+  MS2 interleaves the repetitions of two commands, a second pulse could result.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-019 – No debug mode; debug signals always on `uio[1..3]`
+
+- **Date:** 2026-12-01
+- **Decision:** The switchable debug mode is removed (scope item 7 changed).
+  The pin `debug`, `Settings.debug` and requirement S6 are dropped. Instead,
+  three receiver signals are always present: `uio[1]` bit strobe, `uio[2]`
+  packet OK, `uio[3]` receive error. `uo_out[7:4]` always drive the coils of
+  turnouts 0 and 1. If `MmReceiver` is included, `DebugMux` selects with
+  `mm_enable`: 1 shows the MM receiver, 0 the DCC receiver; without
+  `MmReceiver` it always shows DCC.
+- **Rationale:** A switchable mode is an extra state with its own risk: a wrong
+  or floating `debug` pin silences the decoder, and the change of mode during a
+  pulse needs S6 and its tests. With fixed debug pins, the commissioning aid is
+  kept without any mode. The RP2350 GPIO26–28 connected to `uio[1..3]` are
+  inputs by default; the firmware must not drive them.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-020 – Status LED with four modes
+
+- **Date:** 2026-12-01
+- **Decision:** A new module `StatusLed` drives `uo_out[3]`. It sits in the
+  command stream between `ProtocolMux` and `AddressFilter` and passes commands
+  on unchanged. The mode is set via SPI (D-017):
+
+  | Mode | LED shows |
+  |---|---|
+  | 0 (default) | every received turnout command, any address |
+  | 1 | a coil is on |
+  | 2 | every packet without error, including locomotive and idle packets |
+  | 3 | a receive error (checksum, framing or timing) |
+
+  In modes 0, 2 and 3 every event lights the LED for at least `LED_BLINK_MS`.
+  Modes 2 and 3 use the debug signals selected by `DebugMux` (D-019).
+- **Rationale:** The LED is the simplest sign of life (ARCHITECTURE.md 6.2).
+  Mode 0 separates "receiver does not work" from "address wrong"; mode 3 helps
+  to set the glitch filter. The LED does not touch S1–S5. A mode "commands for
+  this decoder only" was rejected because it needs an extra signal from
+  `AddressFilter` and mode 1 shows almost the same.
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
+
+## D-021 – Diagnostic events: three inputs at `DiagUart`
+
+- **Date:** 2026-12-01
+- **Decision:** `DccReceiver`, `MmReceiver` and `CoilSequencer` each have their
+  own `diag` stream of `DiagEvent`. `DiagUart` (Soll) has three inputs with
+  fixed priority: `CoilSequencer` before DCC before MM. A source never waits:
+  if its event is not taken in the cycle it is offered, it is discarded
+  (ARCHITECTURE.md 4.3). Without `DiagUart` the `diag` outputs stay unconnected.
+- **Rationale:** No extra merging module; the interface is fixed now so that
+  `DiagUart` can be added or left out on Thu 03.12. without changing other
+  modules (ARCHITECTURE.md 4.4).
+- **Participants:** Prof. Keil, Claude Code session (issue #11)
