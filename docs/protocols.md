@@ -35,6 +35,7 @@ differ, both values are given. We do not know which of the two the MS2 follows.
 | Key | Document | Basis stated by the author | Notes |
 |---|---|---|---|
 | [Scorzoni] | A. Scorzoni, "The Manual of the New Märklin-Motorola Format", version 3.7, © 1995–2000. Archived: <https://web.archive.org/web/20260422044838/https://spazioinwind.libero.it/scorzoni/motorola.htm> | Format of the Control Unit 6021; the author states it "has been thoroughly verified and tested" (foreword, testing by S. Chiti-Batelli); the data stream of the 6021 was analysed with a sniffer program by R. Hamerling ("Description of the sequence of packets") | No official Märklin specification exists according to the author (foreword). Describes the 6021, not the MS2. |
+| [74461] | Märklin, *Einbau-Digital-Decoder 74461*, operating instructions (multilingual), page numbers of the German part. Not stored in the repository | Manufacturer's manual of a current Märklin turnout decoder for C-track; supports fx (MM) and DCC | Manufacturer data, but only about the decoder's settings, not about the track format |
 | [Meyer] | c't editorial pages "Märklin Digital – Was Sie schon immer über die Digitalsteuerung Ihrer Modellbahn wissen wollten" (author "cm"), updated 18.05.1999: <https://www.heise.de/ct/Redaktion/cm/buch/digit_1.html> (data transmission), `digit_2.html` (addresses and data), `digit_5.html` (turnout decoders) | Märklin Central Unit and the Motorola MC145026/MC145027 encoder/decoder chips | A second source; agrees with [Scorzoni] where both cover the same point. |
 | [Krauss] | S. Krauß et al., "Beschreibung des mfx®-Schienensignals", version 2.3, 17.06.2017. <https://www.skrauss.de/modellbahn/Schienenformat.pdf> (German original; English machine translation: <https://www.skrauss.de/modellbahn/Trackprotocol.pdf>) | Observations by a private team; not an official format specification (notice) | Copyright: text may not be reproduced; only facts are cited here. |
 | [Hackaday] | S. Strassle Rojas, "Intro to Märklin Motorola", hackaday.io, 16.08.2022, <https://hackaday.io/project/186781-marklin-turnout-controller/log/209828-intro-to-mrklin-motorola> | "old web pages that other Märklin DIY enthusiasts created" | Not used as a source; its pulse fractions contradict [Scorzoni] (see 3.1). |
@@ -317,8 +318,13 @@ Coil selection [Meyer digit_5, table "Weichenspulenauswahl"]:
 So one decoder address covers 4 turnouts; position 6 selects red/green, which
 corresponds to `AccessoryCommand.position` (0 = round/red, 1 = straight/green).
 64 decoder addresses are used for solenoids [Meyer digit_1; Scorzoni "Address part"],
-i.e. 256 turnouts. How the MS2 maps its turnout numbers to address and coil is not
-covered (measurement M8).
+i.e. 256 turnouts, on the Control Unit 6021. **The MS2 uses more:** Märklin's
+turnout decoder 74461 can be set to "1-256 fx (MM) (Control Unit 6021 / Central
+Station 1)" or "1-320 fx (MM) (Central Station 2/3 / Mobile Station 2)" [74461
+p. 5]. 320 turnouts are 80 decoder addresses of 4 turnouts; four trits give
+3⁴ = 81 values, so the MS2 uses almost the whole trit address range
+(**derived**). How the MS2 maps its turnout numbers 1–320 to address and coil is
+not covered (measurement M8, including 257 and 320).
 
 **Switch-on and switch-off** [Meyer digit_5]: the selected coil is switched on when a
 valid command with enable = 1 arrives. It is switched off by a command for the same
@@ -403,8 +409,9 @@ accordingly with the interface pull request (issue #11).
 
 ## 7. Required captures
 
-Logic analyser behind the optocoupler, CSV with time stamp and level
-(ARCHITECTURE.md 8). Sample rate **≥ 4 MHz**, so that the
+Captured at the track (B against 0) with an oscilloscope, because no
+optocoupler is available (D-028); step-by-step procedure in
+`docs/measurement_plan.md`. Stored as edge lists (ARCHITECTURE.md 8). Sample rate **≥ 4 MHz**, so that the
 tolerance limits of a few µs (2.1) can be resolved and the 500 ns debug strobes
 on `uio[3:1]` are not missed (D-025).
 
@@ -413,14 +420,14 @@ on `uio[3:1]` are not missed (D-025).
 | M1 | DCC: turnouts 1, 2, 4, 5, 8, 9, **253, 254, 255, 256, 257** and 300, both buttons each | O3 (offset), linear vs. non-linear (2.4), R for red/green |
 | M2 | DCC: one press of each button, short and long press; does the MS2 send D = 0 afterwards, and when? | `CoilSequencer`, Q2 |
 | M3 | DCC: number and spacing of repetitions of one command | `REPEAT_WINDOW_MS` |
-| M4 | DCC: half-bit durations behind the optocoupler, both polarities; distribution over a long capture | tolerances and glitch filter in `timing.py` |
+| M4 | DCC: half-bit durations at the track (B against 0), both polarities; distribution over a long capture. The part of the optocoupler follows when one is available (D-028) | tolerances and glitch filter in `timing.py` |
 | M5 | DCC: number of sync bits sent by the MS2 | Q3 |
 | M6 | DCC: gaps, RailCom cutout or other pauses between packets | must not count as errors |
 | M7 | DCC: other packets between commands (idle, locomotive, reset, extended) | ignore cases |
-| M8 | MM: turnouts 1, 2, 4, 5, 8, 9 and 256 (MM reaches only 64 addresses × 4 = 256 turnouts, 3.2), both buttons; pulse widths, bit order, pauses t1/t2, off packets. ARCHITECTURE.md 8 asks for a high number such as 300 also in MM; that is not reachable in MM | O4, Q5 |
+| M8 | MM: turnouts 1, 2, 4, 5, 8, 9, 256, 257 and 320 (the MS2 addresses MM turnouts 1–320, 3.2 [74461 p. 5]), both buttons; pulse widths, bit order, pauses t1/t2, off packets | O4, Q5 |
 | M9 | MM: does the MS2 send an "off" packet (S = 0) after a switching command? | `CoilSequencer` |
 | M10 | Mixed operation: DCC and MM articles and an mfx locomotive at the same time; transitions between formats | protocol change test cases |
 | M11 | Levels and polarity at the optocoupler output with the actual circuit | `InputSync`, active-low assumption |
 | M12 | Track signal on MS2 stop, emergency stop and power-off of the track box | S5 |
-| M13 | mfx locomotive running: half-bit durations of mfx "1" bits behind the optocoupler, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
+| M13 | mfx locomotive running: half-bit durations of mfx "1" bits at the track, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
 | M14 | Several minutes of normal operation with locomotives and switching commands (DCC and MM) | long capture tests (ARCHITECTURE.md 8) |

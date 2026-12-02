@@ -9,6 +9,10 @@
 amaranth==0.5.10
 amaranth-yosys==0.50.0.0.post130
 
+# Capture converter (tools/capture_to_edges.py, issue #25); same version as
+# pinned in tt-support-tools/requirements.txt
+numpy==1.26.4
+
 # Local size estimate (tools/area_estimate.py, issue #22); same version as
 # pinned in tt-support-tools/requirements.txt
 yowasp-yosys==0.55.0.0.post944
