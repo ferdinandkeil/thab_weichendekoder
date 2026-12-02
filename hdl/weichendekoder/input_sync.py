@@ -31,6 +31,18 @@ class InputSync(wiring.Component):
         super().__init__(interfaces.INPUT_SYNC)
 
     def elaborate(self, platform):
+        # The counter ``stable`` is sized from GLITCH_CYCLES_MAX but must
+        # reach every value the port can carry minus one; otherwise it would
+        # wrap for a large ``glitch_cycles`` and ``track`` would never change.
+        # Raised explicitly instead of ``assert``, which ``python -O`` removes.
+        port_max = (1 << len(self.glitch_cycles)) - 1
+        if timing.GLITCH_CYCLES_MAX < port_max:
+            raise ValueError(
+                f"timing.GLITCH_CYCLES_MAX = {timing.GLITCH_CYCLES_MAX} is below the "
+                f"largest value of the {len(self.glitch_cycles)}-bit port "
+                f"glitch_cycles ({port_max})"
+            )
+
         m = Module()
 
         # Two-flip-flop synchroniser. The pin goes straight into the first
