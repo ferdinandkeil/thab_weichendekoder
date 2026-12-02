@@ -51,8 +51,10 @@ References:
 - a probe's ground lead must not be connected to a point that carries a
   voltage against earth [MHO98 1.1].
 
-The track box drives B and 0 through an output bridge, so rail 0 itself
-switches between the track box's supply potentials.
+The track signal is bipolar between B and 0. It is therefore very likely that
+the track box drives both through an output bridge, so that rail 0 itself
+switches between the track box's supply potentials. This is derived, not
+stated in [MS2].
 
 1. **Earth the oscilloscope** with the supplied ground cable before
    connecting any probe [MHO98 1.1].
@@ -62,8 +64,8 @@ switches between the track box's supply potentials.
 
    | Connection | When allowed | Converter |
    |---|---|---|
-   | **A – differential probe** between B and 0 | always; the cleanest method | `--channel CH1` |
-   | **B – two probes, CH1 − CH2**: CH1 tip on B, CH2 tip on 0, both ground clips on the oscilloscope's ground terminal only, not on the track | always; the track is connected to earth only through the 10 MΩ of the probes. Files are twice as large, and at most 250 Mpts are available with two channels [MHO98 7.4] | `--diff CH1 CH2` |
+   | **A – differential probe** between B and 0 | always; the cleanest method. Its input range must cover the track voltage (about ±20 V) plus the common-mode voltage | `--channel CH1` |
+   | **B – two probes, CH1 − CH2**: CH1 tip on B, CH2 tip on 0, both ground clips on the oscilloscope's ground terminal only, not on the track | always safe; the track is connected to earth only through the 10 MΩ of the probes. The track circuit then floats, and a switch-mode supply can put a 50 Hz common-mode voltage of tens of volts on it. **Clipping check required** (step 4). Files are twice as large, and at most 250 Mpts are available with two channels [MHO98 7.4] | `--diff CH1 CH2` |
    | **C – one probe**, tip on B, ground clip on rail 0 | only if the whole track circuit is isolated from earth: the track box supply carries the class II symbol (double square) and has no earth contact, **and** nothing else earthed is connected to the layout or the MS2 (no PC, programmer or second power supply) | `--channel CH1` |
 
 3. **For C only:** with the track box running and before clipping on, measure
@@ -76,6 +78,19 @@ switches between the track box's supply potentials.
    - A floating circuit can also show a small, unsteady "phantom" voltage
      through capacitive coupling.
    - **If in doubt, use A or B.**
+4. **For B only, clipping check:** a clipped channel makes the difference
+   wrong without any visible sign in the edge list.
+   1. Look at CH1 and CH2 **each on its own** with a coarse scale, for example
+      20 V/div, for a few seconds.
+   2. Note the highest and lowest voltage of each channel.
+   3. Choose the smallest V/div at which both channels stay fully on the
+      screen, with margin.
+   4. If no setting shows both channels without clipping, use connection A.
+   5. Record the V/div in the capture description.
+
+   After each conversion, compare the `range_CH1_v` and `range_CH2_v`
+   metadata with the screen range. A value at the edge of the screen means
+   the channel clipped, and the capture must be repeated.
 
 Level convention: positive voltage B against 0 = level 1. This is the same
 convention as the signal generator (`tools/siggen/waveform.py`). MM depends on
@@ -87,7 +102,7 @@ and channel invert must be off (2.3).
 | Setting | Value |
 |---|---|
 | Channels | A and C: **only CH1 on**, so up to 500 Mpts are available. B: **CH1 and CH2 on**, up to 250 Mpts [MHO98 7.4] |
-| CH1 (and CH2) | DC coupling, **probe ratio 10X** set in the channel menu, **Invert off**, 5 V/div, offset 0 V |
+| CH1 (and CH2) | DC coupling, **Invert off**, offset 0 V. Probe ratio: 10X for the passive probes (B, C); for a differential probe (A) its own ratio. 5 V/div for A and C; for B the V/div from the clipping check (2.2, step 4) |
 | Memory depth | **50 Mpts** for all captures except M14; for M14 the maximum (500 Mpts, or 250 Mpts with B) [MHO98 7.4] |
 | Roll | **OFF** in the Horizontal menu. With "Auto" the instrument rolls at 50 ms/div and slower, and the trigger is not used [MHO98 7.6] |
 | Time base | chosen so that the record covers the length given per measurement; then read the sample rate in the acquisition label ("A" icon) and check that it is **≥ 4 MSa/s**, preferably 10 MSa/s. Memory depth ≥ sample rate × time base × number of divisions [MHO98 7.4] |
@@ -97,15 +112,19 @@ and channel invert must be off (2.3).
 
 With Roll OFF and a time base of 200 ms/div or slower, the MHO98 works in
 **slow sweep mode** [MHO98 7.6]. The guide does not say whether the sample rate
-and memory depth are kept there. **Dry run during setup:**
-1. Set up one 4-s capture.
+and memory depth are kept there. **Dry run during setup,** for each record length used in the plan (4 s,
+6 s and, for M14, the longest):
+1. Set up one capture of that length.
 2. Save it as `.bin`.
 3. Check that the sample rate in the acquisition label is at least 4 MSa/s and
    that the converter reports the expected number of samples.
 
 If the sample rate drops below 4 MSa/s, use the longest time base below
-200 ms/div instead (about 1 s per record). Repeat the action in several
-records until it is covered.
+200 ms/div instead, which gives about 1 s per record:
+- Repeat the action in several records until it is covered.
+- For M2 and M9, use a long press of about 0.7 s, so that the press and the
+  release fit into one record. Record that in the description.
+- For M14, record several shorter pieces.
 
 The track signal changes all the time, so the trigger fires immediately after
 **Single** is pressed. The procedure is therefore always:

@@ -19,8 +19,9 @@ with a capture, the capture wins.
 - **Edge list format:**
   - Lines starting with `#` hold metadata: source file name, oscilloscope
     model (without serial number), channel or channel difference, sample
-    interval, number of samples, hysteresis, minimum duration of `Z` and
-    converter version.
+    interval, number of samples, hysteresis, minimum duration of `Z`, the
+    lowest and highest voltage of each channel used (`range_<channel>_v`, to
+    check for clipping) and converter version.
   - Levels: `1` means the voltage is above +H, `0` below −H (H =
     hysteresis). `Z` means no voltage: the voltage stays inside the band
     −H…+H for at least 20 µs, for example in a cutout or after a power
@@ -37,6 +38,8 @@ with a capture, the capture wins.
       samples that are exactly 0 V, the edge is in the middle of the run.
     - **To and from `Z`:** a `Z` row is at the first sample inside the band,
       and the next row is at the first sample outside it again.
+    - Every replay of a capture in a test must handle the three levels `0`,
+      `1` and `Z`.
   - The last row repeats the last level and gives the end of the capture,
     which is the number of samples × the sample interval.
 - The raw oscilloscope files are kept locally, outside the repository, until

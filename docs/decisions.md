@@ -554,9 +554,12 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     - level `Z` for times without track voltage (at least 20 µs inside the
       hysteresis band), so that pauses, cutouts and power failures are kept.
   - The oscilloscope exports in its binary waveform format (`.bin`), not CSV.
-  - One short record is exported in both formats once. The pair is committed
-    as a test fixture (TC-CONV-06), with the serial number in the `.bin`
-    header replaced by zeros; the measured values stay unchanged. No capture
+  - One short record is exported in both formats once. This **reference
+    export** is not a capture of the MS2 signal; it only checks the binary
+    reader against the oscilloscope's own CSV. It is committed as a test
+    fixture (TC-CONV-06), the only raw oscilloscope data in the repository,
+    with the serial number in the `.bin` header replaced by zeros; the
+    measured values stay unchanged. No capture
     is converted for a pull request before TC-CONV-06 passes.
   - The **raw files are kept locally**, outside the repository, until the
     submission on Mon 07.12., and may be deleted afterwards.

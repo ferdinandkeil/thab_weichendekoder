@@ -240,8 +240,9 @@ def test_tc_conv_07_edge_list_format(tmp_path):
     meta = dict(line[2:].split(": ", 1) for line in lines if line.startswith("#"))
     data = [line for line in lines if not line.startswith("#")]
     assert list(meta) == ["source", "model", "channel", "sample_interval_ns", "samples",
-                          "hysteresis_v", "z_min_ns", "converter_version"]
+                          "hysteresis_v", "z_min_ns", "range_CH1_v", "converter_version"]
     assert meta["model"] == "MHO98"
+    assert meta["range_CH1_v"] == "-10 .. 10"
     assert "SERIAL" not in dst.read_text()
     assert data == ["time_ns,level", "0,0", "250,1", "600,1"]
 
@@ -257,7 +258,10 @@ def test_tc_conv_10_difference(tmp_path):
     conv.convert(path, dst, diff=("CH1", "CH2"))
     data = [line for line in dst.read_text().splitlines() if not line.startswith("#")]
     assert data == ["time_ns,level", "0,1", "150,0", "400,0"]
-    assert "# channel: CH1-CH2" in dst.read_text()
+    text = dst.read_text()
+    assert "# channel: CH1-CH2" in text
+    assert "# range_CH1_v: -10 .. 10" in text  # each channel's own range (clipping check)
+    assert "# range_CH2_v: -6 .. 6" in text
 
 
 def test_tc_conv_10_time_axis_mismatch(tmp_path):

@@ -37,7 +37,7 @@ from pathlib import Path
 import numpy as np
 
 #: Version of the conversion rules; recorded in every edge list.
-CONVERTER_VERSION = "2"
+CONVERTER_VERSION = "3"
 #: Default hysteresis in volts (±): far below the track voltage of about ±18 V.
 DEFAULT_HYSTERESIS_V = 3.0
 #: Shortest time inside the hysteresis band that counts as "no voltage" (Z).
@@ -163,6 +163,15 @@ class _Difference:
         return np.asarray(self.a[s], np.float64) - np.asarray(self.b[s], np.float64)
 
 
+def channel_range(samples, block: int = DEFAULT_BLOCK) -> tuple[float, float]:
+    """Lowest and highest sample value, to check for clipping (D-028)."""
+    lo, hi = np.inf, -np.inf
+    for begin in range(0, len(samples), block):
+        chunk = np.asarray(samples[begin:begin + block])
+        lo, hi = min(lo, float(chunk.min())), max(hi, float(chunk.max()))
+    return lo, hi
+
+
 def select(waveforms: dict[str, Waveform], channel: str = "CH1",
            diff: tuple[str, str] | None = None):
     """Return (samples, x_increment_s, description, model) for one channel or a difference."""
@@ -245,7 +254,14 @@ def find_edges(samples, x_increment_s: float, hysteresis_v: float,
                     p = int(np.searchsorted(cross, g, side="left")) - 1
                     events.append((float(cross[p]), lv))
             last_decided, level = int(D[-1]), int(L[-1])
-        carry = cross[cross > last_decided] if last_decided is not None else cross
+        # Keep only crossings that can still be used: after the last decided
+        # sample, and within z_min samples of the end of this block (an older
+        # crossing would be followed by a gap of at least z_min, i.e. by Z).
+        chunk_end = begin + len(chunk) - 1
+        keep_from = chunk_end - z_min - 1
+        if last_decided is not None:
+            keep_from = max(keep_from, last_decided)
+        carry = cross[cross > keep_from]
     if start is None:
         if n >= z_min:
             return Z, [], _ns(n, x_increment_s)
@@ -276,8 +292,13 @@ def convert(src: Path, dst: Path, hysteresis_v: float = DEFAULT_HYSTERESIS_V,
             channel: str = "CH1", diff: tuple[str, str] | None = None,
             block: int = DEFAULT_BLOCK) -> None:
     """Read ``src`` (.bin) and write the edge list to ``dst``."""
-    samples, x_increment, description, model = select(read_bin(src), channel, diff)
+    waveforms = read_bin(src)
+    samples, x_increment, description, model = select(waveforms, channel, diff)
     start, edges, end_ns = find_edges(samples, x_increment, hysteresis_v, block)
+    ranges = {}
+    for name in ([channel] if diff is None else list(diff)):
+        lo, hi = channel_range(waveforms[name].samples, block)
+        ranges[f"range_{name}_v"] = f"{lo:g} .. {hi:g}"
     meta = {
         "source": Path(src).name,
         "model": model,
@@ -286,6 +307,7 @@ def convert(src: Path, dst: Path, hysteresis_v: float = DEFAULT_HYSTERESIS_V,
         "samples": len(samples),
         "hysteresis_v": f"{hysteresis_v:g}",
         "z_min_ns": Z_MIN_NS,
+        **ranges,
         "converter_version": CONVERTER_VERSION,
     }
     Path(dst).write_text(format_edge_list(meta, start, edges, end_ns))
