@@ -420,7 +420,7 @@ on `uio[3:1]` are not missed (D-025).
 | M1 | DCC: turnouts 1, 2, 4, 5, 8, 9, **253, 254, 255, 256, 257** and 300, both buttons each | O3 (offset), linear vs. non-linear (2.4), R for red/green |
 | M2 | DCC: one press of each button, short and long press; does the MS2 send D = 0 afterwards, and when? | `CoilSequencer`, Q2 |
 | M3 | DCC: number and spacing of repetitions of one command | `REPEAT_WINDOW_MS` |
-| M4 | DCC: half-bit durations behind the optocoupler, both polarities; distribution over a long capture | tolerances and glitch filter in `timing.py` |
+| M4 | DCC: half-bit durations at the track (B against 0), both polarities; distribution over a long capture. The part of the optocoupler follows when one is available (D-028) | tolerances and glitch filter in `timing.py` |
 | M5 | DCC: number of sync bits sent by the MS2 | Q3 |
 | M6 | DCC: gaps, RailCom cutout or other pauses between packets | must not count as errors |
 | M7 | DCC: other packets between commands (idle, locomotive, reset, extended) | ignore cases |
@@ -429,5 +429,5 @@ on `uio[3:1]` are not missed (D-025).
 | M10 | Mixed operation: DCC and MM articles and an mfx locomotive at the same time; transitions between formats | protocol change test cases |
 | M11 | Levels and polarity at the optocoupler output with the actual circuit | `InputSync`, active-low assumption |
 | M12 | Track signal on MS2 stop, emergency stop and power-off of the track box | S5 |
-| M13 | mfx locomotive running: half-bit durations of mfx "1" bits behind the optocoupler, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
+| M13 | mfx locomotive running: half-bit durations of mfx "1" bits at the track, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
 | M14 | Several minutes of normal operation with locomotives and switching commands (DCC and MM) | long capture tests (ARCHITECTURE.md 8) |

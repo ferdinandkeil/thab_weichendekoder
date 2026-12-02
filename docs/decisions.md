@@ -533,24 +533,36 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   only the modules that switch coils directly, was rejected.
 - **Participants:** Prof. Keil, Claude Code session (issue #22)
 
-## D-028 – Captures at the track with an oscilloscope; only edge lists kept
+## D-028 – Captures at the track with an oscilloscope; edge lists in the repository
 
 - **Date:** 2026-12-02
 - **Decision:**
   - The MS2 captures are recorded **at the track** between centre conductor
-    B and rails 0 with an oscilloscope (Rigol MHO98, 10:1 probe), not behind
+    B and rails 0 with an oscilloscope (Rigol MHO98, 10:1 probes), not behind
     an optocoupler with a logic analyser (deviation from ARCHITECTURE.md 8).
+  - The connection is chosen on site by Prof. Keil, depending on the
+    equipment and the earthing, and is recorded with each capture
+    (`docs/measurement_plan.md` 2.2). The options are a differential probe,
+    two probes CH1 − CH2, or one probe with its ground on rail 0 if the track
+    circuit is isolated from earth.
   - The optocoupler part of M4 (delay and asymmetry) and M11 are deferred
     until an optocoupler is available.
-  - Only the **edge list** derived from each capture is stored in
-    `tests/captures/`, in the format of the signal generator: time in integer
-    ns, level 1 = B positive against 0. The raw oscilloscope data is not kept.
+  - The repository stores the **edge list** derived from each capture in
+    `tests/captures/`:
+    - time in integer ns;
+    - level 1 = B positive against 0, as in the signal generator;
+    - level `Z` for times without track voltage (at least 20 µs inside the
+      hysteresis band), so that pauses, cutouts and power failures are kept.
   - The oscilloscope exports in its binary waveform format (`.bin`), not CSV.
-    One short record is exported in both formats once. That CSV is the
-    independent reference for the test of the binary reader.
-  - The conversion uses `tools/capture_to_edges.py` (issue #25), written
-    from the format description in the MHO98 user manual; its settings are
-    recorded with each capture.
+  - One short record is exported in both formats once. The pair is committed
+    as a test fixture (TC-CONV-06), with the serial number in the `.bin`
+    header replaced by zeros; the measured values stay unchanged. No capture
+    is converted for a pull request before TC-CONV-06 passes.
+  - The **raw files are kept locally**, outside the repository, until the
+    submission on Mon 07.12., and may be deleted afterwards.
+  - The conversion uses `tools/capture_to_edges.py` (issue #25), written from
+    the format description in the MHO98 User Guide 23.2.4. Its settings are
+    recorded with each capture; the oscilloscope's serial number is not.
   - Procedure: `docs/measurement_plan.md`.
 - **Rationale:**
   - No optocoupler can be obtained in time.
@@ -558,10 +570,17 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     (RCN-210 2.2), so a capture at the track is the reference that the
     tolerances in `docs/protocols.md` refer to.
   - A CSV export of tens of millions of points takes minutes per file on the
-    oscilloscope and is about 1 GB in size; the binary export is fast and
-    small, and keeps the raw ADC values.
+    oscilloscope and is about 1 GB in size. The binary export stores 32-bit
+    floating-point values (4 bytes per point) and is written quickly.
   - Raw oscilloscope data is too large for the repository even in binary
-    form. Keeping it outside the repository was rejected for
-    simplicity, so a faulty conversion cannot be checked against the raw data
-    afterwards; the converter is covered by its own tests instead.
+    form.
+  - Review of PR #26 (M3, M4):
+    - A two-level edge list loses pauses without voltage, hence `Z`.
+    - The converter tests use files built from the same reading of the guide
+      as the reader, so a misreading would only show against the
+      oscilloscope's own CSV.
+    - Keeping the raw files until the submission allows a corrected
+      conversion.
+  - The serial number of the oscilloscope is left out of the public
+    repository.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
