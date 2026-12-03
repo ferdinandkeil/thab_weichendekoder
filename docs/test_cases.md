@@ -102,6 +102,25 @@ the expected values from `interfaces.py` itself.
 | TC-TIME-10 | Derived values are exact | Import `timing.py` with `F_CLK_HZ` = 1.5 MHz, where 1 µs is not a whole number of clock cycles | The import fails with an error instead of rounding | ARCHITECTURE.md 4.2 | `tests/unit/test_timing.py` (unit) |
 | TC-TIME-11 | Shift register timing (S1, S2, S3) | `SR_CLK_PHASE_CYCLES`, `SR_TRANSFER_CYCLES_MAX`, `SR_REFRESH_MS` | 1 cycle per `sr_clk` phase (1 MHz shift clock); one transfer takes at most 34 cycles (17 µs): 16 bits × 2 phases + latch + snapshot; refresh every 1 ms, shorter than the 5 ms watchdog timeout | D-023 | `tests/unit/test_timing.py` (unit) |
 
+### TICK – `TickGen`
+
+Counting convention for these cases: cycle 1 is the first clock cycle after
+the release of reset, cycle *n* the *n*-th. An output "is 1 in cycle *n*" if
+a synchronous consumer sees it as 1 at the clock edge that ends cycle *n*
+(in an Amaranth testbench: the value read before the *n*-th `tick()` after
+reset). P = `TICK_1US_CYCLES` (2), K = `TICK_1MS_TICKS_1US` (1000). Tests
+take P and K from `timing.py`, so that the cases still hold if `F_CLK_HZ`
+changes.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-TICK-01 | `tick_1us`: period, phase and width | Free run for 3 · P · K cycles after reset (6000 cycles) | `tick_1us` is 1 exactly in the cycles that are a multiple of P (2, 4, 6, …) and 0 in all others. The first `tick_1us` is in cycle P, one full period after reset. It is never 1 in two consecutive cycles. | ARCHITECTURE.md 4.2, 5.2; `interfaces.TICK_GEN`; D-031 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-02 | `tick_1ms`: period, phase and width | As TC-TICK-01 | `tick_1ms` is 1 exactly in the cycles that are a multiple of P · K (2000, 4000, 6000) and 0 in all others. The first `tick_1ms` is in cycle P · K, one full millisecond after reset. | ARCHITECTURE.md 4.2, 5.2; D-031 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-03 | Every `tick_1ms` coincides with a `tick_1us` | As TC-TICK-01 | In every cycle in which `tick_1ms` is 1, `tick_1us` is 1 too. Between two `tick_1ms` there are exactly K `tick_1us`, counting the one that coincides with the later `tick_1ms`. | ARCHITECTURE.md 5.2 ("jeder `tick_1ms` fällt auf einen `tick_1us`"); `interfaces.TICK_GEN` | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-04 | Defined safe state after reset; a reset never shortens the next interval | Reset as in D-008 (asynchronously asserted, synchronously released). (a) Reset held for 10 cycles, both right after power-on and during operation, including a reset that starts in a cycle in which a strobe would be 1. (b) Free run, then reset for 1 cycle at a point in the middle of a period, in cycle 617 · P + 1 after reset (cycle 1235 at P = 2), 1 cycle after a `tick_1us`; then free run. Reset points are chosen so that a reset without effect would give a visibly different phase | (a) Both outputs 0 in every cycle while reset is active. (b) After the release, the outputs behave exactly as in TC-TICK-01 and TC-TICK-02, counted from the new release: first `tick_1us` in cycle P, first `tick_1ms` in cycle P · K. No `tick_1ms` occurs before that. | ARCHITECTURE.md 5.2, 6.1; D-008; D-031 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-05 | No drift over a long run | Free run for 100 ms (100 · P · K cycles) | Exactly 100 · K `tick_1us` and exactly 100 `tick_1ms`; the last `tick_1ms` is in cycle 100 · P · K | ARCHITECTURE.md 4.2 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-06 | A clock too slow for one-cycle strobes is rejected | Build `TickGen` with `TICK_1US_CYCLES` replaced by 1 (fewer than 2 clock cycles per microsecond); for comparison with the real value P | With 1: building fails with an error that names `TICK_1US_CYCLES`, so `tick_1us` can never be 1 in every cycle. With P: building succeeds | ARCHITECTURE.md 5.2 (strobes one clock cycle wide); `interfaces.TICK_GEN`; review of PR #32 (m1) | `tests/unit/test_tick_gen.py` (unit) |
+
 ### DCC – `DccReceiver`
 
 | ID | Requirement | Input | Expected result | Source | Test |
