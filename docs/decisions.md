@@ -598,9 +598,9 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     path is implemented and its area has been measured in the GDS run, at
     the latest on 2026-12-04.
   - **Default:** if by 2026-12-04, 23:59, there is no GDS report of the
-    complete DCC path, neither MM nor the UART is part of version 1. No
-    further vote is needed for this; the outcome is recorded in a new
-    decision entry.
+    complete DCC path, neither MM nor the UART is part of version 1.
+  - The outcome, whichever it is, is agreed in a vote with Prof. Keil
+    and recorded in a new decision entry.
   - **Feasibility:** the feature freeze on 2026-12-05 (ARCHITECTURE.md 9.5)
     stays, also for MM and the UART. Even with an area report in time, MM
     or the UART is included only if its module can be finished by the
