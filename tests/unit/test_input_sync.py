@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for ``InputSync`` (issue #27).
 
-Test cases: TC-SYNC-01 to TC-SYNC-14 (docs/test_cases.md, section SYNC).
+Test cases: TC-SYNC-01 to TC-SYNC-15 (docs/test_cases.md, section SYNC).
 
 Expected values come from the catalogue, which takes them from ARCHITECTURE.md
-5.2, ``interfaces.INPUT_SYNC``, D-008, D-017 and the assumptions A1-A4 of the
-implementation (to become D-030). They are never taken from the
-implementation. Where the catalogue states a rule instead of a list of values
-(the run rule, the rule k >= 2 + N(k) of TC-SYNC-10 and the pairing rule of
-TC-SYNC-12), a helper below spells the rule out. Separate tests check the
+5.2, ``interfaces.INPUT_SYNC``, D-008, D-017 and D-030 (A1-A4). They are
+never taken from the implementation. Where the catalogue states a rule instead
+of a list of values (the run rule, the rule k >= 2 + N(k) of TC-SYNC-10 and
+the pairing rule of TC-SYNC-12), a helper below spells the rule out. Separate tests check the
 helpers against values worked out by hand: the named cases of TC-SYNC-06 and
 TC-SYNC-10 come from the catalogue, the other examples are worked out in those
 tests.

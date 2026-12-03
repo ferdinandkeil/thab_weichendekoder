@@ -2,8 +2,9 @@
 """``InputSync``: Synchroniser and glitch filter for the track input.
 
 Interface and behaviour: ``interfaces.INPUT_SYNC`` and ARCHITECTURE.md 5.2.
-The exact counting follows A1–A4 of D-030 in ``docs/decisions.md``. Clock edges are counted from a change of ``raw``: edge 1
-is the first rising edge after it. N(k) is the value of ``glitch_cycles`` at
+The exact counting follows A1–A4 of D-030 in ``docs/decisions.md``. Clock
+edges are counted from a change of ``raw``: edge 1 is the first rising edge
+after it. N(k) is the value of ``glitch_cycles`` at
 edge k.
 
 Behaviour:
