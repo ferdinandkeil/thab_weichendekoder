@@ -587,3 +587,46 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   - The serial number of the oscilloscope is left out of the public
     repository.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
+
+## D-032 – MM decision point deferred to Fri 2026-12-04
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - The decision whether MM reception (`MmReceiver`, ARCHITECTURE.md 2,
+    item 10) is part of version 1 is not taken on Thu 03.12. as planned
+    (ARCHITECTURE.md 9.5). It is taken as soon as the DCC path is
+    implemented and its area has been measured in the GDS run, at the
+    latest on Fri 2026-12-04.
+  - Until then MM stays a "Soll" item. No MM work may delay the DCC path.
+  - The UART decision, due on the same day, is not part of this entry.
+- **Rationale:**
+  - ARCHITECTURE.md 2 makes MM depend on two prerequisites:
+    - **Captures:** captures of MM solenoid packets that settle bit order
+      and pause times. This one is met: the captures of 2026-12-02
+      (turnouts 1 and 2) settle both (issue #29).
+    - **Area:** "Die Fläche reicht laut GDS-Bericht". This one cannot be
+      checked yet: on 03.12. all modules on `main` were still placeholders,
+      and the last GDS run measured only the placeholder top module.
+  - The DCC path is two days behind the plan in ARCHITECTURE.md 9.5:
+    - due on Tue 01.12.: `InputSync`, `TickGen`, `DccReceiver`;
+    - due on Wed 02.12.: complete path and area.
+
+    It is the mandatory part of version 1 and carries S1–S5, so it has
+    priority.
+  - Claude recommended dropping MM from version 1 now. Prof. Keil chose
+    to defer the decision by one day instead, to see the progress of the
+    DCC path first.
+  - Prepared for the decision, not yet in the repository:
+    - proposed acceptance windows for MM solenoid packets, from the
+      captures: pulse period 94–114 µs, the shorter part of a pulse at
+      most 39 µs, a pause of at least 300 µs ends a packet, the two copies
+      of a double packet at most 3000 µs apart;
+    - a requirement for a fast optocoupler: an edge skew well below about
+      10 µs, otherwise mfx or DCC could be taken for MM.
+
+    If MM is included, both go into `timing.py` and the documents through
+    the usual pull requests.
+- **Number:** D-029 is used by PR #28, D-030 is left for `InputSync`
+  (issue #27), D-031 is used for `TickGen` (issue #30). If the numbers
+  collide on merge, the later pull request renumbers.
+- **Participants:** Prof. Keil, Claude Code session (issue #31)
