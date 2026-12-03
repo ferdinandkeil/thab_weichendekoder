@@ -829,8 +829,9 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     T = `PULSE_MS` in ms. With regular ticks it is on for more than `PULSE_MS`
     and at most `PULSE_MS` + 1 ms; the set duration is never undercut.
   - **Latency.** Every change of `coils` (on, off, change of coil, `all_off`)
-    takes effect one clock cycle after the command, so `coils` comes directly
-    from registers.
+    takes effect one clock cycle after the command, so `coils` depends only
+    on registers (a stored coil number and an on bit, decoded to one bit of
+    `coils`), not on the incoming command.
   - **Command in the cycle in which a pulse ends** (normal end or hard limit):
     the state at the start of the cycle decides. An activate command for the
     running coil is ignored (D-013), so the coil goes off; an activate command
@@ -844,7 +845,8 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 - **Rationale:** The 1 ms resolution of `tick_1ms` must fall on one side; a
   solenoid needs at least its set time, and `MAX_PULSE_MS` = 1200 ms stays far
   above 1001 ms. One cycle (0.5 µs) of latency is irrelevant for a coil and
-  keeps the path to the outputs free of logic. The rule for simultaneous
+  keeps the command path away from the outputs; decoding one stored coil
+  number gives at most one bit of `coils` by construction (S1). The rule for simultaneous
   commands needs no special case. `interfaces.DiagEvent` leaves `proto` open
   for `COIL_TIMEOUT`; 0 is the reset value.
 - **Participants:** Prof. Keil, Claude Code session (issue #40)
