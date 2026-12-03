@@ -819,3 +819,65 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      (D-028). A higher default would be a guess; via SPI the filter can be
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
+
+## D-030 – Counting rule of the `InputSync` glitch filter
+
+- **Date:** 2026-12-04
+- **Decision:** ARCHITECTURE.md 5.2 and `interfaces.INPUT_SYNC` say that a
+  change is passed on only after it has been stable for `glitch_cycles`
+  clock cycles. The exact counting is fixed as follows. N = `glitch_cycles`;
+  clock edges are rising edges, counted from a change of `raw` (edge 1 is
+  the first edge after it); N(k) is the value of `glitch_cycles` at edge k.
+  - **A1 – Filter limit.** A new input level passes if it is present for
+    at least N consecutive edges (">= N", not "> N"). A shorter pulse does
+    not appear on `track`. If the level returns before, the count starts
+    again with the next change.
+  - **A2 – Delay.** With N constant, `track` follows `raw` exactly 2 + N
+    clock cycles later, for rising and falling edges alike. A pulse that
+    passes keeps its length in cycles if the stretches before and after it
+    pass as well.
+  - **A3 – Change of `glitch_cycles`.** `glitch_cycles` is read at every
+    edge; nothing is kept for a running count. `track` after edge k depends
+    only on `raw` and `glitch_cycles` at the edges up to k, never directly
+    on the current value of the port: whether N = 0 is stored in a
+    flip-flop at every edge, and this stored bit selects between the
+    synchronised and the filtered level. A change of `raw` appears on
+    `track` after the first edge k with k >= 2 + N(k), unless the input
+    level changes back before.
+  - **A4 – Reset.** After reset `track` = 0, and both synchroniser stages
+    hold 1, the pin level of an optocoupler that does not conduct. The
+    release of reset produces no spurious edge, also with N = 0. Afterwards
+    `track` behaves as if the input level had been 0 before the release:
+    with `raw` = 0 it becomes 1 after 2 + N clock cycles.
+- **Consequences:**
+  - N = 1 does not filter; compared with N = 0 it only adds one cycle of
+    delay. Every setting from 2 to 15 filters differently.
+  - At the default N = 4, pulses of 1.5 µs or shorter are always removed
+    and pulses of 2.0 µs or longer always pass. Pulses of 1.6 to 1.9 µs
+    pass or not depending on their position relative to the clock
+    (TC-SYNC-09).
+  - According to D-033, the default filter lets the pulses of 3.8 µs at
+    the end of mfx packets pass (`docs/protocols.md` 4). The receivers
+    handle them (TC-DCC-05).
+  - A change of `glitch_cycles` while a change of `raw` is being counted can
+    shorten, lengthen or lose that pulse, but never produces an edge on
+    `track` that the input did not have (TC-SYNC-10, TC-SYNC-12).
+- **Rationale:**
+  - A1 follows the wording "stable for `glitch_cycles` clock cycles". The
+    alternative "longer than N" would make every setting different but
+    would also remove a pulse of exactly 2 µs at the default.
+  - A2: equal delay for both edges keeps the half-bit durations that
+    `DccReceiver` measures (`docs/protocols.md` 2.1); TC-SYNC-13 and
+    TC-SYNC-14 check this with DCC and MM reference packets.
+  - A3: the configuration is a standing signal that changes only during
+    commissioning (ARCHITECTURE.md 4.3, D-017). Keeping N for a running
+    count would cost four more flip-flops without a visible benefit. The
+    stored N = 0 bit (one flip-flop) was chosen after TC-SYNC-10 failed in
+    51 of 1216 cases: without it, a change of `glitch_cycles` to or from 0
+    reached `track` one cycle early, between two edges (independent
+    review, option A).
+  - A4: the same rule as for `cs_n` in `ConfigSpi` (D-025); S4 (D-027).
+  - Size (generic Yosys estimate, `tools/area_estimate.py`): 8 flip-flops,
+    56 cells.
+- **Participants:** Prof. Keil, Claude Code sessions (issue #27:
+  implementation, test cases and independent review)
