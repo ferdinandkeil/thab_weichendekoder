@@ -13,6 +13,11 @@ MS2 behaviour not yet measured. 2026-11-30: statements used by the test signal
 generator added (issue #19): nominal "0" half bit and polarity convention (2.1),
 the RCN-211 example packet (2.2), the address layout of extended accessory packets
 (2.5), pulse order, polarity at rest and exact pulse duration for MM (3.1).
+2026-12-03: first MS2 captures (sessions 2026-12-02 and 2026-12-03, issue #29),
+listed in `tests/captures/README.md`. Measured values are marked **(measured)**
+and name the capture files; `m1_*` stands for all `m1_dcc_t*_red_green.csv`,
+`m8_*` for all `m8_mm_t*_red_green.csv`. They describe one MS2 (software 5.6)
+with its track box, measured at the track (B against 0, D-028).
 
 ## 1. Sources
 
@@ -67,6 +72,15 @@ Notes:
 - All times are measured between zero crossings of the track voltage [RCN-210 2.2].
   Our receiver sees the output of an optocoupler instead; delay and asymmetry of the
   optocoupler shift the measured half bits (measurement M4).
+- **(measured)** MS2 at the track, all DCC packets in `m1_*`, `m2_*`, `m3_*`,
+  `m7_dcc_stop_go.csv` and `m10_mm_loco_dcc_acc.csv` (194 packets). "1" half
+  bits, measured on the sync bits: 57.0–59.6 µs with B positive and
+  58.6–61.1 µs with B negative (medians 58.8 and 59.8 µs); difference between
+  the two halves of a sync bit at most 3.0 µs. Including the "1" bits of the
+  data and the end bit, the B-positive maximum is 59.7 µs. "0" half bits
+  99.5–100.4 µs. All within the decoder ranges
+  above; the longest "1" half is 0.1 µs above the 61 µs at the track of
+  [S-9.1 Table 2.1].
 - Decoders must recognise at least 95 % of addressed packets with edges of
   ≥ 2 V/µs and interference below 25 % of the amplitude [RCN-210 3].
 - Nominal half-bit durations: 58 µs for a "1" [RCN-210 2.1, 5] and **100 µs for a
@@ -93,6 +107,7 @@ protocols RCN-210 lists 119 µs as the "0" half maximum (table above). Sources:
 | Element | Rule | Source |
 |---|---|---|
 | Sync bits (preamble) | Command station sends **≥ 17** "1" bits (RCN) / **≥ 14** (NMRA) | [RCN-211 2, item 1]; [S-9.2 "Preamble"] |
+| | **(measured)** the MS2 sends 19–21 complete "1" bits before the start bit (194 packets; in 62 of them one further "1" half bit precedes, which belongs to the signal before) | same captures as 2.1 |
 | | Decoder **must accept** a packet with ≥ 12 sync bits and **must not accept** fewer than 10 | [RCN-211 2, item 1]; [S-9.2] |
 | Packet start bit | "0" directly after the sync bits | [RCN-211 2, item 2] |
 | Bytes | 8 bits, MSB first; separated by a "0" bit | [RCN-211 1.3; 2, items 4–5] |
@@ -159,7 +174,8 @@ Format: `10AA-AAAA 1AAA-DAAR` (plus checksum) [RCN-213 2.1; S-9.2.1 2.4.1]
 [S-9.2.1 2.4.1].*
 
 This matches `AccessoryCommand.position` in ARCHITECTURE.md 5.1 (0 = round/diverging,
-1 = straight); whether the MS2 red/green buttons send R = 0/1 is measurement M1.
+1 = straight). **(measured)** The MS2 red button sends R = 0, the green button
+R = 1 (`m1_*`, all 12 turnouts; `m1_dcc_t0001_red_green.csv` contains only green).
 
 **User address and A10…A0.** The first address, shown to the user as "1", is
 A10…A0 = 4 (`1000-0001 1111-D00R`) [RCN-213 2.1; S-9.2.1 2.4.1]. Two conventions
@@ -183,12 +199,21 @@ New designs must use linear addressing; the decoder itself only knows A10…A0
 253–256, 509–512, … and 2045–2048.** A capture of a turnout number like 300 cannot
 tell them apart.
 
-Relation to our design (to be confirmed by capture, open point O3): if the MS2
-numbers turnouts like the standard's user address, MS2 turnout n gives A = n + 3.
-ARCHITECTURE.md assumes that command stations assign turnout numbers differently
-(section 2, item 3) and provides `dcc_offset` for a shift by 4 turnout numbers
-(5.1), i.e. A = n − 1. Which command stations count this way is not documented in
-the sources used here.
+**(measured)** The MS2 numbers DCC turnouts like the standard's user address
+with **linear** numbering: MS2 turnout n gives A = n + 3 for all measured
+turnouts 1, 2, 4, 5, 8, 9, 253, 254, 255, 256, 257 and 300 (`m1_*`). Turnouts
+253–256 give A = 256–259, not A = 0–3, which rules out the non-linear
+convention. Examples: turnout 1 red, activate `81 F8 79`
+(`m2_dcc_t0001_red_short.csv`, `m3_dcc_t0001_t0002_interleave.csv`; the
+record `m1_dcc_t0001_red_green.csv` holds only green); turnout 253 red,
+activate `80 E8 68`; turnout 300 green, activate `8B EF 64`.
+
+Relation to our design (open point O3, decided in D-033): MS2 turnout n gives
+A = n + 3, and `DccReceiver` sets `turnout` = (A − 4) mod 2048 with
+`dcc_offset` = 0. ARCHITECTURE.md assumes that other command stations assign
+turnout numbers differently (section 2, item 3) and provides `dcc_offset` = 1 for
+a shift by 4 turnout numbers (5.3), i.e. A = n − 1 and `turnout` = A. Which
+command stations count this way is not documented in the sources used here.
 
 **Switch-off behaviour.** For pure switching outputs, the output "sollte … eine
 gewisse Zeit nach einem Aktivierungsbefehl (D = 1) automatisch wieder abgeschaltet
@@ -228,13 +253,20 @@ for S4: a longer packet with the same first two bytes must never trigger a coil.
   30 ms [RCN-211 6].
 - Idle packets are used e.g. to create a gap of more than 5 ms between two commands
   to the same decoder [RCN-211 4.2].
+- **(measured)** The MS2 sends an activate command (D = 1) **4 times** and the
+  matching deactivate command (D = 0) **2 times**, with one exception
+  (turnout 257, section 5). Between the end bit of one
+  copy and the start bit of the next are 2.37 ms or 2.49 ms (pattern 2.37,
+  2.49, 2.37 ms). In between, the track carries
+  MM and mfx signals, not DCC idle packets (`m1_*`, `m2_*`, `m3_*`,
+  `m10_mm_loco_dcc_acc.csv`). Behaviour over time: section 5.
 
-## 3. Märklin-Motorola (MM) – secondary sources only
+## 3. Märklin-Motorola (MM) – secondary sources and MS2 captures
 
-No official specification exists [Scorzoni foreword]. Everything in this section is
-**(secondary)** and describes the Märklin Central Unit / Control Unit 6021 and the
-Motorola MC145026/MC145027 chips, not the MS2. It must be confirmed by MS2 captures
-(open point O4).
+No official specification exists [Scorzoni foreword]. Sections 3.1–3.3 are
+**(secondary)** and describe the Märklin Central Unit / Control Unit 6021 and the
+Motorola MC145026/MC145027 chips, not the MS2. Section 3.4 gives what the MS2
+captures show (open point O4).
 
 ### 3.1 Pulses, trits and data rate
 
@@ -354,6 +386,54 @@ switches off all outputs of the decoder.
 - Solenoid commands are inserted between locomotive commands after a locomotive
   command has been sent completely [Meyer digit_1].
 
+### 3.4 Measured on the MS2
+
+All **(measured)**; sources: `m8_*`, `m8_mm_t0001_sequence.csv`,
+`m8_mm_t0002_sequence.csv`, `m9_*` and `m10_dcc_loco_mm_acc.csv` (59 solenoid
+commands, 472 packets, 8024 pulse periods).
+
+| Quantity | Measured | Secondary sources (3.1–3.3) |
+|---|---|---|
+| Duration of one solenoid pulse (rising edge to rising edge) | 103.44–103.94 µs, median 103.68 µs | 103.95–104.17 µs |
+| High part of a short pulse (B positive) | 12.78–13.15 µs, median 12.96 µs (1/8 of a pulse) | 1/8 |
+| High part of a long pulse | 90.52–90.94 µs, median 90.72 µs (7/8 of a pulse) | 7/8 |
+| Order within a pulse | high part first, then low; B negative at rest | as in 3.1 |
+| Duration of one locomotive pulse (all captures) | 204.19–211.23 µs, median 207.36 µs | 208.33 µs |
+| t1: rising edge of the last pulse of a packet to the first rising edge of its copy | 849.5–850.8 µs, i.e. about 746.4 µs after the end of the last pulse period | not given for solenoid packets |
+| t2: the same from the copy to the next packet of the command | 1597.5–1598.8 µs, i.e. about 1494.4 µs after the end of the last pulse period | not given |
+| Packets per command | always **8** (4 double packets: packet, t1, copy, t2, …), 22.39–22.41 ms from the first rising edge to the end of the last pulse period | each command twice |
+
+Measured from the end of the high part of the last pulse instead, t1 is about
+760 µs after a long last pulse (position 9 = 1) and about 837 µs after a short
+one (position 9 = 0); the rising edges are what stays constant.
+
+**Bit order and coding** (all 59 commands): positions 1–4 trits, 5–9 binary,
+long pulse = 1, as in 3.1 and 3.2. Position 5 is always 0.
+
+**Turnout number to address and coil** (`m8_*`, red and green for turnouts 1, 2,
+4, 5, 8, 9, 256, 257, 320):
+
+- MS2 turnout n uses decoder address ⌈n / 4⌉ (trits, position 1 the least
+  significant digit, "open" = 2, as in 3.1); turnout 320 (address 80) is sent
+  as trits `0 0 0 0`. Examples: turnout 1 → `1 0 0 0` (1), turnout 5 →
+  `open 0 0 0` (2), turnout 9 → `0 1 0 0` (3), turnout 256 → `1 0 1 open`
+  (64), turnout 257 → `open 0 1 open` (65).
+- Positions 7 and 8 give the turnout within the address, (n − 1) mod 4, with
+  position 7 as the lower bit; position 6 is 0 for red and 1 for green. This
+  is the coil table of 3.2 [Meyer digit_5] with red = round.
+- Position 9 = 1 in the activate command.
+
+**Off packet:** the 59 commands are 31 activate commands and 28 off packets.
+Every activate command whose follow-up lies inside the record is followed by
+an off packet (position 9 = 0) with the **same address**, position 6
+unchanged and positions 7–8 = 0, also 8 times (all 28 off packets; two
+records end before an off packet, one record starts with an off packet, and
+in the long press three activate commands are followed by one off packet;
+e.g. turnout 4 green:
+activate `11 00 00 00 00 11 11 11 11`, off `11 00 00 00 00 11 00 00 00`). The
+off packet therefore names the first turnout of the address, which fits the
+D-014 mapping (Q5). Timing: section 5.
+
 ## 4. mfx on the same track – secondary source only
 
 The second generation of Märklin central units (Central Station 2, Mobile Station
@@ -387,9 +467,66 @@ a DCC packet needs [RCN-211 2, item 1]). So even if optocoupler distortion moved
 50 µs into the 52 µs window, the stuffing alone prevents a valid DCC preamble.
 Measurement M13 checks the actual half-bit durations.
 
+**(measured)** On the MS2 track, intervals of 48.6–50.5 µs between edges
+(median 49.8 µs) occur in every capture of `m4_*` and in `m13_mfx_loco.csv`,
+3000–3430 per second; none is between 52 and 64 µs in these files. Together
+with intervals of about 100 µs they fit a signal with 100 µs cells; that this
+is mfx is **inferred** from [Krauss 2.2.1], not decoded. It is present also
+when nothing is done at the MS2 (`m4_*`). Whether the mfx locomotive in
+`m13_mfx_loco.csv` was actually running is not known. The capture does not
+show which bits these are; the structure in [Krauss] is not checked.
+
+**(measured)** Short pulses: 37 pulses with B positive of **3.80–3.85 µs**
+in 19 of the captures, each after an interval of about 99.7 µs and directly
+before a constant level of about 6.0 ms; usually two per record, 39–102 ms
+apart (e.g. `m13_mfx_loco.csv` at 626.707 ms and 666.627 ms;
+`m4_dcc_idle.csv` at 993.954 ms). No other interval below 10 µs occurs in the
+captures. Its origin is not known; receivers must not take it as a half bit.
+
 ## 5. MS2 behaviour
 
-Nothing is measured yet. See section 7.
+All **(measured)** with MS2 software 5.6 on 2026-12-02 and 2026-12-03; times
+are from the first packet of one command to the first packet of the next.
+
+- **What the track carries besides accessory commands.** With accessory
+  protocol DCC and without any action, there is **no DCC packet** on the
+  track: neither idle nor locomotive packets, only MM locomotive packets and
+  the mfx signal (`m4_dcc_idle.csv`; also between the commands in `m1_*`). The
+  only other DCC packets seen are two idle packets `FF 00 FF` directly after
+  Go (`m7_dcc_stop_go.csv`, at 2766 ms). No DCC locomotive was on the track in
+  any capture, so DCC locomotive packets were not recorded.
+- **Short press.** Activate command, then a deactivate command (DCC, D = 0)
+  or off packet (MM) for the same turnout follows after DCC 265–423 ms
+  (`m1_*` except the irregular sequence below, `m2_dcc_t0001_red_short.csv`,
+  `m3_*`, `m10_mm_loco_dcc_acc.csv`) and MM 248–331 ms (`m8_*`,
+  `m9_mm_t0001_red_short.csv`, `m9_mm_t0001_t0002.csv`,
+  `m10_dcc_loco_mm_acc.csv`). The length of the presses was not measured.
+- **Long press (held about 2 s).** The activate command is sent again while the
+  button is held, as a complete new command each time (DCC 4 copies, MM 8
+  packets): DCC at 0, 778 and 1739 ms (`m2_dcc_t0001_red_long.csv`), MM at 0,
+  751 and 1699 ms (`m9_mm_t0001_red_long.csv`). The deactivate command or off
+  packet follows 497 ms (DCC) and 661 ms (MM) after the last activate command,
+  presumably on release. **Inferred**, not measured (the captures show the
+  commands, not a coil): a decoder that follows the commands keeps the coil on
+  while the button is held, as [Meyer digit_5] describes for the Märklin
+  keyboard (3.2).
+- **Two turnouts in quick succession** (pressed within about 0.5 s): the
+  commands are **not interleaved**. DCC: turnout 1 activate, turnout 1
+  deactivate (307 ms later), then turnout 2 activate 73 ms later
+  (`m3_dcc_t0001_t0002_interleave.csv`). MM: turnout 1 on, turnout 1 off
+  (273 ms later), then turnout 2 on 25 ms later, i.e. directly after the
+  off packets (`m9_mm_t0001_t0002.csv`).
+- **One irregular sequence:** turnout 257 green (DCC) gave activate ×4,
+  deactivate ×4 starting 28 ms after the first activate copy, and a second
+  deactivate ×2 at 271 ms (`m1_dcc_t0257_red_green.csv`, from 3275 ms). Cause
+  unknown (very short press, or a button bounce).
+- **Stop and Go.** Stop switches the track voltage off: the edge list shows
+  `Z` for 1.70 s (`m7_dcc_stop_go.csv`, 1062–2764 ms). After Go the signal
+  returns, and the two DCC idle packets follow within 10 ms.
+- **Power-off of the track box.** The track voltage disappears for 40 ms
+  (`Z` at 1071.6 ms), the signal returns for 500 ms, and the voltage disappears
+  for good at 1611.3 ms (`m12_power_off.csv`). The cause of the interruption
+  (switch, power supply) is not known.
 
 ## 6. Open questions
 
@@ -400,12 +537,12 @@ accordingly with the interface pull request (issue #11).
 |---|---|---|---|
 | Q1 | RCN-211 3/4.1 requires accessory decoders to observe the reset packet and switch off all loads; RCN-213 1.2 requires all decoders to support it. ARCHITECTURE.md 7.2 says reset packets must be ignored. | Coil behaviour, test cases | **Decided 2026-11-29 (D-012):** a reset packet switches off a running coil immediately and causes no new action. It is passed on as `AccessoryCommand.all_off = 1` |
 | Q2 | RCN-213 2.1: switch-off time configurable unless preconfigured; repeated activate commands extend the output time; option to swap the turnout position. | Conformance statement, `CoilSequencer` | **Decided 2026-11-29:** dedicated function for solenoid turnouts; one activate command gives exactly one pulse; no extension, no multiple pulses; repeated copies are discarded by a retriggering window `REPEAT_WINDOW_MS` that must cover the largest gap between two repetitions (D-018, M3); no option to swap the turnout position. As a commissioning aid, `PULSE_MS` can be adjusted via an SPI configuration word from the demo board's RP2350, always below the fixed `MAX_PULSE_MS`. Scope change recorded in ARCHITECTURE.md 2 (D-013, D-016, D-017). Recorded deviations from RCN-213 2.1: no extension by repetition, no position swap |
-| Q3 | Does the MS2 follow RCN (≥ 17 sync bits) or NMRA (≥ 14)? | Only informative; the decoder accepts ≥ 12 | open, M5 |
+| Q3 | Does the MS2 follow RCN (≥ 17 sync bits) or NMRA (≥ 14)? | Only informative; the decoder accepts ≥ 12 | **Answered 2026-12-03 (measured):** 19–21 sync bits, which meets both (2.2) |
 | Q4 | In MM, the command station decides how long a coil stays on (on/off commands, [Meyer digit_5]); in our design `CoilSequencer` uses `PULSE_MS`. | `CoilSequencer`, S2 | **Decided 2026-11-29 (D-014):** an off command (DCC D = 0, MM enable = 0) ends a running pulse early; without one the pulse ends after `PULSE_MS`. M2/M9 show how long the MS2 keeps a coil on |
 | Q5 | An MM off packet (enable = 0) switches off **all** outputs of the decoder address, i.e. 4 turnouts, and its coil bits have no meaning [Meyer digit_5; Scorzoni "About the trits"]. A command for a different coil of the same address also switches the running coil off [Meyer digit_5]. How is this mapped to `AccessoryCommand`, which addresses a single turnout? | `MmReceiver` interface, Q4 | **Decided 2026-12-01 (D-014):** any off command for a turnout of the decoder's block ends the running pulse; `MmReceiver` reports an MM off packet as an off command for the first turnout of the MM address. A command for another coil replaces the running pulse (D-015) |
 | Q6 | Does a DCC deactivate command (D = 0) for one output of a pair end a running pulse on the other output of the same pair? | `CoilSequencer`, Q4 | **Decided 2026-12-01 (D-014):** yes; any off command for a turnout of the decoder's block ends the running pulse |
-| O3 | MS2 turnout numbering for DCC (offset, linear or non-linear) | `dcc_offset`, address tests | open, M1 |
-| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | open, M8; the sources agree on the structure (3.2) |
+| O3 | MS2 turnout numbering for DCC (offset, linear or non-linear) | `dcc_offset`, address tests | **Answered 2026-12-03 (measured):** linear, A = n + 3, the standard's user address (2.4). `dcc_offset` decided in D-033 |
+| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | **Answered 2026-12-03 (measured):** 3.4. The acceptance windows of `MmReceiver` are not decided here |
 
 ## 7. Required captures
 
@@ -431,3 +568,8 @@ on `uio[3:1]` are not missed (D-025).
 | M12 | Track signal on MS2 stop, emergency stop and power-off of the track box | S5 |
 | M13 | mfx locomotive running: half-bit durations of mfx "1" bits at the track, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
 | M14 | Several minutes of normal operation with locomotives and switching commands (DCC and MM) | long capture tests (ARCHITECTURE.md 8) |
+
+Status 2026-12-03: M1–M5, M7–M9 (with M9b), M12 and M13 captured and evaluated
+above; M6 contained in the captures (only the `Z` of Stop and power-off, no
+RailCom cutout); M10 only partly captured (no DCC locomotive was available);
+M11, M14 and the optocoupler part of M4 not captured (D-028).

@@ -79,4 +79,366 @@ One entry per capture file, using this template:
 - Notes:
 ```
 
-No captures yet.
+Two sessions so far. Common to both: Märklin MS2 with track box, Rigol MHO98
+(model only; serial number not recorded here), connection A from
+`docs/measurement_plan.md` 2.2 (differential probe between B and 0 on CH1,
+probe factor 20, 10 V/div), memory depth 50 Mpts, converted in the
+devcontainer with `tools/capture_to_edges.py --channel CH1` (default
+hysteresis ±3 V).
+
+- **2026-12-02:** two records, started by hand (`RigolDS10`, `RigolDS20`).
+  MS2 software version 5.6 (read on 2026-12-03; confirmed by Prof. Keil to be
+  the same on 2026-12-02).
+- **2026-12-03:** records taken with a step-by-step assistant that remote-
+  controls the oscilloscope (measurement folder outside the repository):
+  single trigger on the track signal, trigger point 5 % from the left edge,
+  then the action at the MS2. MS2 software version 5.6.
+  - **Deviation from `docs/measurement_plan.md` 3:** red and green of one
+    turnout are in one file (`_red_green`, about 1 s apart) instead of two
+    files, and records are 5 s (0.5 s/div) instead of 4 s. Decided by
+    Prof. Keil on 2026-12-03, because it was not possible to see on site
+    whether a separate record contained the command.
+  - **Further deviations from `docs/measurement_plan.md`, not decided in
+    advance:** M2 and M9 were recorded as 10 s at 5 MSa/s (1 s/div) instead
+    of 6 s at preferably 10 MSa/s; CH1 was set to 10 V/div instead of the
+    5 V/div of plan 2.3 for connection A. Neither affects the data: every
+    record has at least 5 MSa/s (≥ 4 MSa/s required), and the voltage ranges
+    of about ±19 V are far from the ±50 V the setting can show, so nothing
+    is clipped.
+  - Not recorded: turnout 3 (not in the plan); M14 (long operation) and the
+    optocoupler measurements (deferred, D-028).
+
+The analysis of these captures is in `docs/protocols.md` (sections 2–5).
+
+### m8_mm_t0001_sequence.csv
+
+- Date: 2026-12-02
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `RigolDS10.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.6947 … 19.0893 V
+- MS2 settings: accessory protocol MM; an mfx locomotive registered and standing
+- Action: turnout 1, red and green buttons, several short presses; the exact order was not noted (MM)
+- Notes: record not triggered on the accessory command (the MS2 sends packets all the time, so a trigger on the track signal fires at once); contains the end of one command and further commands of turnout 1 (see `docs/protocols.md` 3). Converted from `RigolDS10.bin`, the record from which the reference export was cut (D-029)
+
+### m8_mm_t0002_sequence.csv
+
+- Date: 2026-12-02
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `RigolDS20.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.7813 … 19.1973 V
+- MS2 settings: accessory protocol MM; an mfx locomotive registered and standing
+- Action: turnout 2, red and green buttons, several short presses; the exact order was not noted (MM)
+- Notes: record not triggered on the accessory command (the MS2 sends packets all the time, so a trigger on the track signal fires at once); converted from `RigolDS20.bin`
+
+### m1_dcc_t0001_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0001_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.2547 … 18.68 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 1: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: **only the green command is contained** (red press missed or before the record); red for turnout 1 is in `m2_dcc_t0001_red_short.csv` and `m3_dcc_t0001_t0002_interleave.csv`. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0002_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0002_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1467 … 18.852 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 2: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0004_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0004_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.3413 … 18.9173 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 4: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0005_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0005_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1467 … 18.896 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 5: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0008_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0008_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1467 … 18.7453 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 8: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0009_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0009_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.212 … 18.8307 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 9: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0253_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0253_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1907 … 18.788 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 253: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0254_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0254_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.2547 … 18.8093 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 254: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0255_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0255_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.852 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 255: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0256_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0256_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.0827 … 18.7453 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 256: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0257_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0257_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.212 … 18.7667 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 257: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: the green press gave the activate command ×4, directly followed by the deactivate command ×4 (first copies 28 ms apart), and the deactivate command ×2 again 271 ms after the first activate copy (see `docs/protocols.md` 5). Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m1_dcc_t0300_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m1_dcc_t0300_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.212 … 18.788 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 300: red, short press; about 1 s pause; green, short press (DCC)
+- Notes: as expected: activate and deactivate commands for red and for green. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m2_dcc_t0001_red_long.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 5 MSa/s, 50 Mpts, 10 s record; raw file `m2_dcc_t0001_red_long_b.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1467 … 18.7453 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 1: red, long press (held about 2 s), then released (DCC)
+- Notes: second attempt (raw file name ends in `_b`); the first attempt contained no accessory command and was discarded. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m2_dcc_t0001_red_short.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 5 MSa/s, 50 Mpts, 10 s record; raw file `m2_dcc_t0001_red_short.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.212 … 18.8307 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 1: red, short press, then wait (DCC)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m3_dcc_t0001_green_repeat.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m3_dcc_t0001_green_repeat.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1907 … 18.9387 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 1: green, one short press, then wait (DCC)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m3_dcc_t0001_t0002_interleave.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m3_dcc_t0001_t0002_interleave.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.788 V
+- MS2 settings: accessory protocol DCC
+- Action: turnout 1 red, then within about 0.5 s turnout 2 red, short presses (DCC)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m4_dcc_idle.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `m4_dcc_idle.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.788 V
+- MS2 settings: accessory protocol DCC
+- Action: no action
+- Notes: no DCC packet contained (see `docs/protocols.md` 5). Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m7_dcc_stop_go.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m7_dcc_stop_go.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.7227 V
+- MS2 settings: accessory protocol DCC
+- Action: Stop at the MS2, about 1 s pause, Go
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m12_power_off.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 25 MSa/s, 50 Mpts, 2 s record; raw file `m12_power_off.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.0827 … 18.788 V
+- MS2 settings: accessory protocol DCC
+- Action: power supply of the track box switched off (and on again after the record)
+- Notes: the track voltage disappears twice (see `docs/protocols.md` 5). Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0001_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0001_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.6213 … 19.0253 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 1: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0002_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0002_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.2547 … 18.9387 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 2: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0004_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0004_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.2333 … 18.8307 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 4: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0005_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0005_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.104 … 18.788 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 5: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0008_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0008_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.852 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 8: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0009_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0009_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.8093 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 9: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0256_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0256_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.8093 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 256: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0257_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0257_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.2547 … 18.96 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 257: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m8_mm_t0320_red_green.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m8_mm_t0320_red_green.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.852 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 320: red, short press; about 1 s pause; green, short press (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m9_mm_t0001_red_long.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 5 MSa/s, 50 Mpts, 10 s record; raw file `m9_mm_t0001_red_long.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.2547 … 19.132 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 1: red, long press (held about 2 s), then released (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m9_mm_t0001_red_short.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 5 MSa/s, 50 Mpts, 10 s record; raw file `m9_mm_t0001_red_short.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.384 … 19.0027 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 1: red, short press, then wait (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m9_mm_t0001_t0002.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m9_mm_t0001_t0002.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.4267 … 19.0893 V
+- MS2 settings: accessory protocol MM
+- Action: turnout 1 red, then within about 0.5 s turnout 2 green, short presses (MM)
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m4_mm_idle.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `m4_mm_idle.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.1253 … 18.788 V
+- MS2 settings: accessory protocol MM
+- Action: no action
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m13_mfx_loco.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `m13_mfx_loco_b.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.9747 … 18.68 V
+- MS2 settings: accessory protocol MM; an mfx locomotive running according to the measurement step; **whether it actually ran is not known**; the signal shows nothing that would confirm it
+- Action: no switching, the mfx locomotive running
+- Notes: second attempt (raw file name ends in `_b`); the first attempt was discarded. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m10_dcc_loco_mm_acc.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m10_dcc_loco_mm_acc.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.0387 … 18.7227 V
+- MS2 settings: accessory protocol MM; **no DCC locomotive on the track** (Prof. Keil, 2026-12-03), so only the MM accessory part of M10 was recorded
+- Action: turnout 1: red, about 1 s pause, green (MM accessory); length of the presses not recorded
+- Notes: contains no DCC packet, as expected without a DCC locomotive. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+
+### m10_mm_loco_dcc_acc.csv
+
+- Date: 2026-12-03
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m10_mm_loco_dcc_acc.bin`
+- Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.996 … 18.8093 V
+- MS2 settings: accessory protocol DCC; a locomotive with MM decoder running according to the measurement step; **whether it actually ran is not known** (MM locomotive packets are in every capture, with or without a running locomotive)
+- Action: turnout 1: red, about 1 s pause, green (DCC accessory); length of the presses not recorded
+- Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).

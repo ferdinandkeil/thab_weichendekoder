@@ -190,7 +190,7 @@ Die Umrechnung von der Paketadresse auf die MS2-Weichennummer geschieht **im jew
 |---|---|
 | `bit` | ein Bit (DCC) bzw. eine Position (MM) wurde dekodiert |
 | `packet_ok` | ein vollständiges, fehlerfreies Paket beliebigen Typs (Lok, Idle, Zubehör, …) |
-| `error` | ein Empfangsfehler: Prüfsumme, Rahmen oder Zeit |
+| `error` | ein Empfangsfehler: Prüfsumme, Rahmen oder Zeit, nur in einem begonnenen Paket (DCC: nach Präambel und Startbit); ein Signal in einem anderen Format oder ohne Präambel ist kein Fehler; die Fehlerereignisse im `diag`-Strom gelten ebenso (D-033) |
 
 **`LedMode`** (Enum, 2 Bit, D-020): `COMMAND = 0`, `COIL = 1`, `PACKET = 2`, `ERROR = 3`
 
@@ -241,7 +241,7 @@ Alle Streams sind `always_ready` (4.3). Die verbindlichen Signaturen stehen in `
 | Pin | Richtung | Funktion |
 |---|---|---|
 | `ui_in[0]` | In | Gleissignal (Optokoppler, aktiv low) |
-| `ui_in[1]` | In | `dcc_offset`: 0 = Zählweise laut Mitschnitt, 1 = um 4 Weichennummern verschoben |
+| `ui_in[1]` | In | `dcc_offset`: 0 = Zählweise der MS2 laut Mitschnitt, `turnout` = (A − 4) mod 2048 aus der Paketadresse A; 1 = um 4 Weichennummern verschoben, `turnout` = A (D-033) |
 | `ui_in[7:2]` | In | `block` (Adressblock 0–63; erste Weichennummer = `block × 8`) |
 | `uo_out[0]` | Out | `sr_data` |
 | `uo_out[1]` | Out | `sr_clk` |
@@ -428,8 +428,8 @@ flowchart TD
 |---|---|---|---|
 | O1 | Tile-Größe und Kapazität auf GF 26e, I/O-Spannung laut Datenblatt | So 29.11.; I/O-Spannung Mo 30.11. | Geklärt (29.11., erster GDS-Lauf, Bericht in Issue #1): 2×2 = 711,20 × 325,36 µm (`tile_sizes.yaml` der tt-support-tools); Core 223.686 µm², davon nach Abzug der Tap- und Endcap-Zellen (7.095 µm²) ≈ 216.600 µm² für Logik; Zellbibliothek `gf180mcu_fd_sc_mcu7t5v0`; die Timing-Abnahme läuft in den Corners 3,0 V / 3,3 V / 3,6 V, die Logik wird also mit 3,3 V betrieben (`metrics.json` des GDS-Laufs). Die Bewertung, ob MM und UART passen, erfolgt am Entscheidungspunkt Do 03.12. anhand des GDS-Berichts. I/O-Spannung (01.12., D-010): ohne Einfluss auf das Design; externe Beschaltung mit 3,3-V-Pegeln, bis zu einer Bestätigung der 5-V-Toleranz durch Tiny Tapeout keine 5-V-Signale an die Pads |
 | O2 | Taktfrequenz `F_CLK` (Vorschlag 1 MHz) | Mo 30.11. | Geklärt (01.12., D-011): 2 MHz |
-| O3 | Welche Weichennummerierung verwendet die MS2 bei DCC? | Di 01.12. (Mitschnitt) | offen |
-| O4 | Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete | Mi 02.12. (Mitschnitt) | offen |
+| O3 | Welche Weichennummerierung verwendet die MS2 bei DCC? | Di 01.12. (Mitschnitt) | Geklärt (03.12., D-033): linear nach RCN-213, MS2-Weiche n ergibt A = n + 3 (`docs/protocols.md` 2.4) |
+| O4 | Bitreihenfolge und Pausenzeiten der MM-Magnetartikelpakete | Mi 02.12. (Mitschnitt) | Geklärt (03.12.): gemessen, `docs/protocols.md` 3.4; die Akzeptanzfenster folgen mit der MM-Entscheidung |
 | O5 | Lizenzvermerke für übernommene Dateien der Tiny-Tapeout-Vorlage | So 29.11. | Geklärt (29.11.): Apache-2.0 für eigene Dateien (Abschnitt 1); übernommene Dateien behalten Lizenz und Vermerke, Änderungen werden nach Apache-2.0 §4(b) gekennzeichnet. Umsetzung in `LICENSE`, `NOTICE` und `README.md` mit Issue #1 |
 
 ## 11. Ausblick Version 2

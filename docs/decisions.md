@@ -587,3 +587,235 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   - The serial number of the oscilloscope is left out of the public
     repository.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
+
+## D-029 – Reference export cut from the first MS2 record (deviation from D-028)
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - The reference export for TC-CONV-06 is not a separate short record.
+    It is cut from the first record of the capture session on 2026-12-02
+    (`RigolDS10`, 50 Mpts at 50 MSa/s, 1 s), which the oscilloscope saved
+    both as `.bin` and as CSV.
+  - The fixture in `tests/fixtures/reference_export/` holds the first
+    50 000 samples (1 ms) of that record:
+    - `reference.csv`: the first 50 001 lines of the oscilloscope's CSV
+      (header line and 50 000 values), byte for byte unchanged.
+    - `reference.bin`: the original headers with exactly these changes:
+      - the file size field;
+      - the number of points in the waveform header;
+      - the buffer size in the data header;
+      - the serial number in the model field (the bytes after `MHO98:`)
+        replaced by zeros.
+
+      They are followed by the first 200 000 data bytes, unchanged. All
+      other header bytes, including the date, the time, the x origin and
+      the x display range (still 1 s), are kept.
+  - The excerpt starts at the first sample, so the time of the first sample
+    (t0 = −0.5 s) is the same in the CSV header and in the `.bin` header,
+    and neither needs changing.
+  - Before the cut, the reader was compared with the CSV over the **whole**
+    record, locally, because the raw files are too large for the repository:
+    - 50 000 000 values on both sides;
+    - every value equal within the CSV's printed precision (largest relative
+      difference 3.7 × 10⁻⁷);
+    - t0 and the sample interval equal.
+
+    This full comparison is documented here and is not repeated in CI.
+  - SHA-256 of the raw files, so that the fixture can be traced to them
+    while they exist (until the submission, D-028):
+    - `RigolDS10.bin`: `bdf3f35223daae69575cd811839bb8cac8407f07e52492a534e90e6f9cdc7fb3`
+    - `RigolDS10.csv`: `11e2faf179c25f371397c047cf8c9a6719c16b61aae3b48b739d7d99facb4abc`
+- **Rationale:**
+  - The session on 2026-12-02 produced no separate short reference record.
+    A new session at the layout would delay the conversion of the MS2
+    captures, and the MM decision due on Thu 03.12. depends on it (M8).
+  - The values of the fixture, and the CSV, come unchanged from the
+    oscilloscope. TC-CONV-06 therefore still checks what it is meant to
+    check: the reading of the sample format, the byte order of the samples,
+    and the time axis against the oscilloscope's own CSV.
+  - **Limitation:** the size fields of the `.bin` fixture were set when it
+    was cut, so the fixture does not check that the oscilloscope writes the
+    file size, point count and buffer size as the reader expects. The
+    original 200 MB file does check this, because the reader rejects any
+    mismatch (TC-CONV-02) and read it without an error. The fixture alone
+    does not.
+  - The fixture contains the MS2 track signal, not a neutral test signal.
+    This is harmless: the same signal goes into the repository as an edge
+    list anyway.
+  - The oscilloscope's serial number stays out of the repository (D-028).
+  - **Limitation of the time check:** the CSV prints the time of the first
+    sample with 7 significant digits (−5.000000e−01 s), i.e. only to
+    ±50 ns. An error of one sample (20 ns) in the time of the first sample
+    therefore cannot be detected by TC-CONV-06. The sample interval and all
+    values are checked exactly.
+- **Participants:** Prof. Keil, Claude Code session (issue #25)
+
+## D-031 – Phase of the TickGen strobes after reset
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - After the release of reset, the first `tick_1us` comes after one full
+    period: in clock cycle `TICK_1US_CYCLES` (cycle 2 at 2 MHz). After
+    that it comes every `TICK_1US_CYCLES` cycles.
+  - The first `tick_1ms` coincides with the `TICK_1MS_TICKS_1US`-th
+    `tick_1us`, i.e. one full millisecond after the release (cycle 2000).
+    After that it coincides with every `TICK_1MS_TICKS_1US`-th `tick_1us`.
+  - While reset is active, both strobes are 0. A reset during operation
+    restarts both periods.
+  - Counting convention and test cases: TC-TICK-01 to TC-TICK-05.
+- **Rationale:**
+  - ARCHITECTURE.md 5.2 fixes the width of the strobes (one clock cycle) and
+    that every `tick_1ms` coincides with a `tick_1us`. It does not fix the
+    phase after reset.
+  - With a full first period, every interval that a module measures from
+    the strobes is at least as long as nominal, including the first one
+    after reset. A strobe in the first cycle would shorten the first
+    interval by up to one period. A shortened first interval could, for
+    example, shorten the first coil pulse or LED time by up to 1 ms.
+- **Number:** D-029 is used by PR #28 and D-030 is left for the decision on
+  `InputSync` (issue #27). If the numbers collide on merge, the later pull
+  request renumbers.
+- **Participants:** Prof. Keil, Claude Code session (issue #30)
+
+## D-032 – MM and UART decision point deferred to 2026-12-04
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - The decision whether MM reception (`MmReceiver`, ARCHITECTURE.md 2,
+    item 10) and the diagnostic UART (`DiagUart`) are part of version 1
+    is not taken on 2026-12-03 as planned. It is taken as soon as the DCC
+    path is implemented and its area has been measured in the GDS run, at
+    the latest on 2026-12-04.
+  - **Default:** if by 2026-12-04, 23:59, there is no GDS report of the
+    complete DCC path, neither MM nor the UART is part of version 1.
+  - The outcome, whichever it is, is agreed in a vote with Prof. Keil
+    and recorded in a new decision entry.
+  - **Feasibility:** the feature freeze on 2026-12-05 (ARCHITECTURE.md 9.5)
+    stays, also for MM and the UART. Even with an area report in time, MM
+    or the UART is included only if its module can be finished by the
+    feature freeze, including test cases, tests and the independent review;
+    otherwise it is not part of version 1.
+  - Until then both stay "Soll" items. No MM or UART work may delay the
+    DCC path.
+  - This is a deviation from ARCHITECTURE.md 9.5 (decision point on
+    2026-12-03). ARCHITECTURE.md itself is not changed; the outcome is
+    recorded in the follow-up entry.
+- **Rationale:**
+  - ARCHITECTURE.md 2 makes MM depend on two prerequisites:
+    - **Captures:** captures of MM solenoid packets that settle bit order
+      and pause times. This is expected to be met once issue #29 is merged:
+      - the captures of 2026-12-02 cover one decoder address (turnouts 1
+        and 2);
+      - their edge lists and the measured values are not yet in the
+        repository;
+      - O4 and M8 remain open until then, and M8 is incomplete (turnouts
+        4–320 missing).
+    - **Area:** "Die Fläche reicht laut GDS-Bericht". This cannot be
+      checked yet: on 2026-12-03 all modules on `main` were still
+      placeholders, and the last GDS run measured only the placeholder top
+      module.
+  - The DCC path is two days behind the plan in ARCHITECTURE.md 9.5:
+    - due on 2026-12-01: `InputSync`, `TickGen`, `DccReceiver`;
+    - due on 2026-12-02: complete path and area.
+
+    It is the mandatory part of version 1 and carries S1–S5, so it has
+    priority.
+  - **Deadline of the default:** Prof. Keil can work on the topic on
+    2026-12-04 only after 21:00, so the default takes effect at 23:59
+    instead of earlier in the day.
+  - **Cost of a late inclusion:** an inclusion on 2026-12-04 or later
+    competes with the safety, RTL and gate-level tests planned for
+    2026-12-04 and with the long capture tests and the feature freeze on
+    2026-12-05. The feasibility condition keeps the feature freeze intact
+    instead of moving it.
+  - Claude recommended dropping MM from version 1 now. Prof. Keil chose
+    to defer the decision by one day instead, to see the progress of the
+    DCC path first, and to apply the same rule to the UART.
+  - **Prepared, not decided:** the following proposal is not part of this
+    decision. It is not yet backed by sources in the repository; the
+    sources follow with issue #29 and, for the optocoupler, with M4/M11
+    (D-028).
+    - Acceptance windows for MM solenoid packets: pulse period 94–114 µs,
+      the shorter part of a pulse at most 39 µs, a pause of at least
+      300 µs ends a packet, the two copies of a double packet at most
+      3000 µs apart.
+    - A requirement for a fast optocoupler, because a large edge skew
+      could make mfx or DCC look like MM.
+
+    If MM is included, the proposal goes through the usual pull requests.
+- **Participants:** Prof. Keil, Claude Code session (issue #31)
+
+## D-033 – Consequences of the MS2 captures
+
+- **Date:** 2026-12-03
+- **Decision:**
+  1. **`dcc_offset`** (open point O3): with `dcc_offset` = 0, `DccReceiver`
+     sets `turnout` = (A − 4) mod 2048 from the 11-bit packet address A, so
+     MS2 turnout n (A = n + 3) gives `turnout` = n − 1, and A = 0…3 give
+     turnouts 2044–2047. With `dcc_offset` = 1, `turnout` = A, i.e. the
+     numbering shifted by 4 turnout numbers. The pin stays as specified
+     (ARCHITECTURE.md 2, item 3).
+  2. **Long press:** while a button is held, the MS2 sends the activate
+     command again about every 0.75–0.96 s. Each repetition arrives after
+     the repetition window has expired. If the previous pulse has ended,
+     it gives a new pulse; if the coil is still on (`PULSE_MS` above the
+     repetition interval), it is ignored (D-013) and does not extend the
+     pulse.
+     This is accepted; `REPEAT_WINDOW_MS` and its limits stay unchanged. The
+     open point of D-018 is closed: the MS2 does not interleave the
+     repetitions of two commands.
+  3. **Receive error:** `ReceiverDebug.error` (and with it LED mode 3) marks
+     only a packet that has started and then breaks off. For `DccReceiver`
+     a packet has started once a preamble of at least `DCC_SYNC_BITS_MIN`
+     sync bits and the packet start bit have been received; after that a
+     half bit outside the windows, a wrong separator or end bit, or a wrong
+     checksum is an error. A signal in another format, or any other signal
+     without a preamble, is not an error. The error events of the `diag`
+     stream (`CHECKSUM_ERR`, `FRAMING_ERR`, `TIMING_ERR`, D-021) follow the
+     same rule: a receiver emits one only together with an `error` strobe.
+     `MmReceiver`, if included, follows the same principle; its exact start
+     condition is defined with its test cases.
+  4. **Short pulses of 3.8 µs:** the glitch filter default `GLITCH_US_DEFAULT`
+     = 2 µs stays. These pulses pass the filter, so the receivers must
+     handle them; test cases TC-DCC-05 and TC-MM-01 cover this.
+- **Rationale:**
+  1. Measured: the MS2 numbers DCC turnouts as the user address of RCN-213
+     2.1 with linear numbering, A = n + 3 for turnouts 1–300 including
+     253–257 (`docs/protocols.md` 2.4, `m1_*`). Modulo arithmetic continues
+     the linear numbering of RCN-213 2.1, where A = 0…3 are user addresses
+     2045–2048. Which command stations count shifted by 4 is still not
+     documented in a source; the pin stays because the scope is frozen.
+  2. Measured: `m2_dcc_t0001_red_long.csv`, `m9_mm_t0001_red_long.csv`
+     (`docs/protocols.md` 5). S2 holds for every pulse. A window above 1 s
+     would change `timing.py` and the SPI field and would swallow an
+     intended second press within 1 s. A Märklin keyboard keeps the coil on
+     for as long as the button is held [Meyer digit_5]; a pulse every
+     second is gentler. With a large `PULSE_MS` the difference shrinks: at
+     about 750 ms the coil is on for roughly 90 % of a 2 s press; S2 limits
+     each single pulse only. The largest settable window (630 ms) is below
+     the shortest measured repetition interval (751 ms), so the behaviour
+     does not depend on the SPI setting. The gaps between the copies of one
+     command are at most 2.49 ms (DCC, end bit to start bit) and about
+     1.6 ms (MM); the interval between two receiver outputs is a few
+     milliseconds longer, still far inside the default window of 100 ms.
+     Two turnouts pressed in quick succession were sent one after the other
+     (`m3_dcc_t0001_t0002_interleave.csv`, `m9_mm_t0001_t0002.csv`).
+  3. Measured: in DCC mode the track carries no DCC idle stream, only MM
+     locomotive packets and an mfx signal; DCC packets appear only for
+     accessory commands (`docs/protocols.md` 5, `m4_dcc_idle.csv`). If every
+     half bit outside the windows counted as an error, the error strobe
+     would fire all the time and LED mode 3, meant for setting the glitch
+     filter (D-020), would be useless at the MS2; the `diag` stream would
+     carry thousands of timing errors per second. S4 is not affected: the
+     definition only changes what is reported, not what is accepted. For
+     commissioning: at the MS2, LED mode 3 can light up only while DCC
+     accessory commands are sent; a glitch inside a preamble resets the
+     preamble without an error.
+  4. Measured: 37 pulses of 3.80–3.85 µs with B positive in 19 captures,
+     always at the end of the mfx signal before a constant level of about
+     6 ms, never inside a DCC or MM packet (`docs/protocols.md` 4). The
+     shortest useful phase is the high part of a short MM pulse, 12.8 µs at
+     the track; how the optocoupler distorts pulses is not known yet
+     (D-028). A higher default would be a guess; via SPI the filter can be
+     set up to 7.5 µs (D-017).
+- **Participants:** Prof. Keil, Claude Code session (issue #37)
