@@ -73,10 +73,12 @@ Notes:
   Our receiver sees the output of an optocoupler instead; delay and asymmetry of the
   optocoupler shift the measured half bits (measurement M4).
 - **(measured)** MS2 at the track, all DCC packets in `m1_*`, `m2_*`, `m3_*`,
-  `m7_dcc_stop_go.csv` and `m10_mm_loco_dcc_acc.csv` (194 packets): "1" half
-  bits 57.0–59.6 µs with B positive and 58.6–61.1 µs with B negative
-  (medians 58.8 and 59.8 µs); difference between the two halves of a "1" at
-  most 3.0 µs; "0" half bits 99.5–100.4 µs. All within the decoder ranges
+  `m7_dcc_stop_go.csv` and `m10_mm_loco_dcc_acc.csv` (194 packets). "1" half
+  bits, measured on the sync bits: 57.0–59.6 µs with B positive and
+  58.6–61.1 µs with B negative (medians 58.8 and 59.8 µs); difference between
+  the two halves of a sync bit at most 3.0 µs. Including the "1" bits of the
+  data and the end bit, the B-positive maximum is 59.7 µs. "0" half bits
+  99.5–100.4 µs. All within the decoder ranges
   above; the longest "1" half is 0.1 µs above the 61 µs at the track of
   [S-9.1 Table 2.1].
 - Decoders must recognise at least 95 % of addressed packets with edges of
@@ -250,7 +252,8 @@ for S4: a longer packet with the same first two bytes must never trigger a coil.
 - Idle packets are used e.g. to create a gap of more than 5 ms between two commands
   to the same decoder [RCN-211 4.2].
 - **(measured)** The MS2 sends an activate command (D = 1) **4 times** and the
-  matching deactivate command (D = 0) **2 times**. Between the end bit of one
+  matching deactivate command (D = 0) **2 times**, with one exception
+  (turnout 257, section 5). Between the end bit of one
   copy and the start bit of the next are 2.37 ms or 2.49 ms (pattern 2.37,
   2.49, 2.37 ms). In between, the track carries
   MM and mfx signals, not DCC idle packets (`m1_*`, `m2_*`, `m3_*`,
@@ -418,9 +421,13 @@ long pulse = 1, as in 3.1 and 3.2. Position 5 is always 0.
   is the coil table of 3.2 [Meyer digit_5] with red = round.
 - Position 9 = 1 in the activate command.
 
-**Off packet:** after every activate command the MS2 sends an off packet
-(position 9 = 0) with the **same address**, position 6 unchanged and
-positions 7–8 = 0, also 8 times (all 59 commands; e.g. turnout 4 green:
+**Off packet:** the 59 commands are 31 activate commands and 28 off packets.
+Every activate command whose follow-up lies inside the record is followed by
+an off packet (position 9 = 0) with the **same address**, position 6
+unchanged and positions 7–8 = 0, also 8 times (all 28 off packets; two
+records end before an off packet, one record starts with an off packet, and
+in the long press three activate commands are followed by one off packet;
+e.g. turnout 4 green:
 activate `11 00 00 00 00 11 11 11 11`, off `11 00 00 00 00 11 00 00 00`). The
 off packet therefore names the first turnout of the address, which fits the
 D-014 mapping (Q5). Timing: section 5.
@@ -460,11 +467,12 @@ Measurement M13 checks the actual half-bit durations.
 
 **(measured)** On the MS2 track, intervals of 48.6–50.5 µs between edges
 (median 49.8 µs) occur in every capture of `m4_*` and in `m13_mfx_loco.csv`,
-about 3400 per second; none is between 52 and 64 µs in these files. They
-belong to a signal with 100 µs cells, i.e. mfx, which the MS2 sends also
+3000–3430 per second; none is between 52 and 64 µs in these files. Together
+with intervals of about 100 µs they fit a signal with 100 µs cells; that this
+is mfx is **inferred** from [Krauss 2.2.1], not decoded. It is present also
 when nothing is done at the MS2 (`m4_*`). Whether the mfx locomotive in
-`m13_mfx_loco.csv` was actually running is not known. The capture does not show which bits these are;
-the structure in [Krauss] is not checked.
+`m13_mfx_loco.csv` was actually running is not known. The capture does not
+show which bits these are; the structure in [Krauss] is not checked.
 
 **(measured)** Short pulses: 37 pulses with B positive of **3.80–3.85 µs**
 in 19 of the captures, each after an interval of about 99.7 µs and directly
@@ -495,9 +503,11 @@ are from the first packet of one command to the first packet of the next.
   button is held, as a complete new command each time (DCC 4 copies, MM 8
   packets): DCC at 0, 778 and 1739 ms (`m2_dcc_t0001_red_long.csv`), MM at 0,
   751 and 1699 ms (`m9_mm_t0001_red_long.csv`). The deactivate command or off
-  packet follows 497 ms (DCC) and 660 ms (MM) after the last activate command,
-  presumably on release. So the MS2 keeps a coil on while the button is held,
-  as [Meyer digit_5] describes for the Märklin keyboard (3.2).
+  packet follows 497 ms (DCC) and 661 ms (MM) after the last activate command,
+  presumably on release. **Inferred**, not measured (the captures show the
+  commands, not a coil): a decoder that follows the commands keeps the coil on
+  while the button is held, as [Meyer digit_5] describes for the Märklin
+  keyboard (3.2).
 - **Two turnouts in quick succession** (pressed within about 0.5 s): the
   commands are **not interleaved**. DCC: turnout 1 activate, turnout 1
   deactivate (307 ms later), then turnout 2 activate 73 ms later
@@ -559,4 +569,5 @@ on `uio[3:1]` are not missed (D-025).
 
 Status 2026-12-03: M1–M5, M7–M9 (with M9b), M12 and M13 captured and evaluated
 above; M6 contained in the captures (only the `Z` of Stop and power-off, no
-RailCom cutout); M10 only partly captured (no DCC locomotive was available); M11, M14 and the optocoupler part of M4 not captured (D-028).
+RailCom cutout); M10 only partly captured (no DCC locomotive was available);
+M11, M14 and the optocoupler part of M4 not captured (D-028).

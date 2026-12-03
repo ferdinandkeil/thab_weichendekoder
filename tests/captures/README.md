@@ -98,6 +98,13 @@ hysteresis ±3 V).
     files, and records are 5 s (0.5 s/div) instead of 4 s. Decided by
     Prof. Keil on 2026-12-03, because it was not possible to see on site
     whether a separate record contained the command.
+  - **Further deviations from `docs/measurement_plan.md`, not decided in
+    advance:** M2 and M9 were recorded as 10 s at 5 MSa/s (1 s/div) instead
+    of 6 s at preferably 10 MSa/s; CH1 was set to 10 V/div instead of the
+    5 V/div of plan 2.3 for connection A. Neither affects the data: every
+    record has at least 5 MSa/s (≥ 4 MSa/s required), and the voltage ranges
+    of about ±19 V are far from the ±50 V the setting can show, so nothing
+    is clipped.
   - Not recorded: turnout 3 (not in the plan); M14 (long operation) and the
     optocoupler measurements (deferred, D-028).
 
@@ -218,7 +225,7 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.212 … 18.7667 V
 - MS2 settings: accessory protocol DCC
 - Action: turnout 257: red, short press; about 1 s pause; green, short press (DCC)
-- Notes: the green press gave an activate command, a deactivate command about 21 ms later and a second deactivate command about 250 ms later (see `docs/protocols.md` 5). Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+- Notes: the green press gave the activate command ×4, directly followed by the deactivate command ×4 (first copies 28 ms apart), and the deactivate command ×2 again 271 ms after the first activate copy (see `docs/protocols.md` 5). Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
 
 ### m1_dcc_t0300_red_green.csv
 
@@ -414,7 +421,7 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 - Date: 2026-12-03
 - Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `m13_mfx_loco_b.bin`
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.9747 … 18.68 V
-- MS2 settings: accessory protocol MM; an mfx locomotive running according to the measurement step; **whether it actually ran is not known**, and the signal shows no difference to `m4_mm_idle.csv`
+- MS2 settings: accessory protocol MM; an mfx locomotive running according to the measurement step; **whether it actually ran is not known**; the signal shows nothing that would confirm it
 - Action: no switching, the mfx locomotive running
 - Notes: second attempt (raw file name ends in `_b`); the first attempt was discarded. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
 
@@ -424,7 +431,7 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 - Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m10_dcc_loco_mm_acc.bin`
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.0387 … 18.7227 V
 - MS2 settings: accessory protocol MM; **no DCC locomotive on the track** (Prof. Keil, 2026-12-03), so only the MM accessory part of M10 was recorded
-- Action: turnout 1: red, about 1 s pause, green (MM accessory)
+- Action: turnout 1: red, about 1 s pause, green (MM accessory); length of the presses not recorded
 - Notes: contains no DCC packet, as expected without a DCC locomotive. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
 
 ### m10_mm_loco_dcc_acc.csv
@@ -432,6 +439,6 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 - Date: 2026-12-03
 - Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m10_mm_loco_dcc_acc.bin`
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.996 … 18.8093 V
-- MS2 settings: accessory protocol DCC; a locomotive with MM decoder running according to the measurement step
-- Action: turnout 1: red, about 1 s pause, green (DCC accessory)
+- MS2 settings: accessory protocol DCC; a locomotive with MM decoder running according to the measurement step; **whether it actually ran is not known** (MM locomotive packets are in every capture, with or without a running locomotive)
+- Action: turnout 1: red, about 1 s pause, green (DCC accessory); length of the presses not recorded
 - Notes: – Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
