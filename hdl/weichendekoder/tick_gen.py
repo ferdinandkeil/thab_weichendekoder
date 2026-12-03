@@ -34,16 +34,14 @@ class TickGen(wiring.Component):
 
     def elaborate(self, platform):
         # A strobe must be 1 for one cycle and 0 in between. With fewer than
-        # two cycles per microsecond, tick_1us would be 1 all the time.
+        # two cycles per microsecond, tick_1us would be 1 all the time
+        # (TC-TICK-06). TICK_1MS_TICKS_1US = 1 is allowed: tick_1ms would
+        # then simply coincide with every tick_1us.
         # Raised explicitly instead of ``assert``, which ``python -O`` removes.
         if timing.TICK_1US_CYCLES < 2:
             raise ValueError(
                 f"timing.TICK_1US_CYCLES = {timing.TICK_1US_CYCLES}: a one-cycle "
                 "strobe needs at least 2 clock cycles per microsecond"
-            )
-        if timing.TICK_1MS_TICKS_1US < 2:
-            raise ValueError(
-                f"timing.TICK_1MS_TICKS_1US = {timing.TICK_1MS_TICKS_1US} must be at least 2"
             )
 
         m = Module()
