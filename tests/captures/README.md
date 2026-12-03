@@ -87,8 +87,8 @@ devcontainer with `tools/capture_to_edges.py --channel CH1` (default
 hysteresis ±3 V).
 
 - **2026-12-02:** two records, started by hand (`RigolDS10`, `RigolDS20`).
-  The MS2 software version was read only on 2026-12-03 (5.6); the same MS2
-  was used and, as far as known, not updated in between.
+  MS2 software version 5.6 (read on 2026-12-03; confirmed by Prof. Keil to be
+  the same on 2026-12-02).
 - **2026-12-03:** records taken with a step-by-step assistant that remote-
   controls the oscilloscope (measurement folder outside the repository):
   single trigger on the track signal, trigger point 5 % from the left edge,
@@ -106,7 +106,7 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 ### m8_mm_t0001_sequence.csv
 
 - Date: 2026-12-02
-- Setup: MS2 with track box; MS2 software 5.6 (read on 2026-12-03, see session note); Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `RigolDS10.bin`
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `RigolDS10.bin`
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.6947 … 19.0893 V
 - MS2 settings: accessory protocol MM; an mfx locomotive registered and standing
 - Action: turnout 1, red and green buttons, several short presses; the exact order was not noted (MM)
@@ -115,7 +115,7 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 ### m8_mm_t0002_sequence.csv
 
 - Date: 2026-12-02
-- Setup: MS2 with track box; MS2 software 5.6 (read on 2026-12-03, see session note); Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `RigolDS20.bin`
+- Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `RigolDS20.bin`
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.7813 … 19.1973 V
 - MS2 settings: accessory protocol MM; an mfx locomotive registered and standing
 - Action: turnout 2, red and green buttons, several short presses; the exact order was not noted (MM)
@@ -414,7 +414,7 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 - Date: 2026-12-03
 - Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 50 MSa/s, 50 Mpts, 1 s record; raw file `m13_mfx_loco_b.bin`
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -18.9747 … 18.68 V
-- MS2 settings: accessory protocol MM; an mfx locomotive running according to the measurement step (not checked in the signal)
+- MS2 settings: accessory protocol MM; an mfx locomotive running according to the measurement step; **whether it actually ran is not known**, and the signal shows no difference to `m4_mm_idle.csv`
 - Action: no switching, the mfx locomotive running
 - Notes: second attempt (raw file name ends in `_b`); the first attempt was discarded. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
 
@@ -423,9 +423,9 @@ The analysis of these captures is in `docs/protocols.md` (sections 2–5).
 - Date: 2026-12-03
 - Setup: MS2 with track box; MS2 software 5.6; Rigol MHO98, connection A (differential probe between B and 0 on CH1); 10 MSa/s, 50 Mpts, 5 s record; raw file `m10_dcc_loco_mm_acc.bin`
 - Conversion: converter version 3, hysteresis ±3 V, `--channel CH1`; voltage range -19.0387 … 18.7227 V
-- MS2 settings: accessory protocol MM; a locomotive with DCC decoder running according to the measurement step
+- MS2 settings: accessory protocol MM; **no DCC locomotive on the track** (Prof. Keil, 2026-12-03), so only the MM accessory part of M10 was recorded
 - Action: turnout 1: red, about 1 s pause, green (MM accessory)
-- Notes: **contains no DCC packet**: no DCC locomotive packets were on the track during the record (open, see the pull request). Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
+- Notes: contains no DCC packet, as expected without a DCC locomotive. Record triggered on the track signal and started before the action (assistant `assistent.py`, measurement folder outside the repository).
 
 ### m10_mm_loco_dcc_acc.csv
 

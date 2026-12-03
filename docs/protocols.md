@@ -482,8 +482,8 @@ are from the first packet of one command to the first packet of the next.
   track: neither idle nor locomotive packets, only MM locomotive packets and
   the mfx signal (`m4_dcc_idle.csv`; also between the commands in `m1_*`). The
   only other DCC packets seen are two idle packets `FF 00 FF` directly after
-  Go (`m7_dcc_stop_go.csv`, at 2766 ms). In `m10_dcc_loco_mm_acc.csv`, which
-  should contain a DCC locomotive, there is no DCC packet either (open).
+  Go (`m7_dcc_stop_go.csv`, at 2766 ms). No DCC locomotive was on the track in
+  any capture, so DCC locomotive packets were not recorded.
 - **Short press.** Activate command, then a deactivate command (DCC, D = 0)
   or off packet (MM) for the same turnout follows after DCC 265–423 ms
   (`m1_*` except the irregular sequence below, `m2_dcc_t0001_red_short.csv`,
@@ -558,5 +558,4 @@ on `uio[3:1]` are not missed (D-025).
 
 Status 2026-12-03: M1–M5, M7–M9 (with M9b), M12 and M13 captured and evaluated
 above; M6 contained in the captures (only the `Z` of Stop and power-off, no
-RailCom cutout); M10 captured, but the DCC locomotive part contains no DCC
-packet; M11, M14 and the optocoupler part of M4 not captured (D-028).
+RailCom cutout); M10 only partly captured (no DCC locomotive was available); M11, M14 and the optocoupler part of M4 not captured (D-028).
