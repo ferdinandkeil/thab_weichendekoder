@@ -8,8 +8,10 @@ Expected values come from the catalogue, which takes them from ARCHITECTURE.md
 implementation (to become D-029). They are never taken from the
 implementation. Where the catalogue states a rule instead of a list of values
 (the run rule, the rule k >= 2 + N(k) of TC-SYNC-10 and the pairing rule of
-TC-SYNC-12), a helper below spells the rule out; the tests check the helpers
-against the values that the catalogue works out by hand.
+TC-SYNC-12), a helper below spells the rule out. Separate tests check the
+helpers against values worked out by hand: the named cases of TC-SYNC-06 and
+TC-SYNC-10 come from the catalogue, the other examples are worked out in those
+tests.
 
 How the tests drive the module (conventions of section SYNC):
 
@@ -28,10 +30,11 @@ import random
 
 import pytest
 from amaranth import ClockDomain, Module
+from amaranth.hdl import Fragment
 from amaranth.sim import Simulator
 
 from siggen import ACTIVE_LOW, Waveform, dcc, mm
-from weichendekoder import timing
+from weichendekoder import input_sync, timing
 from weichendekoder.input_sync import InputSync
 
 #: One clock cycle in ns (section SYNC: 0.5 µs, TC-TIME-01).
@@ -58,11 +61,13 @@ class Bench:
         """Assert the reset between two edges, hold it for ``len(raws)`` edges
         and release it right after the last of them.
 
-        ``raws[i]`` is ``raw`` before held edge i + 1. Returns ``track`` right
-        after the reset was asserted (before any edge), and the list of values
-        of ``track`` before and after every held edge.
+        ``raws[i]`` is ``raw`` before held edge i + 1. Returns ``track`` just
+        before the reset, ``track`` right after the reset was asserted (before
+        any edge), and the list of values of ``track`` before and after every
+        held edge.
         """
         dut = self.dut
+        just_before = ctx.get(dut.track)
         ctx.set(dut.glitch_cycles, n)
         ctx.set(dut.raw, raws[0])
         ctx.set(self.domain.rst, 1)
@@ -74,7 +79,7 @@ class Bench:
             await ctx.tick()
             seen.append(ctx.get(dut.track))
         ctx.set(self.domain.rst, 0)
-        return at_once, seen
+        return just_before, at_once, seen
 
     async def play(self, ctx, steps):
         """Set ``steps[i] = (raw, n)`` for edge i + 1; return ``track`` after
@@ -221,8 +226,9 @@ def sample_at_edges(waveform, phase_ns):
 
 
 def test_tc_sync_helpers_reproduce_catalogue_examples():
-    """TC-SYNC-05, -06, -07, -10: the rule helpers give the values worked out in
-    the catalogue."""
+    """TC-SYNC-05, -06, -07, -10: the rule helpers give values worked out by
+    hand. For TC-SYNC-06 and the named cases of TC-SYNC-10 the catalogue states
+    them; for TC-SYNC-05 and -07 they are worked out below from its rules."""
     # TC-SYNC-05 (a), N = 4: pulse of 4 cycles after 3 settled edges -> on
     # track after edges 3 + 2 + 4 = 9 to 12 (4 cycles).
     levels = [0] * 3 + [1] * 4 + [0] * 20
@@ -257,19 +263,25 @@ def test_tc_sync_09_13_14_cycle_is_half_a_microsecond():
 # --- Reset (TC-SYNC-01 to TC-SYNC-03) ------------------------------------------
 
 
+def counting(n):
+    """TC-SYNC-01 to -03: edges with the new level before the reset, one edge
+    before the change would reach ``track`` (for N >= 2 the filter has then
+    counted N - 1 of N cycles)."""
+    return n + 1
+
+
 @pytest.mark.parametrize("n", [0, 1, 4, 15])
 def test_tc_sync_01_safe_state_during_reset(n):
-    """TC-SYNC-01: ``track`` = 0 at once when the reset is asserted, and while it is held."""
-    settle = 2 + n + 3
+    """TC-SYNC-01: ``track`` = 0 at once when the reset is asserted, and while it
+    is held; the reset comes while a change of ``raw`` is being counted."""
 
     async def script(bench, ctx):
         await bench.reset(ctx, [1, 1], n)
-        before = await bench.play(ctx, raw_for([1] * settle + [0], n))
-        at_once, seen = await bench.reset(ctx, [0] * 10 + [1] * 10, n)
-        return before, at_once, seen
+        await bench.play(ctx, raw_for([1] * (2 + n + 3) + [0] * counting(n), n))
+        return await bench.reset(ctx, [0] * 10 + [1] * 10, n)
 
-    before, at_once, seen = simulate(script)
-    assert before[settle] == 1, "precondition: track = 1 before the reset"
+    just_before, at_once, seen = simulate(script)
+    assert just_before == 1, f"precondition: the change has not reached track yet (N={n})"
     assert at_once == 0, f"TC-SYNC-01: track not 0 right after asserting the reset (N={n})"
     assert seen == [0] * 40, f"TC-SYNC-01: track not 0 while the reset is held (N={n}): {seen}"
 
@@ -280,33 +292,39 @@ def test_tc_sync_02_no_spurious_edge_on_release(n):
 
     async def script(bench, ctx):
         await bench.reset(ctx, [1, 1], n)
-        before = await bench.play(ctx, raw_for([1] * (2 + n + 3), n))
-        _, seen = await bench.reset(ctx, [1] * 5, n)
+        await bench.play(ctx, raw_for([1] * (2 + n + 3) + [0] * counting(n), n))
+        just_before, _, seen = await bench.reset(ctx, [1] * 5, n)
         after = await bench.play(ctx, raw_for([0] * (2 + n + 20), n))
-        return before, seen, after
+        return just_before, seen, after
 
-    before, seen, after = simulate(script)
-    assert before[-1] == 1, "precondition: track = 1 before the reset"
+    just_before, seen, after = simulate(script)
+    assert just_before == 1, f"precondition: the change has not reached track yet (N={n})"
     assert seen == [0] * 10, f"TC-SYNC-02: track not 0 during the reset (N={n})"
     assert after == [0] * (2 + n + 20), f"TC-SYNC-02: pulse after the release (N={n}): {after}"
 
 
 @pytest.mark.parametrize("n", ALL_N)
-def test_tc_sync_03_track_after_release_with_optocoupler_conducting(n):
-    """TC-SYNC-03: ``raw`` = 0 throughout; ``track`` = 1 from edge 2 + N after the release."""
+@pytest.mark.parametrize("variant", ["a", "b"])
+def test_tc_sync_03_track_after_release_with_optocoupler_conducting(variant, n):
+    """TC-SYNC-03: released with ``raw`` = 0, ``track`` = 1 from edge 2 + N on.
+    (a) ``track`` = 1 before the reset; (b) a change to 1 being counted."""
 
     async def script(bench, ctx):
-        await bench.reset(ctx, [0, 0], n)
-        before = await bench.play(ctx, raw_for([1] * (2 + n + 3), n))
-        _, seen = await bench.reset(ctx, [0] * 5, n)
+        if variant == "a":
+            await bench.reset(ctx, [0, 0], n)
+            await bench.play(ctx, raw_for([1] * (2 + n + 3), n))
+        else:
+            await bench.reset(ctx, [1, 1], n)
+            await bench.play(ctx, raw_for([0] * 3 + [1] * counting(n), n))
+        just_before, _, seen = await bench.reset(ctx, [0] * 5, n)
         after = await bench.play(ctx, raw_for([1] * (2 + n + 10), n))
-        return before, seen, after
+        return just_before, seen, after
 
-    before, seen, after = simulate(script)
-    assert before[-1] == 1, "precondition: track = 1 before the reset"
-    assert seen == [0] * 10, f"TC-SYNC-03: track not 0 during the reset (N={n})"
+    just_before, seen, after = simulate(script)
+    assert just_before == (1 if variant == "a" else 0), f"precondition ({variant}), N={n}"
+    assert seen == [0] * 10, f"TC-SYNC-03 ({variant}): track not 0 during the reset (N={n})"
     expected = [0] * (2 + n) + [1] * 10  # 0 up to and including edge 1 + N
-    assert after == expected, f"TC-SYNC-03: N={n}, got {after}"
+    assert after == expected, f"TC-SYNC-03 ({variant}): N={n}, got {after}"
 
 
 # --- Delay and filter at constant N (TC-SYNC-04 to TC-SYNC-08) ---------------
@@ -743,23 +761,25 @@ def test_tc_sync_13a_dcc_half_bits_pass_unchanged(n, phase_ns):
 def test_tc_sync_13bc_interference_pulses(n, glitch_ns, passes):
     """TC-SYNC-13 (b), (c): interference pulses below N cycles vanish, those of N
     cycles appear with N cycles."""
-    phase_ns = 250
-    _clean_levels, clean = run_waveform(tc_sync_13_waveform(), n, phase_ns)
+    phase_ns = 250  # clock edges at 0.25 µs + k * 0.5 µs (catalogue)
     levels, after = run_waveform(tc_sync_13_waveform(glitch_ns), n, phase_ns)
     what = f"TC-SYNC-13: N={n}, interference pulses of {glitch_ns} ns"
+    half_bits = [DCC_HALF_BIT_CYCLES[d] for _, d in v1_waveform().as_tuples()]
     if not passes:
-        assert after == clean, f"{what}: track differs from the signal without them"
+        # As in (a): track shows the levels of the waveform without the pulses.
+        clean_levels = sample_at_edges(tc_sync_13_waveform(), phase_ns)
+        check_reproduced(clean_levels, after, n, what)
+        assert run_lengths(after) == half_bits, what
         return
     check_reproduced(levels, after, n, what)
     glitch_cycles = glitch_ns // CYCLE_NS  # 4 or 15 cycles (catalogue)
     expected = []
-    for _, d in v1_waveform().as_tuples():
-        half = DCC_HALF_BIT_CYCLES[d]
+    for half in half_bits:
         expected += [40, glitch_cycles, half - 40 - glitch_cycles]  # 20 µs = 40 cycles
     assert run_lengths(after) == expected, what
 
 
-@pytest.mark.parametrize("n", [4, 15])
+@pytest.mark.parametrize("n", ALL_N)
 def test_tc_sync_14_mm_pulses_pass_unchanged(n):
     """TC-SYNC-14: every phase of V3 lasts exactly its duration in cycles."""
     waveform = mm.rest(100_000) + v3_waveform() + mm.rest(100_000)
@@ -771,3 +791,19 @@ def test_tc_sync_14_mm_pulses_pass_unchanged(n):
     assert run_lengths(after) == [MM_PHASE_CYCLES[d] for _, d in v3[:-1]], what
     first_v3_edge = input_changes(levels, 0)[0][0]
     assert track_changes(after)[0] == (first_v3_edge + 1 + n, 1), what
+
+
+# --- Counter width (TC-SYNC-15) -----------------------------------------------
+
+
+def test_tc_sync_15_counter_covers_every_glitch_cycles_value(monkeypatch):
+    """TC-SYNC-15: ``InputSync`` builds with ``GLITCH_CYCLES_MAX`` = 15 and
+    refuses to build when the constant is below the largest value of the port."""
+    # (a) timing.py as it is.
+    Fragment.get(InputSync(), None)
+    # (b) GLITCH_CYCLES_MAX = 14. The module may read the constant through
+    # timing or under its own name, so both are set for this test only.
+    monkeypatch.setattr(timing, "GLITCH_CYCLES_MAX", 14)
+    monkeypatch.setattr(input_sync, "GLITCH_CYCLES_MAX", 14, raising=False)
+    with pytest.raises(ValueError):
+        Fragment.get(InputSync(), None)
