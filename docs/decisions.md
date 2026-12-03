@@ -587,3 +587,30 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   - The serial number of the oscilloscope is left out of the public
     repository.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
+
+## D-031 – Phase of the TickGen strobes after reset
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - After the release of reset, the first `tick_1us` comes after one full
+    period: in clock cycle `TICK_1US_CYCLES` (cycle 2 at 2 MHz). After
+    that it comes every `TICK_1US_CYCLES` cycles.
+  - The first `tick_1ms` coincides with the `TICK_1MS_TICKS_1US`-th
+    `tick_1us`, i.e. one full millisecond after the release (cycle 2000).
+    After that it coincides with every `TICK_1MS_TICKS_1US`-th `tick_1us`.
+  - While reset is active, both strobes are 0. A reset during operation
+    restarts both periods.
+  - Counting convention and test cases: TC-TICK-01 to TC-TICK-05.
+- **Rationale:**
+  - ARCHITECTURE.md 5.2 fixes the width of the strobes (one clock cycle) and
+    that every `tick_1ms` coincides with a `tick_1us`. It does not fix the
+    phase after reset.
+  - With a full first period, every interval that a module measures from
+    the strobes is at least as long as nominal, including the first one
+    after reset. A strobe in the first cycle would shorten the first
+    interval by up to one period. A shortened first interval could, for
+    example, shorten the first coil pulse or LED time by up to 1 ms.
+- **Number:** D-029 is used by PR #28 and D-030 is left for the decision on
+  `InputSync` (issue #27). If the numbers collide on merge, the later pull
+  request renumbers.
+- **Participants:** Prof. Keil, Claude Code session (issue #30)
