@@ -57,7 +57,7 @@ class InputSync(wiring.Component):
 
         # Two-flip-flop synchroniser. The pin goes straight into the first
         # stage, without logic in between.
-        # ASSUMPTION (D-030, A4): both stages are 1 after reset, the pin level
+        # D-030, A4: both stages are 1 after reset, the pin level
         # of an optocoupler that does not conduct. The release of reset
         # therefore never looks like an edge on the track, not even with
         # N = 0 (same rule as for cs_n in ConfigSpi, D-025).
@@ -72,7 +72,7 @@ class InputSync(wiring.Component):
         level = Signal()
         m.d.comb += level.eq(~raw_sync)
 
-        # ASSUMPTION (D-030, A3): N is read at every edge without being kept
+        # D-030, A3: N is read at every edge without being kept
         # for a running count. Whether N = 0 (no filter) is stored at every
         # edge in ``no_filter``, so that ``track`` after edge k depends only
         # on the inputs at the edges up to k and never directly on the
@@ -92,11 +92,11 @@ class InputSync(wiring.Component):
         held = Signal()
         stable = Signal(range(timing.GLITCH_CYCLES_MAX))
 
-        # ASSUMPTION (D-030, A1, A2): a level passes if it is present at
+        # D-030, A1, A2: a level passes if it is present at
         # least N edges (">= N", not "> N"); ``track`` then follows ``raw``
         # 2 + N cycles later. N = 0 and N = 1 both let every sampled level
         # through and differ only in this delay.
-        # ASSUMPTION (D-030, A3): ">=" keeps a count running correctly if N is
+        # D-030, A3: ">=" keeps a count running correctly if N is
         # lowered during it.
         with m.If(no_filter):
             # Unfiltered: ``held`` trails ``level`` by one cycle, so a later
