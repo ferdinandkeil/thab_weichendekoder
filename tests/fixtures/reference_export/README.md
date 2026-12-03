@@ -18,4 +18,4 @@ was made is recorded in D-029 (`docs/decisions.md`).
   - Not changed: every other header byte and all data bytes.
 
 These are the only raw oscilloscope data in the repository (D-028). They are
-never modified.
+not modified after the commit that added them.

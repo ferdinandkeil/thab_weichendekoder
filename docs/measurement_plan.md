@@ -256,7 +256,9 @@ block. Before each block, set the accessory protocol:
    - the reference export (2.4, step 1): one short record as `.bin` and as
      CSV, sent to the converter session together with the MHO98 user manual
      (PDF, kept outside the repository), so that `tools/capture_to_edges.py`
-     follows the documented binary format
+     follows the documented binary format. Done for the session on
+     2026-12-02 (D-029); needed again only if the reference export has to
+     be replaced
 2. **DCC block:** about 30 files, roughly 1 hour.
 3. **MM block:** about 22 files, roughly 45 min. M8 is the most urgent,
    because the MM decision on Thu 03.12. depends on it.
@@ -266,9 +268,15 @@ block. Before each block, set the accessory protocol:
 
 - Whether slow sweep mode keeps the sample rate and memory depth is not
   stated in [MHO98] 7.6; the dry run in 2.3 checks it.
-- The MHO98 manual does not state the byte order of the `.bin` file, and it
-  lists the waveform header as 140 bytes although its fields add up to
-  128 bytes [MHO98 23.2.4]. The converter reads the header sizes from the
-  file and is checked against the reference export (2.4, step 1; issue #25).
+- *Settled (D-029):* the MHO98 manual does not state the byte order of the
+  `.bin` file, and it lists the waveform header as 140 bytes although its
+  fields add up to 128 bytes [MHO98 23.2.4]. The first MS2 record
+  (2026-12-02) showed:
+  - the file is little-endian: the file size field matches the real size,
+    and all 50 000 000 values match the oscilloscope's CSV;
+  - the header size field in the file reads 140 bytes; the converter reads
+    the header sizes from the file.
+
+  TC-CONV-06 checks this against the reference export.
 - Whether the power supply of the track box is isolated from protective
   earth is not stated in [MS2]. Ensure it with the check in 2.2.

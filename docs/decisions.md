@@ -621,6 +621,10 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     - t0 and the sample interval equal.
 
     This full comparison is documented here and is not repeated in CI.
+  - SHA-256 of the raw files, so that the fixture can be traced to them
+    while they exist (until the submission, D-028):
+    - `RigolDS10.bin`: `bdf3f35223daae69575cd811839bb8cac8407f07e52492a534e90e6f9cdc7fb3`
+    - `RigolDS10.csv`: `11e2faf179c25f371397c047cf8c9a6719c16b61aae3b48b739d7d99facb4abc`
 - **Rationale:**
   - The session on 2026-12-02 produced no separate short reference record.
     A new session at the layout would delay the conversion of the MS2
@@ -639,4 +643,9 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     This is harmless: the same signal goes into the repository as an edge
     list anyway.
   - The oscilloscope's serial number stays out of the repository (D-028).
+  - **Limitation of the time check:** the CSV prints the time of the first
+    sample with 7 significant digits (−5.000000e−01 s), i.e. only to
+    ±50 ns. An error of one sample (20 ns) in the time of the first sample
+    therefore cannot be detected by TC-CONV-06. The sample interval and all
+    values are checked exactly.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
