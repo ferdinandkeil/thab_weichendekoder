@@ -190,7 +190,7 @@ Die Umrechnung von der Paketadresse auf die MS2-Weichennummer geschieht **im jew
 |---|---|
 | `bit` | ein Bit (DCC) bzw. eine Position (MM) wurde dekodiert |
 | `packet_ok` | ein vollständiges, fehlerfreies Paket beliebigen Typs (Lok, Idle, Zubehör, …) |
-| `error` | ein Empfangsfehler: Prüfsumme, Rahmen oder Zeit, nur in einem begonnenen Paket (DCC: nach Präambel und Startbit); Signale eines anderen Formats sind kein Fehler (D-033) |
+| `error` | ein Empfangsfehler: Prüfsumme, Rahmen oder Zeit, nur in einem begonnenen Paket (DCC: nach Präambel und Startbit); ein Signal in einem anderen Format oder ohne Präambel ist kein Fehler; die Fehlerereignisse im `diag`-Strom gelten ebenso (D-033) |
 
 **`LedMode`** (Enum, 2 Bit, D-020): `COMMAND = 0`, `COIL = 1`, `PACKET = 2`, `ERROR = 3`
 

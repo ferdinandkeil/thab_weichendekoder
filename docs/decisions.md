@@ -311,7 +311,6 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   be longer than expected. Default 100 ms, adjustable via SPI (D-017).
 - **Open:** The window remembers only the last command. If M3 shows that the
   MS2 interleaves the repetitions of two commands, a second pulse could result.
-  *Closed by D-033: the MS2 does not interleave them.*
 - **Participants:** Prof. Keil, Claude Code session (issue #11)
 
 ## D-019 – No debug mode; debug signals always on `uio[1..3]`
@@ -663,7 +662,10 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      (ARCHITECTURE.md 2, item 3).
   2. **Long press:** while a button is held, the MS2 sends the activate
      command again about every 0.75–0.96 s. Each repetition arrives after
-     the repetition window has expired and therefore gives a new pulse.
+     the repetition window has expired. If the previous pulse has ended,
+     it gives a new pulse; if the coil is still on (`PULSE_MS` above the
+     repetition interval), it is ignored (D-013) and does not extend the
+     pulse.
      This is accepted; `REPEAT_WINDOW_MS` and its limits stay unchanged. The
      open point of D-018 is closed: the MS2 does not interleave the
      repetitions of two commands.
@@ -673,9 +675,11 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      sync bits and the packet start bit have been received; after that a
      half bit outside the windows, a wrong separator or end bit, or a wrong
      checksum is an error. A signal in another format, or any other signal
-     without a preamble, is not an error. `MmReceiver`, if included, follows
-     the same principle; its exact start condition is defined with its test
-     cases.
+     without a preamble, is not an error. The error events of the `diag`
+     stream (`CHECKSUM_ERR`, `FRAMING_ERR`, `TIMING_ERR`, D-021) follow the
+     same rule: a receiver emits one only together with an `error` strobe.
+     `MmReceiver`, if included, follows the same principle; its exact start
+     condition is defined with its test cases.
   4. **Short pulses of 3.8 µs:** the glitch filter default `GLITCH_US_DEFAULT`
      = 2 µs stays. These pulses pass the filter, so the receivers must
      handle them; test cases TC-DCC-05 and TC-MM-01 cover this.
@@ -691,8 +695,14 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      would change `timing.py` and the SPI field and would swallow an
      intended second press within 1 s. A Märklin keyboard keeps the coil on
      for as long as the button is held [Meyer digit_5]; a pulse every
-     second is gentler. The copies of one command are at most 2.49 ms (DCC)
-     and about 1.6 ms (MM) apart, far inside the default window of 100 ms.
+     second is gentler. With a large `PULSE_MS` the difference shrinks: at
+     about 750 ms the coil is on for roughly 90 % of a 2 s press; S2 limits
+     each single pulse only. The largest settable window (630 ms) is below
+     the shortest measured repetition interval (751 ms), so the behaviour
+     does not depend on the SPI setting. The gaps between the copies of one
+     command are at most 2.49 ms (DCC, end bit to start bit) and about
+     1.6 ms (MM); the interval between two receiver outputs is a few
+     milliseconds longer, still far inside the default window of 100 ms.
      Two turnouts pressed in quick succession were sent one after the other
      (`m3_dcc_t0001_t0002_interleave.csv`, `m9_mm_t0001_t0002.csv`).
   3. Measured: in DCC mode the track carries no DCC idle stream, only MM
@@ -700,8 +710,12 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      accessory commands (`docs/protocols.md` 5, `m4_dcc_idle.csv`). If every
      half bit outside the windows counted as an error, the error strobe
      would fire all the time and LED mode 3, meant for setting the glitch
-     filter (D-020), would be useless at the MS2. S4 is not affected: the
-     definition only changes what is reported, not what is accepted.
+     filter (D-020), would be useless at the MS2; the `diag` stream would
+     carry thousands of timing errors per second. S4 is not affected: the
+     definition only changes what is reported, not what is accepted. For
+     commissioning: at the MS2, LED mode 3 can light up only while DCC
+     accessory commands are sent; a glitch inside a preamble resets the
+     preamble without an error.
   4. Measured: 37 pulses of 3.80–3.85 µs with B positive in 19 captures,
      always at the end of the mfx signal before a constant level of about
      6 ms, never inside a DCC or MM packet (`docs/protocols.md` 4). The

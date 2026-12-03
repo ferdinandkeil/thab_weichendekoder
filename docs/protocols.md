@@ -203,15 +203,17 @@ tell them apart.
 with **linear** numbering: MS2 turnout n gives A = n + 3 for all measured
 turnouts 1, 2, 4, 5, 8, 9, 253, 254, 255, 256, 257 and 300 (`m1_*`). Turnouts
 253–256 give A = 256–259, not A = 0–3, which rules out the non-linear
-convention. Examples: turnout 1 red, activate `81 F8 79`; turnout 253 red,
+convention. Examples: turnout 1 red, activate `81 F8 79`
+(`m2_dcc_t0001_red_short.csv`, `m3_dcc_t0001_t0002_interleave.csv`; the
+record `m1_dcc_t0001_red_green.csv` holds only green); turnout 253 red,
 activate `80 E8 68`; turnout 300 green, activate `8B EF 64`.
 
-Relation to our design (open point O3, now answered for the MS2): MS2 turnout n
-gives A = n + 3.
-ARCHITECTURE.md assumes that command stations assign turnout numbers differently
-(section 2, item 3) and provides `dcc_offset` for a shift by 4 turnout numbers
-(5.1), i.e. A = n − 1. Which command stations count this way is not documented in
-the sources used here.
+Relation to our design (open point O3, decided in D-033): MS2 turnout n gives
+A = n + 3, and `DccReceiver` sets `turnout` = (A − 4) mod 2048 with
+`dcc_offset` = 0. ARCHITECTURE.md assumes that other command stations assign
+turnout numbers differently (section 2, item 3) and provides `dcc_offset` = 1 for
+a shift by 4 turnout numbers (5.3), i.e. A = n − 1 and `turnout` = A. Which
+command stations count this way is not documented in the sources used here.
 
 **Switch-off behaviour.** For pure switching outputs, the output "sollte … eine
 gewisse Zeit nach einem Aktivierungsbefehl (D = 1) automatisch wieder abgeschaltet

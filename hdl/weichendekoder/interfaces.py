@@ -78,6 +78,8 @@ class DiagKind(enum.Enum, shape=4):
     #: The bit sequence did not match the packet structure.
     FRAMING_ERR = 2
     #: A half bit or pulse was outside the accepted time window.
+    #: All three error kinds occur only in a packet that had started, together
+    #: with ``ReceiverDebug.error`` (D-033).
     TIMING_ERR = 3
     #: ``CoilSequencer`` switched a coil off at ``MAX_PULSE_MS`` (S2). ``data[3:0]``: coil.
     COIL_TIMEOUT = 4
@@ -93,7 +95,8 @@ class LedMode(enum.Enum, shape=2):
     #: Every packet without error, including locomotive and idle packets.
     PACKET = 2
     #: A receive error (checksum, framing or timing) in a packet that had
-    #: started; signals of another format are no error (D-033).
+    #: started; a signal in another format or without a preamble is no error
+    #: (D-033).
     ERROR = 3
 
 
