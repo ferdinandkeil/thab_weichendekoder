@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the capture converter ``tools/capture_to_edges.py`` (issue #25).
 
-Test cases: TC-CONV-01 to TC-CONV-05 and TC-CONV-07 to TC-CONV-10
-(docs/test_cases.md). TC-CONV-06 needs the reference export from the first
-capture session.
+Test cases: TC-CONV-01 to TC-CONV-10 (docs/test_cases.md). TC-CONV-06 uses
+the reference export in tests/fixtures/reference_export/ (D-029).
 
 The synthetic .bin files are built here directly from the layout in the
 Rigol MHO98 User Guide, section 23.2.4, tables 23.1–23.4, independently of
@@ -270,3 +269,57 @@ def test_tc_conv_10_time_axis_mismatch(tmp_path):
                                     waveform_block([1, -1, 1], name=b"CH2")))
     with pytest.raises(conv.FormatError, match="time axis"):
         conv.select(conv.read_bin(path), diff=("CH1", "CH2"))
+
+
+# --------------------------------------------------------------------------
+# TC-CONV-06: binary reader against the oscilloscope's own CSV (D-029)
+# --------------------------------------------------------------------------
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "reference_export"
+
+
+def read_rigol_csv(path):
+    """The MHO98 CSV export: header ``CH1V,t0 =<s>, tInc = <s>,``, then one value per line.
+
+    Returns t0, tInc and the values as printed (strings), so that the
+    tolerance can follow the printed precision of each value.
+    """
+    lines = path.read_text().splitlines()
+    head = [field.strip() for field in lines[0].split(",")]
+    assert head[0] == "CH1V"
+    t0 = float(head[1].split("=", 1)[1])
+    t_inc = float(head[2].split("=", 1)[1])
+    values = [line.split(",", 1)[0] for line in lines[1:]]
+    return head[1].split("=", 1)[1], head[2].split("=", 1)[1], t0, t_inc, values
+
+
+def half_last_digit(printed):
+    """Half a unit in the last printed digit of a value such as ``-1.718667e+01``."""
+    mantissa, exponent = printed.lower().split("e")
+    decimals = len(mantissa.split(".", 1)[1]) if "." in mantissa else 0
+    return 0.5 * 10.0 ** (int(exponent) - decimals)
+
+
+def test_tc_conv_06_reference_export():
+    """TC-CONV-06: the .bin reader gives the values of the oscilloscope's own CSV.
+
+    The fixture is the first 50 000 samples (1 ms) of one MS2 record, saved by
+    the oscilloscope both as .bin and as CSV (D-029). Expected values are the
+    CSV, which the oscilloscope wrote itself, not the reader.
+    """
+    t0_text, t_inc_text, t0, t_inc, printed = read_rigol_csv(FIXTURE / "reference.csv")
+    wf = conv.read_bin(FIXTURE / "reference.bin")["CH1"]
+    samples = np.asarray(wf.samples, dtype=np.float64)
+
+    assert len(samples) == len(printed) == 50_000
+    assert abs(wf.x_origin_s - t0) <= half_last_digit(t0_text)
+    assert abs(wf.x_increment_s - t_inc) <= half_last_digit(t_inc_text)
+    expected = np.array([float(v) for v in printed])
+    tolerance = np.array([half_last_digit(v) for v in printed])
+    # A float32 value printed with 7 significant digits differs from its print
+    # by at most half a unit in the last digit; a tiny margin covers the
+    # rounding of the bound itself.
+    assert np.all(np.abs(samples - expected) <= tolerance * (1 + 1e-9))
+    # Both polarities of the track signal are in the fixture.
+    assert samples.min() < -15 and samples.max() > 15
+    assert wf.model == "MHO98"

@@ -588,6 +588,68 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     repository.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
 
+## D-029 – Reference export cut from the first MS2 record (deviation from D-028)
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - The reference export for TC-CONV-06 is not a separate short record.
+    It is cut from the first record of the capture session on 2026-12-02
+    (`RigolDS10`, 50 Mpts at 50 MSa/s, 1 s), which the oscilloscope saved
+    both as `.bin` and as CSV.
+  - The fixture in `tests/fixtures/reference_export/` holds the first
+    50 000 samples (1 ms) of that record:
+    - `reference.csv`: the first 50 001 lines of the oscilloscope's CSV
+      (header line and 50 000 values), byte for byte unchanged.
+    - `reference.bin`: the original headers with exactly these changes:
+      - the file size field;
+      - the number of points in the waveform header;
+      - the buffer size in the data header;
+      - the serial number in the model field (the bytes after `MHO98:`)
+        replaced by zeros.
+
+      They are followed by the first 200 000 data bytes, unchanged. All
+      other header bytes, including the date, the time, the x origin and
+      the x display range (still 1 s), are kept.
+  - The excerpt starts at the first sample, so the time of the first sample
+    (t0 = −0.5 s) is the same in the CSV header and in the `.bin` header,
+    and neither needs changing.
+  - Before the cut, the reader was compared with the CSV over the **whole**
+    record, locally, because the raw files are too large for the repository:
+    - 50 000 000 values on both sides;
+    - every value equal within the CSV's printed precision (largest relative
+      difference 3.7 × 10⁻⁷);
+    - t0 and the sample interval equal.
+
+    This full comparison is documented here and is not repeated in CI.
+  - SHA-256 of the raw files, so that the fixture can be traced to them
+    while they exist (until the submission, D-028):
+    - `RigolDS10.bin`: `bdf3f35223daae69575cd811839bb8cac8407f07e52492a534e90e6f9cdc7fb3`
+    - `RigolDS10.csv`: `11e2faf179c25f371397c047cf8c9a6719c16b61aae3b48b739d7d99facb4abc`
+- **Rationale:**
+  - The session on 2026-12-02 produced no separate short reference record.
+    A new session at the layout would delay the conversion of the MS2
+    captures, and the MM decision due on Thu 03.12. depends on it (M8).
+  - The values of the fixture, and the CSV, come unchanged from the
+    oscilloscope. TC-CONV-06 therefore still checks what it is meant to
+    check: the reading of the sample format, the byte order of the samples,
+    and the time axis against the oscilloscope's own CSV.
+  - **Limitation:** the size fields of the `.bin` fixture were set when it
+    was cut, so the fixture does not check that the oscilloscope writes the
+    file size, point count and buffer size as the reader expects. The
+    original 200 MB file does check this, because the reader rejects any
+    mismatch (TC-CONV-02) and read it without an error. The fixture alone
+    does not.
+  - The fixture contains the MS2 track signal, not a neutral test signal.
+    This is harmless: the same signal goes into the repository as an edge
+    list anyway.
+  - The oscilloscope's serial number stays out of the repository (D-028).
+  - **Limitation of the time check:** the CSV prints the time of the first
+    sample with 7 significant digits (−5.000000e−01 s), i.e. only to
+    ±50 ns. An error of one sample (20 ns) in the time of the first sample
+    therefore cannot be detected by TC-CONV-06. The sample interval and all
+    values are checked exactly.
+- **Participants:** Prof. Keil, Claude Code session (issue #25)
+
 ## D-031 – Phase of the TickGen strobes after reset
 
 - **Date:** 2026-12-03
