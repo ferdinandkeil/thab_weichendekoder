@@ -311,6 +311,7 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   be longer than expected. Default 100 ms, adjustable via SPI (D-017).
 - **Open:** The window remembers only the last command. If M3 shows that the
   MS2 interleaves the repetitions of two commands, a second pulse could result.
+  *Closed by D-033: the MS2 does not interleave them.*
 - **Participants:** Prof. Keil, Claude Code session (issue #11)
 
 ## D-019 – No debug mode; debug signals always on `uio[1..3]`
@@ -649,3 +650,63 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     therefore cannot be detected by TC-CONV-06. The sample interval and all
     values are checked exactly.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
+
+## D-033 – Consequences of the MS2 captures
+
+- **Date:** 2026-12-03
+- **Decision:**
+  1. **`dcc_offset`** (open point O3): with `dcc_offset` = 0, `DccReceiver`
+     sets `turnout` = (A − 4) mod 2048 from the 11-bit packet address A, so
+     MS2 turnout n (A = n + 3) gives `turnout` = n − 1, and A = 0…3 give
+     turnouts 2044–2047. With `dcc_offset` = 1, `turnout` = A, i.e. the
+     numbering shifted by 4 turnout numbers. The pin stays as specified
+     (ARCHITECTURE.md 2, item 3).
+  2. **Long press:** while a button is held, the MS2 sends the activate
+     command again about every 0.75–0.96 s. Each repetition arrives after
+     the repetition window has expired and therefore gives a new pulse.
+     This is accepted; `REPEAT_WINDOW_MS` and its limits stay unchanged. The
+     open point of D-018 is closed: the MS2 does not interleave the
+     repetitions of two commands.
+  3. **Receive error:** `ReceiverDebug.error` (and with it LED mode 3) marks
+     only a packet that has started and then breaks off. For `DccReceiver`
+     a packet has started once a preamble of at least `DCC_SYNC_BITS_MIN`
+     sync bits and the packet start bit have been received; after that a
+     half bit outside the windows, a wrong separator or end bit, or a wrong
+     checksum is an error. A signal in another format, or any other signal
+     without a preamble, is not an error. `MmReceiver`, if included, follows
+     the same principle; its exact start condition is defined with its test
+     cases.
+  4. **Short pulses of 3.8 µs:** the glitch filter default `GLITCH_US_DEFAULT`
+     = 2 µs stays. These pulses pass the filter, so the receivers must
+     handle them; test cases TC-DCC-05 and TC-MM-01 cover this.
+- **Rationale:**
+  1. Measured: the MS2 numbers DCC turnouts as the user address of RCN-213
+     2.1 with linear numbering, A = n + 3 for turnouts 1–300 including
+     253–257 (`docs/protocols.md` 2.4, `m1_*`). Modulo arithmetic continues
+     the linear numbering of RCN-213 2.1, where A = 0…3 are user addresses
+     2045–2048. Which command stations count shifted by 4 is still not
+     documented in a source; the pin stays because the scope is frozen.
+  2. Measured: `m2_dcc_t0001_red_long.csv`, `m9_mm_t0001_red_long.csv`
+     (`docs/protocols.md` 5). S2 holds for every pulse. A window above 1 s
+     would change `timing.py` and the SPI field and would swallow an
+     intended second press within 1 s. A Märklin keyboard keeps the coil on
+     for as long as the button is held [Meyer digit_5]; a pulse every
+     second is gentler. The copies of one command are at most 2.49 ms (DCC)
+     and about 1.6 ms (MM) apart, far inside the default window of 100 ms.
+     Two turnouts pressed in quick succession were sent one after the other
+     (`m3_dcc_t0001_t0002_interleave.csv`, `m9_mm_t0001_t0002.csv`).
+  3. Measured: in DCC mode the track carries no DCC idle stream, only MM
+     locomotive packets and an mfx signal; DCC packets appear only for
+     accessory commands (`docs/protocols.md` 5, `m4_dcc_idle.csv`). If every
+     half bit outside the windows counted as an error, the error strobe
+     would fire all the time and LED mode 3, meant for setting the glitch
+     filter (D-020), would be useless at the MS2. S4 is not affected: the
+     definition only changes what is reported, not what is accepted.
+  4. Measured: 37 pulses of 3.80–3.85 µs with B positive in 19 captures,
+     always at the end of the mfx signal before a constant level of about
+     6 ms, never inside a DCC or MM packet (`docs/protocols.md` 4). The
+     shortest useful phase is the high part of a short MM pulse, 12.8 µs at
+     the track; how the optocoupler distorts pulses is not known yet
+     (D-028). A higher default would be a guess; via SPI the filter can be
+     set up to 7.5 µs (D-017).
+- **Participants:** Prof. Keil, Claude Code session (issue #37)

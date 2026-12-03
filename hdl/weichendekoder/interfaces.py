@@ -92,7 +92,8 @@ class LedMode(enum.Enum, shape=2):
     COIL = 1
     #: Every packet without error, including locomotive and idle packets.
     PACKET = 2
-    #: A receive error (checksum, framing or timing).
+    #: A receive error (checksum, framing or timing) in a packet that had
+    #: started; signals of another format are no error (D-033).
     ERROR = 3
 
 
@@ -109,7 +110,8 @@ class AccessoryCommand(data.Struct):
     """A turnout command received on the track (output of the receivers).
 
     ``turnout`` is the turnout number as shown on the MS2, minus 1. The
-    receivers convert the packet address (DCC: depending on ``dcc_offset``).
+    receivers convert the packet address (DCC: depending on ``dcc_offset``,
+    0: ``turnout`` = (A - 4) mod 2048, 1: ``turnout`` = A, D-033).
     ``position``: 0 = round/diverging (red button), 1 = straight (green button).
     ``activate``: 1 = switch the coil on, 0 = off command (ends the running
     pulse if the turnout is in this decoder's block, D-014).
@@ -164,7 +166,9 @@ class ReceiverDebug(data.Struct):
     bit: 1
     #: A complete packet without error, of any type (locomotive, idle, accessory, ...).
     packet_ok: 1
-    #: A receive error: checksum, framing or timing.
+    #: A receive error: checksum, framing or timing, only in a packet that had
+    #: started (DCC: after preamble and start bit). A signal in another format
+    #: or without a preamble is no error (D-033).
     error: 1
 
 
