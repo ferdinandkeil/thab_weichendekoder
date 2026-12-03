@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for ``TickGen`` (issue #30).
 
-Test cases: TC-TICK-01 to TC-TICK-05 (docs/test_cases.md, section TICK).
+Test cases: TC-TICK-01 to TC-TICK-06 (docs/test_cases.md, section TICK).
 
 ``TickGen`` is treated as a black box: only its signature ports ``tick_1us``
 and ``tick_1ms`` are observed. Every expected value is written in terms of
@@ -18,7 +18,8 @@ reset of ``sync``.
 """
 
 import pytest
-from amaranth.hdl import ClockDomain, Elaboratable, Module
+from amaranth.back import rtlil
+from amaranth.hdl import ClockDomain, Elaboratable, Module, Signal
 from amaranth.sim import Simulator
 
 from weichendekoder import timing as T
@@ -304,3 +305,33 @@ def test_tc_tick_05_no_drift_over_100_ms():
     assert counts["us"] == 100 * K, f"TC-TICK-05 tick_1us count {counts['us']}"
     assert counts["ms"] == 100, f"TC-TICK-05 tick_1ms count {counts['ms']}"
     assert counts["last_ms"] == cycles, f"TC-TICK-05 last tick_1ms in cycle {counts['last_ms']}"
+
+
+# --------------------------------------------------------------------------
+# TC-TICK-06: a clock too slow for one-cycle strobes is rejected
+# --------------------------------------------------------------------------
+
+def _build_tick_gen():
+    """Construct and elaborate ``TickGen`` by converting it to RTLIL (as TC-IF-07)."""
+    dut = TickGen()
+    ports = [value for _, _, value in dut.signature.flatten(dut) if isinstance(value, Signal)]
+    rtlil.convert(dut, ports=ports)
+
+
+def test_tc_tick_06_too_slow_clock_rejected(monkeypatch):
+    """TC-TICK-06: with TICK_1US_CYCLES replaced by 1, building fails naming it.
+
+    The constant is replaced in the ``weichendekoder.timing`` module, where it
+    is defined. Construction and elaboration are both part of "building".
+    """
+    monkeypatch.setattr(T, "TICK_1US_CYCLES", 1)
+    with pytest.raises(Exception) as excinfo:
+        _build_tick_gen()
+    assert "TICK_1US_CYCLES" in str(excinfo.value), (
+        f"TC-TICK-06 error does not name TICK_1US_CYCLES: {excinfo.value!r}")
+
+
+def test_tc_tick_06_real_value_builds():
+    """TC-TICK-06: with the real value P, building succeeds."""
+    assert T.TICK_1US_CYCLES == P
+    _build_tick_gen()
