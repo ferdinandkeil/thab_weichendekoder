@@ -819,3 +819,19 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      (D-028). A higher default would be a guess; via SPI the filter can be
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
+
+## D-035 – DCC debug bit strobe and mixed bits
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - `DccReceiver` strobes `debug.bit` once for every bit of a started packet,
+    from the start bit to the end bit (28 strobes for a basic accessory
+    packet). Sync bits of the preamble give no strobe.
+  - A bit made of one valid "1" half and one valid "0" half in a started
+    packet is a framing error (`FRAMING_ERR`), not a timing error.
+- **Rationale:** Which two halves of the preamble form one bit is only known
+  when the start bit arrives, so a strobe per sync bit could be off by one
+  half bit and would need extra logic. In a mixed bit both halves are inside
+  their time windows; only their pairing does not fit the packet structure,
+  which is what `FRAMING_ERR` describes (`interfaces.DiagKind`).
+- **Participants:** Prof. Keil, Claude Code session (issue #39)
