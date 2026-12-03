@@ -819,3 +819,32 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      (D-028). A higher default would be a guess; via SPI the filter can be
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
+
+## D-036 – Timing details of `CoilSequencer`
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Pulse end.** A coil switched on by a command in cycle *c* stays on up to
+    and including the cycle of the (T + 1)-th `tick_1ms` after *c*, with
+    T = `PULSE_MS` in ms. With regular ticks it is on for more than `PULSE_MS`
+    and at most `PULSE_MS` + 1 ms; the set duration is never undercut.
+  - **Latency.** Every change of `coils` (on, off, change of coil, `all_off`)
+    takes effect one clock cycle after the command, so `coils` comes directly
+    from registers.
+  - **Command in the cycle in which a pulse ends** (normal end or hard limit):
+    the state at the start of the cycle decides. An activate command for the
+    running coil is ignored (D-013), so the coil goes off; an activate command
+    for another coil replaces it (D-015). A `COIL_TIMEOUT` is reported
+    whenever the hard limit is reached, also if a command for another coil
+    arrives in the same cycle.
+  - **`COIL_TIMEOUT` event.** It is offered in the last cycle in which the
+    coil is on; `proto` = 0, because the field has no meaning for this kind.
+  - **`all_off`.** A command with `all_off` = 1 only switches off, whatever
+    its other fields hold.
+- **Rationale:** The 1 ms resolution of `tick_1ms` must fall on one side; a
+  solenoid needs at least its set time, and `MAX_PULSE_MS` = 1200 ms stays far
+  above 1001 ms. One cycle (0.5 µs) of latency is irrelevant for a coil and
+  keeps the path to the outputs free of logic. The rule for simultaneous
+  commands needs no special case. `interfaces.DiagEvent` leaves `proto` open
+  for `COIL_TIMEOUT`; 0 is the reset value.
+- **Participants:** Prof. Keil, Claude Code session (issue #40)
