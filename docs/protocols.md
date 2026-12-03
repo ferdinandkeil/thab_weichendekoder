@@ -461,8 +461,9 @@ Measurement M13 checks the actual half-bit durations.
 **(measured)** On the MS2 track, intervals of 48.6–50.5 µs between edges
 (median 49.8 µs) occur in every capture of `m4_*` and in `m13_mfx_loco.csv`,
 about 3400 per second; none is between 52 and 64 µs in these files. They
-belong to a signal with 100 µs cells, i.e. mfx, which the MS2 sends with or
-without a running locomotive. The capture does not show which bits these are;
+belong to a signal with 100 µs cells, i.e. mfx, which the MS2 sends also
+when nothing is done at the MS2 (`m4_*`). Whether the mfx locomotive in
+`m13_mfx_loco.csv` was actually running is not known. The capture does not show which bits these are;
 the structure in [Krauss] is not checked.
 
 **(measured)** Short pulses: 37 pulses with B positive of **3.80–3.85 µs**
