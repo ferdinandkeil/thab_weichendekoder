@@ -588,45 +588,61 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     repository.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
 
-## D-032 – MM decision point deferred to Fri 2026-12-04
+## D-032 – MM and UART decision point deferred to 2026-12-04
 
 - **Date:** 2026-12-03
 - **Decision:**
   - The decision whether MM reception (`MmReceiver`, ARCHITECTURE.md 2,
-    item 10) is part of version 1 is not taken on Thu 03.12. as planned
-    (ARCHITECTURE.md 9.5). It is taken as soon as the DCC path is
-    implemented and its area has been measured in the GDS run, at the
-    latest on Fri 2026-12-04.
-  - Until then MM stays a "Soll" item. No MM work may delay the DCC path.
-  - The UART decision, due on the same day, is not part of this entry.
+    item 10) and the diagnostic UART (`DiagUart`) are part of version 1
+    is not taken on 2026-12-03 as planned. It is taken as soon as the DCC
+    path is implemented and its area has been measured in the GDS run, at
+    the latest on 2026-12-04.
+  - **Default:** if by 2026-12-04, 18:00, there is no GDS report of the
+    complete DCC path, neither MM nor the UART is part of version 1. No
+    further vote is needed for this; the outcome is recorded in a new
+    decision entry.
+  - Until then both stay "Soll" items. No MM or UART work may delay the
+    DCC path.
+  - This is a deviation from ARCHITECTURE.md 9.5 (decision point on
+    2026-12-03). ARCHITECTURE.md itself is not changed; the outcome is
+    recorded in the follow-up entry.
 - **Rationale:**
   - ARCHITECTURE.md 2 makes MM depend on two prerequisites:
     - **Captures:** captures of MM solenoid packets that settle bit order
-      and pause times. This one is met: the captures of 2026-12-02
-      (turnouts 1 and 2) settle both (issue #29).
-    - **Area:** "Die Fläche reicht laut GDS-Bericht". This one cannot be
-      checked yet: on 03.12. all modules on `main` were still placeholders,
-      and the last GDS run measured only the placeholder top module.
+      and pause times. This is expected to be met once issue #29 is merged:
+      - the captures of 2026-12-02 cover one decoder address (turnouts 1
+        and 2);
+      - their edge lists and the measured values are not yet in the
+        repository;
+      - O4 and M8 remain open until then, and M8 is incomplete (turnouts
+        4–320 missing).
+    - **Area:** "Die Fläche reicht laut GDS-Bericht". This cannot be
+      checked yet: on 2026-12-03 all modules on `main` were still
+      placeholders, and the last GDS run measured only the placeholder top
+      module.
   - The DCC path is two days behind the plan in ARCHITECTURE.md 9.5:
-    - due on Tue 01.12.: `InputSync`, `TickGen`, `DccReceiver`;
-    - due on Wed 02.12.: complete path and area.
+    - due on 2026-12-01: `InputSync`, `TickGen`, `DccReceiver`;
+    - due on 2026-12-02: complete path and area.
 
     It is the mandatory part of version 1 and carries S1–S5, so it has
     priority.
+  - **Cost of a late inclusion:** an inclusion on 2026-12-04 competes with
+    the safety, RTL and gate-level tests planned for the same day and with
+    the feature freeze on 2026-12-05. The default limits this to one
+    afternoon and evening.
   - Claude recommended dropping MM from version 1 now. Prof. Keil chose
     to defer the decision by one day instead, to see the progress of the
-    DCC path first.
-  - Prepared for the decision, not yet in the repository:
-    - proposed acceptance windows for MM solenoid packets, from the
-      captures: pulse period 94–114 µs, the shorter part of a pulse at
-      most 39 µs, a pause of at least 300 µs ends a packet, the two copies
-      of a double packet at most 3000 µs apart;
-    - a requirement for a fast optocoupler: an edge skew well below about
-      10 µs, otherwise mfx or DCC could be taken for MM.
+    DCC path first, and to apply the same rule to the UART.
+  - **Prepared, not decided:** the following proposal is not part of this
+    decision. It is not yet backed by sources in the repository; the
+    sources follow with issue #29 and, for the optocoupler, with M4/M11
+    (D-028).
+    - Acceptance windows for MM solenoid packets: pulse period 94–114 µs,
+      the shorter part of a pulse at most 39 µs, a pause of at least
+      300 µs ends a packet, the two copies of a double packet at most
+      3000 µs apart.
+    - A requirement for a fast optocoupler, because a large edge skew
+      could make mfx or DCC look like MM.
 
-    If MM is included, both go into `timing.py` and the documents through
-    the usual pull requests.
-- **Number:** D-029 is used by PR #28, D-030 is left for `InputSync`
-  (issue #27), D-031 is used for `TickGen` (issue #30). If the numbers
-  collide on merge, the later pull request renumbers.
+    If MM is included, the proposal goes through the usual pull requests.
 - **Participants:** Prof. Keil, Claude Code session (issue #31)
