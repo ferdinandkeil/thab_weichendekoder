@@ -18,6 +18,8 @@ listed in `tests/captures/README.md`. Measured values are marked **(measured)**
 and name the capture files; `m1_*` stands for all `m1_dcc_t*_red_green.csv`,
 `m8_*` for all `m8_mm_t*_red_green.csv`. They describe one MS2 (software 5.6)
 with its track box, measured at the track (B against 0, D-028).
+2026-12-04: decoder limits of 2.1 aligned with RCN-210 (no limit for the
+difference of the halves of a "1"; the whole "0" bit is not checked, D-039).
 
 ## 1. Sources
 
