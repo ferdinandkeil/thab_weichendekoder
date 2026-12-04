@@ -270,7 +270,8 @@ after an event in cycle *c*, `led` = 1 in the cycles *c* + 1 … *t*_N; if no
 further event happens in *c* + 1 … *t*_N, `led` = 0 from *t*_N + 1 on (in the
 modes `COMMAND`, `PACKET`, `ERROR`). Every event restarts the light time
 (retriggering). With `tick_1ms` every 2 000 cycles the LED is therefore on for
-at least `LED_BLINK_MS` and less than `LED_BLINK_MS` + 1 ms. In mode `COIL`,
+at least `LED_BLINK_MS` and less than `LED_BLINK_MS` + 1 ms. `led` is a register: its value in cycle *n* + 1 is decided by
+`led_mode` in cycle *n*. In mode `COIL`,
 `led` in cycle *n* + 1 equals `coil_active` in cycle *n*; the light time of an
 earlier event keeps counting ticks in the background. A change of `led_mode`
 does not stop a started light time: it ends at its *t*_N, and events are
