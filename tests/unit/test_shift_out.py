@@ -1,40 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for ``ShiftOut`` (issue #52).
 
-Test cases: TC-SR-01 to TC-SR-10 (docs/test_cases.md, section SR).
+Test cases: TC-SR-01 to TC-SR-11 (docs/test_cases.md, section SR).
 
 ``ShiftOut`` is treated as a black box: the tests drive only its signature
 ports ``coils`` and ``tick_1ms`` and the reset of ``sync``, and observe only
 ``sr_data``, ``sr_clk``, ``sr_latch`` and ``direct``. Expected values come from
-the catalogue, ``interfaces.SHIFT_OUT`` and ``timing.py`` (M =
-``SR_TRANSFER_CYCLES_MAX``, P = ``SR_CLK_PHASE_CYCLES``), never from a
+the catalogue, ``interfaces.SHIFT_OUT`` and ``timing.py``, never from a
 simulation run.
 
-Counting convention (catalogue, as in area TICK): the value of a signal "in
-cycle n" is the value read before the n-th ``tick()`` after the release of
-reset. In this file the cycles after the release are numbered from 0: index 0
-is cycle r of the catalogue (the first cycle without reset), index i is cycle
-r + i.
+The conventions of area SR in the catalogue (counting of cycles, model of the
+two 74HCT595, cause of a transfer, reset, waveform rules, observation and
+``direct`` rule) apply to every test; they are not repeated here. They are
+implemented once, in ``analyse``; every test checks its trace with ``check``.
+Separate tests check ``analyse`` itself with hand-made waveforms: ones that
+keep every rule, and one for each rule it must reject.
 
-The conventions of area SR (model of the two 74HCT595, waveform rules,
-``direct`` rule) are implemented once, in ``analyse``; every test checks its
-trace with ``check``. Separate tests check ``analyse`` itself with hand-made
-waveforms: one that keeps every rule, and one for each rule it must reject.
-
-Interpretations agreed with Prof. Keil on 2026-12-04 (issue #52):
-
-- "Outside a transfer ``sr_clk`` = 0 and ``sr_latch`` = 0": no rising edge of
-  ``sr_clk`` after the last latch pulse and both signals 0 in the last cycle
-  of a trace; every trace ends with a quiet tail of at least 2 · M cycles
-  without a cause. A latch pulse outside a transfer shows as a latch pulse
-  without its 16 rising edges of ``sr_clk``.
-- A cause "with no transfer running" is placed only after at least 2 · M
-  cycles without any cause, rising edge of ``sr_clk`` or latch pulse; each
-  test checks this precondition on its trace.
-- "Exactly one / two latch pulses" are counted from the cause to the end of a
-  quiet tail of several M cycles.
-- TC-SR-10: a latch pulse "follows" a tick if it lies strictly after it; "the
-  M cycles before its latch pulse" are cycles ℓ − M … ℓ − 1.
+In this file the cycles after the first release of reset are numbered from
+0: index 0 is cycle r of the catalogue, index i is cycle r + i. A reset
+applied later inside a trace is recorded in ``Cycle.rst``.
 """
 
 import dataclasses
@@ -82,6 +66,8 @@ class Cycle:
     sr_clk: int
     sr_latch: int
     direct: int
+    #: 1 while the reset of ``sync`` is active (only resets inside a trace).
+    rst: int = 0
 
 
 #: The state before cycle r: all outputs 0 while reset is active (TC-SR-01 a).
@@ -94,6 +80,7 @@ RULE_LATCH_WIDTH = "latch-width"  # sr_latch = 1 for exactly one cycle
 RULE_LATCH_CLK = "latch-clk"  # sr_clk = 0 while sr_latch = 1
 RULE_COUNT = "count"  # exactly 16 rising edges of sr_clk per latch pulse
 RULE_DIRECT = "direct"  # direct = bits 3-0 of the latched word in every cycle
+RULE_RESET = "reset"  # sr_clk = 0 and sr_latch = 0 while reset is active
 
 
 @dataclasses.dataclass
@@ -108,15 +95,21 @@ class Analysis:
     clk_edges: list
     #: Broken rules as (rule, cycle, text).
     violations: list
+    #: Cycles r + i that are the first cycle without reset after a reset
+    #: inside the trace (the release before index 0 is not listed).
+    releases: list = dataclasses.field(default_factory=list)
 
 
 def analyse(trace, phase_cycles=P):
     """Run the 74HCT595 model and the waveform and ``direct`` rules on ``trace``.
 
     ``trace[i]`` is cycle r + i; the cycle before index 0 is reset, with all
-    outputs 0 and the latched word 0 (conventions of area SR).
+    outputs 0 and the latched word 0 (conventions of area SR). In a cycle with
+    ``rst`` = 1 the latched word counts as 0 and ``sr_clk`` and ``sr_latch``
+    must be 0; the release counts like a latch pulse for the 16-edge rule
+    (convention "Reset").
     """
-    latched_per_cycle, latches, clk_edges, violations = [], [], [], []
+    latched_per_cycle, latches, clk_edges, violations, releases = [], [], [], [], []
 
     def broken(rule, i, text):
         violations.append((rule, i, f"{rule} rule broken in cycle r + {i}: {text}"))
@@ -126,6 +119,18 @@ def analyse(trace, phase_cycles=P):
     edges_since_latch = 0
     prev = _BEFORE
     for i, cyc in enumerate(trace):
+        if cyc.rst:
+            if cyc.sr_clk or cyc.sr_latch:
+                broken(RULE_RESET, i, "sr_clk or sr_latch = 1 while reset is active")
+            latched = 0
+            edges_since_latch = 0
+            if cyc.direct != 0:
+                broken(RULE_DIRECT, i, f"direct = {cyc.direct:#06b} while reset is active")
+            latched_per_cycle.append(latched)
+            prev = cyc
+            continue
+        if prev.rst:
+            releases.append(i)
         if cyc.sr_clk and not prev.sr_clk:
             # Rising edge: the value of sr_data in the cycle before goes into
             # QA, every stage moves one place towards QH of the second 595.
@@ -152,12 +157,14 @@ def analyse(trace, phase_cycles=P):
         latched_per_cycle.append(latched)
         prev = cyc
 
-    # Phases of sr_clk. The low phase at the start continues the reset and the
-    # phase at the end is cut off by the end of the trace; both are exempt.
+    # Phases of sr_clk. The low phase at the start continues the reset, a
+    # phase ended by a reset is cut off by it, and the phase at the end is cut
+    # off by the end of the trace; all three are exempt.
     start = 0
     for i in range(1, len(trace)):
         if trace[i].sr_clk != trace[start].sr_clk:
-            if not (start == 0 and not trace[0].sr_clk) and i - start < phase_cycles:
+            exempt = (start == 0 and not trace[0].sr_clk) or trace[i].rst
+            if not exempt and i - start < phase_cycles:
                 broken(RULE_PHASE, start,
                        f"phase sr_clk = {trace[start].sr_clk} lasts {i - start} cycles, "
                        f"at least {phase_cycles} required")
@@ -169,7 +176,7 @@ def analyse(trace, phase_cycles=P):
     if trace and (trace[-1].sr_clk or trace[-1].sr_latch):
         broken(RULE_IDLE, len(trace) - 1, "sr_clk or sr_latch = 1 at the end of the trace")
 
-    return Analysis(latched_per_cycle, latches, clk_edges, violations)
+    return Analysis(latched_per_cycle, latches, clk_edges, violations, releases)
 
 
 def check(trace, case):
@@ -390,6 +397,73 @@ def test_checker_rejects_wrong_direct_value():
     assert rules_broken(trace) == {RULE_DIRECT}
 
 
+
+def _reset(cycles):
+    return [Cycle(0, 0, 0, 0, 0, 0, rst=1) for _ in range(cycles)]
+
+
+def _reset_mid_transfer_trace():
+    """Coil 0 latched, a transfer cut by a reset of 3 cycles after 8 rising
+    edges of ``sr_clk``, then a complete transfer of 0x0001 after the release."""
+    head = _idle(3) + _hand_transfer(0x0001, 1, 0) + _idle(3, 1)
+    cut = _idle(1, 1) + _shift([0] * 8, 1, 1)
+    return head + cut + _reset(3) + _hand_transfer(0x0001, 1, 0) + _idle(3, 1)
+
+
+def test_checker_accepts_reset_between_transfers():
+    """TC-SR-11 (checker): a reset between transfers, ``direct`` 0 from the
+    first reset cycle until the first latch pulse after the release."""
+    head = _idle(3) + _hand_transfer(0x0001, 1, 0) + _idle(3, 1)
+    trace = head + _reset(3) + _hand_transfer(0x0000, 1, 0) + _idle(3)
+    an = analyse(trace)
+    assert an.violations == []
+    assert an.releases == [len(head) + 3]
+    assert an.latched[len(head) - 1] == 0x0001
+    assert set(an.latched[len(head):len(head) + 3]) == {0}
+
+
+def test_checker_accepts_reset_in_the_middle_of_a_transfer():
+    """TC-SR-11 (checker): a transfer cut by a reset; the release counts like
+    a latch pulse for the 16-edge rule."""
+    an = analyse(_reset_mid_transfer_trace())
+    assert an.violations == []
+    assert an.latched[-1] == 0x0001
+
+
+@pytest.mark.parametrize("signal", ["sr_clk", "sr_latch"])
+def test_checker_rejects_activity_during_reset(signal):
+    """Reset convention: ``sr_clk`` = 0 and ``sr_latch`` = 0 while reset is active."""
+    trace = _reset_mid_transfer_trace()
+    i = next(i for i, c in enumerate(trace) if c.rst) + 1
+    trace = _replace(trace, i, **{signal: 1})
+    assert RULE_RESET in rules_broken(trace)
+
+
+def test_checker_rejects_direct_during_reset():
+    """Reset convention: the latched word counts as 0 from the first reset cycle."""
+    trace = _reset_mid_transfer_trace()
+    i = next(i for i, c in enumerate(trace) if c.rst)
+    trace = _replace(trace, i, direct=1)
+    assert rules_broken(trace) == {RULE_DIRECT}
+
+
+def test_checker_rejects_old_direct_after_release():
+    """Reset convention: the latched word counts as 0 until the first latch
+    pulse after the release."""
+    trace = _reset_mid_transfer_trace()
+    i = max(i for i, c in enumerate(trace) if c.rst) + 1
+    trace = _replace(trace, i, direct=1)
+    assert rules_broken(trace) == {RULE_DIRECT}
+
+
+def test_checker_rejects_edges_counted_across_reset():
+    """Reset convention: edges before a reset do not count for the first
+    latch pulse after the release (8 before + 8 after is wrong)."""
+    head = _idle(3) + _hand_transfer(0x0001, 1, 0) + _idle(3, 1)
+    trace = (head + _idle(1, 1) + _shift([0] * 8, 1, 1) + _reset(3)
+             + _idle(1) + _shift([0] * 8, 1, 0) + _latch(0) + _idle(3))
+    assert rules_broken(trace) == {RULE_COUNT}
+
 # --- Test bench ------------------------------------------------------------------
 
 
@@ -424,10 +498,15 @@ class Run:
         return self.trace[i].coils if i >= 0 else self.reset_coils
 
 
-def simulate(coils, ticks=(), reset_coils=0, reset_tick=0):
+def simulate(coils, ticks=(), reset_coils=0, reset_tick=0, reset_at=None):
     """Hold reset for ``RESET_CYCLES`` cycles with ``reset_coils`` and
     ``reset_tick``, release it, then apply ``coils[i]`` and ``tick_1ms`` =
-    (i in ``ticks``) in cycle r + i for i = 0 … len(coils) − 1."""
+    (i in ``ticks``) in cycle r + i for i = 0 … len(coils) − 1.
+
+    ``reset_at(i, trace)``, if given, says whether the reset of ``sync`` is
+    active in cycle r + i (i ≥ 1); ``trace`` holds the cycles before it. The
+    reset is asserted right after a clock edge (asynchronously) and released
+    right after a clock edge (D-008)."""
     harness = _Harness()
     dut = harness.dut
     ticks = frozenset(ticks)
@@ -448,18 +527,37 @@ def simulate(coils, ticks=(), reset_coils=0, reset_tick=0):
         ctx.set(harness.cd_sync.rst, 0)
         ctx.set(dut.coils, coils[0])
         ctx.set(dut.tick_1ms, int(0 in ticks))
-        # ``ctx.tick().sample`` gives the values as they were at each clock edge,
-        # i.e. the values read before the n-th tick() (test_tick_gen.py).
-        async for _clk, _rst, *values in ctx.tick().sample(
-                dut.coils, dut.tick_1ms, dut.sr_data, dut.sr_clk, dut.sr_latch, dut.direct):
-            run.trace.append(Cycle(*values))
-            i = len(run.trace)
-            if i == len(coils):
-                break
-            if coils[i] != coils[i - 1]:
+        if reset_at is None:
+            # ``ctx.tick().sample`` gives the values as they were at each clock
+            # edge, i.e. the values read before the n-th tick() (test_tick_gen.py).
+            async for _clk, _rst, *values in ctx.tick().sample(
+                    dut.coils, dut.tick_1ms, dut.sr_data, dut.sr_clk, dut.sr_latch, dut.direct):
+                run.trace.append(Cycle(*values))
+                i = len(run.trace)
+                if i == len(coils):
+                    break
+                if coils[i] != coils[i - 1]:
+                    ctx.set(dut.coils, coils[i])
+                if (i in ticks) != (i - 1 in ticks):
+                    ctx.set(dut.tick_1ms, int(i in ticks))
+            return
+        # With resets inside the trace the literal form is used (read, then
+        # tick()): the tick trigger of a domain with asynchronous reset also
+        # fires on the reset edge, so asserting the reset inside a
+        # ``sample()`` loop would break that loop.
+        rst = 0
+        for i in range(len(coils)):
+            if i:
+                new_rst = int(bool(reset_at(i, run.trace)))
+                if new_rst != rst:
+                    rst = new_rst
+                    ctx.set(harness.cd_sync.rst, rst)
                 ctx.set(dut.coils, coils[i])
-            if (i in ticks) != (i - 1 in ticks):
                 ctx.set(dut.tick_1ms, int(i in ticks))
+            run.trace.append(Cycle(*(ctx.get(sig) for sig in (
+                dut.coils, dut.tick_1ms, dut.sr_data, dut.sr_clk, dut.sr_latch, dut.direct)),
+                rst=rst))
+            await ctx.tick()
 
     sim = Simulator(harness)
     sim.add_clock(CLK_PERIOD, domain="sync")
@@ -774,3 +872,113 @@ def test_tc_sr_10_random(seed):
             assert an.latched[n] == coils[n], (
                 f"{case}: coils = {coils[n]:#06x} constant since r + {since}, "
                 f"latched {an.latched[n]:#06x} in r + {n}")
+
+
+# --- TC-SR-11 ----------------------------------------------------------------------
+
+#: Cycles of reset in TC-SR-11 (a) and (b).
+SR11_RESET_CYCLES = 3
+#: Rising edges of ``sr_clk`` of the cut transfer before the reset in TC-SR-11 (b).
+SR11_EDGES_BEFORE_RESET = 8
+SR11_RESETS = 20
+SR11_RESET_MAX = 5
+
+
+def check_release(run, an, start, release, case):
+    """Expected results of TC-SR-11 for a reset in cycles start … release − 1."""
+    for i in range(start, release):
+        assert run.trace[i].rst, f"{case}: test error, no reset in r + {i}"
+        assert run.trace[i].sr_clk == 0 and run.trace[i].sr_latch == 0, (
+            f"{case}: sr_clk or sr_latch = 1 during reset in r + {i}")
+    pulses = latches_in(an, release, len(run.trace) - 1)
+    assert pulses and pulses[0] <= release + M - 1, (
+        f"{case}: first latch pulse after the release in r + {release}: "
+        f"{pulses[:1]}, latest r + {release + M - 1}")
+    first = pulses[0]
+    assert not any(c.rst for c in run.trace[release:first]), f"{case}: test error, reset too early"
+    for i in range(start, first):
+        assert run.trace[i].direct == 0, (
+            f"{case}: direct = {run.trace[i].direct:#06b} in r + {i}, between the first "
+            f"reset cycle r + {start} and the first latch pulse r + {first}")
+    assert an.latched[first] == run.trace[release].coils, (
+        f"{case}: latched {an.latched[first]:#06x} in r + {first}, coils of the release "
+        f"cycle {run.trace[release].coils:#06x}")
+
+
+def test_tc_sr_11_a_reset_between_transfers():
+    """TC-SR-11 (a): coil 0 latched, reset for 3 cycles between transfers,
+    released with ``coils`` = 0."""
+    case = "TC-SR-11 (a)"
+    start = 2 * GAP
+    release = start + SR11_RESET_CYCLES
+    coils = steps(release + GAP, 0, {GAP: 0x0001, start: 0x0000})
+    run = simulate(coils, reset_at=lambda i, _trace: start <= i < release)
+    an = check(run.trace, case)
+    assert an.latched[start - 1] == 0x0001, f"{case}: precondition, coil 0 not latched"
+    assert_quiet_before(run, an, start, case)
+    check_release(run, an, start, release, case)
+
+
+@pytest.mark.parametrize("cause", ["tick", "change"])
+def test_tc_sr_11_b_reset_during_transfer(cause):
+    """TC-SR-11 (b): coil 0 latched, a transfer (started by a tick with
+    ``coils`` unchanged, or by a change to 0x0002) cut by a reset of 3 cycles
+    after 8 rising edges of ``sr_clk``; ``coils`` unchanged after the
+    release."""
+    case = f"TC-SR-11 (b, {cause})"
+    c = 2 * GAP
+    word = 0x0001 if cause == "tick" else 0x0002
+    coils = steps(c + 2 * GAP, 0, {GAP: 0x0001, c: word})
+    ticks = [c] if cause == "tick" else []
+    state = {"edges": 0, "start": None}
+
+    def reset_at(i, trace):
+        j = i - 1  # the cycle just recorded
+        if state["start"] is None and j >= c and trace[j].sr_clk and not trace[j - 1].sr_clk:
+            state["edges"] += 1
+            if state["edges"] == SR11_EDGES_BEFORE_RESET:
+                state["start"] = i
+        start = state["start"]
+        return start is not None and start <= i < start + SR11_RESET_CYCLES
+
+    run = simulate(coils, ticks, reset_at=reset_at)
+    start = state["start"]
+    assert start is not None, f"{case}: precondition, the transfer did not reach 8 edges"
+    an = check(run.trace, case)
+    assert an.latched[c - 1] == 0x0001, f"{case}: precondition, coil 0 not latched"
+    assert_quiet_before(run, an, c, case)
+    assert not latches_in(an, c, start - 1), f"{case}: precondition, transfer ended before the reset"
+    check_release(run, an, start, start + SR11_RESET_CYCLES, case)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_tc_sr_11_c_random_resets(seed):
+    """TC-SR-11 (c): TC-SR-10 style random run of 5 000 cycles with reset at
+    20 random cycles for 1–5 cycles each. Each reset starts at least 2 · M
+    cycles after the release before it (test design: otherwise the next reset
+    could cut the first transfer after a release)."""
+    case = f"TC-SR-11 (c, seed {seed})"
+    rng = random.Random(1000 + seed)
+    coils, value = [], rng.getrandbits(WORD_BITS)
+    reset_coils = value
+    for _ in range(SR10_CYCLES):
+        if rng.random() < SR10_P_CHANGE:
+            value = rng.getrandbits(WORD_BITS)
+        coils.append(value)
+    ticks = [i for i in range(SR10_CYCLES) if rng.random() < SR10_P_TICK]
+    coils += [value] * QUIET
+    stride = SR11_RESET_MAX + QUIET
+    slots = sorted(rng.sample(range(SR10_CYCLES - QUIET - SR11_RESETS * stride), SR11_RESETS))
+    windows = []
+    for k, slot in enumerate(slots):
+        start = QUIET + slot + k * stride
+        windows.append((start, start + rng.randint(1, SR11_RESET_MAX)))
+    in_reset = set()
+    for start, release in windows:
+        in_reset.update(range(start, release))
+    run = simulate(coils, ticks, reset_coils=reset_coils,
+                   reset_at=lambda i, _trace: i in in_reset)
+    an = check(run.trace, case)
+    assert an.releases == [release for _start, release in windows], f"{case}: test error"
+    for start, release in windows:
+        check_release(run, an, start, release, f"{case}, reset in r + {start}")
