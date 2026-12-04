@@ -73,6 +73,11 @@ T_DEF = PL_DEFAULT * STEP
 
 TIMEOUT = DiagKind.COIL_TIMEOUT.value
 
+#: Tests that take more than about a minute in the simulator (runs over
+#: MAX_PULSE_CYCLES, pulses of about 1000 ms, TC-COIL-13). Deselect with
+#: ``-m "not slow"``; the marker does not change what a test checks.
+SLOW = pytest.mark.slow
+
 CLK_PERIOD = 1 / T.F_CLK_HZ
 #: Cycles of reset before cycle 1 in every test.
 INITIAL_RESET_CYCLES = 10
@@ -437,6 +442,7 @@ def hard_limit_run(request):
     return k, c, c2, last, _run(scenario)
 
 
+@SLOW
 def test_tc_coil_01_hard_limit(hard_limit_run):
     """TC-COIL-01: tick_1ms held at 0; coil on in c+1..c+MAX_PULSE_CYCLES, one COIL_TIMEOUT."""
     k, c, c2, _last, d = hard_limit_run
@@ -445,6 +451,7 @@ def test_tc_coil_01_hard_limit(hard_limit_run):
     assert d.diag_in(1, c2 - 1) == [(c + MAX, TIMEOUT, 0, k)]
 
 
+@SLOW
 def test_tc_coil_12_usable_after_timeout(hard_limit_run):
     """TC-COIL-12: after TC-COIL-01, the same coil gives a normal full pulse, no further timeout."""
     k, _c, c2, last, d = hard_limit_run
@@ -581,7 +588,12 @@ TC05_VALUES = {
 }
 
 
-@pytest.mark.parametrize("pulse_len", TC05_VALUES.values(), ids=TC05_VALUES.keys())
+#: Values whose pulse of about 1000 ms takes more than about a minute to simulate.
+TC05_SLOW = {"valid_max", "valid_max-1"}
+
+
+@pytest.mark.parametrize("pulse_len", [
+    pytest.param(v, id=k, marks=SLOW if k in TC05_SLOW else ()) for k, v in TC05_VALUES.items()])
 def test_tc_coil_05_pulse_len_range(pulse_len):
     """TC-COIL-05: valid values end at the (T + 1)-th tick, invalid ones at the 251st tick."""
     expected_ms = pulse_len * STEP if PL_MIN <= pulse_len <= PL_MAX else T.PULSE_MS_DEFAULT
@@ -603,6 +615,7 @@ def test_tc_coil_05_pulse_len_range(pulse_len):
 # TC-COIL-06: pulse_len is taken over at the start of the pulse
 # --------------------------------------------------------------------------
 
+@SLOW
 def test_tc_coil_06ab_pulse_len_taken_at_start():
     """TC-COIL-06 (a), (b): a change during a pulse has no effect; the next pulse uses it.
 
@@ -628,6 +641,7 @@ def test_tc_coil_06ab_pulse_len_taken_at_start():
     assert d.diag == []
 
 
+@SLOW
 def test_tc_coil_06c_new_coil_takes_current_pulse_len():
     """TC-COIL-06 (c): as (a), 20 ms after the start an activate command for another coil
     with pulse_len = 100; the new coil gets 1000 ms counted from its command."""
@@ -705,6 +719,7 @@ def test_tc_coil_07ac_repetition_ignored():
     assert d.diag == []
 
 
+@SLOW
 def test_tc_coil_07b_repetition_does_not_restart_hard_limit():
     """TC-COIL-07 (b): tick_1ms held at 0, repetitions after 1 000 000 and
     MAX_PULSE_CYCLES - 1 cycles: on exactly in c+1..c+MAX_PULSE_CYCLES, one COIL_TIMEOUT."""
@@ -838,6 +853,7 @@ def test_tc_coil_10ab_replace(new):
     assert d.diag == []
 
 
+@SLOW
 def test_tc_coil_10c_replace_restarts_hard_limit():
     """TC-COIL-10 (c): as (b) with tick_1ms held at 0: coil 14 on exactly in
     c+1..c+MAX_PULSE_CYCLES, one COIL_TIMEOUT for coil 14."""
@@ -896,6 +912,7 @@ def test_tc_coil_11c_off_at_end():
     assert d.diag == []
 
 
+@SLOW
 def test_tc_coil_11d_same_coil_at_hard_limit():
     """TC-COIL-11 (d): tick_1ms held at 0, activate for coil 5 in cycle c + MAX_PULSE_CYCLES:
     ignored, coil 5 is 0 from the next cycle, one COIL_TIMEOUT for coil 5."""
@@ -912,6 +929,7 @@ def test_tc_coil_11d_same_coil_at_hard_limit():
     assert d.diag == [(c0 + MAX, TIMEOUT, 0, 5)]
 
 
+@SLOW
 def test_tc_coil_11e_other_coil_at_hard_limit():
     """TC-COIL-11 (e): tick_1ms held at 0, activate for coil 9 in cycle c + MAX_PULSE_CYCLES:
     coil 9 on from the next cycle with a new count; one COIL_TIMEOUT for coil 5.
@@ -938,6 +956,7 @@ def test_tc_coil_11e_other_coil_at_hard_limit():
 TC11FG = {"f_off_command": off(2, 1), "g_all_off": ALL_OFF}
 
 
+@SLOW
 @pytest.mark.parametrize("cmd", TC11FG.values(), ids=TC11FG.keys())
 def test_tc_coil_11fg_off_at_hard_limit(cmd):
     """TC-COIL-11 (f), (g): tick_1ms held at 0, an off command for coil 5 (f) or a
@@ -1107,6 +1126,7 @@ def _random_cmd(rng):
     return unpack(rng.randrange(2 ** _LOCAL.size))
 
 
+@SLOW
 def test_tc_coil_13a_random_short_runs():
     """TC-COIL-13 (a): 100 random runs of 20 000 cycles with random resets.
 
@@ -1214,6 +1234,7 @@ def _tc13b_stimulus(rng):
     return cmds, ticks, pls
 
 
+@SLOW
 @pytest.mark.parametrize("run", range(TC13B_RUNS))
 def test_tc_coil_13b_random_long_runs(run):
     """TC-COIL-13 (b): 3 000 000 cycles with commands at long intervals and tick_1ms
