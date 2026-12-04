@@ -9,6 +9,11 @@
 amaranth==0.5.10
 amaranth-yosys==0.50.0.0.post130
 
+# Parallel test runs: pytest -n auto (issue #42). The full suite takes
+# hours in one process since the DccReceiver and CoilSequencer tests.
+pytest-xdist==3.8.0
+execnet==2.1.2
+
 # Capture converter (tools/capture_to_edges.py, issue #25); same version as
 # pinned in tt-support-tools/requirements.txt
 numpy==1.26.4
