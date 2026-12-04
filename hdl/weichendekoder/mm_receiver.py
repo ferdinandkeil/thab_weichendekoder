@@ -16,7 +16,8 @@ Behaviour:
   For pulses 1–17 the period *s*ₖ₊₁ − *s*ₖ must be in ``MM_PERIOD_*`` and
   either the away part (short pulse) or the back part (long pulse) in
   ``MM_SHORT_PART_*``. For pulse 18 the away part must be in
-  ``MM_SHORT_PART_*`` (short) or ``MM_LONG_PART_*`` (long), and no pulse may
+  ``MM_SHORT_PART_*`` (short) or ``MM_LONG_PART_*`` (long), judged by its
+  away part only, and no pulse may
   start within ``MM_PAUSE_MIN_CYCLES`` after *s*₁₈; the packet is complete in
   cycle *s*₁₈ + ``MM_PAUSE_MIN_CYCLES``.
 * **Positions.** Pulses 2i − 1 and 2i form position i. Positions 1–4 are
@@ -30,8 +31,8 @@ Behaviour:
   diagnostic event, and the receiver waits for the next start.
 * **Pairs (D-045 item 4).** A valid packet gives ``packet_ok``. It is compared
   with the directly preceding valid packet if that one gave no command yet
-  and the new packet started at most ``MM_COPY_GAP_MAX_CYCLES`` after its
-  *s*₁₈: equal gives the command, different gives ``CHECKSUM_ERR``. Otherwise
+  and the new packet started at most ``MM_COPY_GAP_MAX_US`` after its
+  *s*₁₈ (counted with ``tick_1us``): equal gives the command, different gives ``CHECKSUM_ERR``. Otherwise
   it is kept as the unused preceding packet.
 * **Command (D-045 item 3).** Address value v from the trits (position 1 the
   lowest digit); address a = v for v = 1–79 and 80 for v = 0; v = 80 and
@@ -64,7 +65,8 @@ _SHORT_MAX = timing.MM_SHORT_PART_MAX_CYCLES
 _LONG_MIN = timing.MM_LONG_PART_MIN_CYCLES
 _LONG_MAX = timing.MM_LONG_PART_MAX_CYCLES
 _PAUSE = timing.MM_PAUSE_MIN_CYCLES
-_GAP_MAX = timing.MM_COPY_GAP_MAX_CYCLES
+_GAP_MAX_US = timing.MM_COPY_GAP_MAX_US
+_PAUSE_US = timing.MM_PAUSE_MIN_US
 
 
 def _in(value, low, high):
@@ -104,7 +106,7 @@ class MmReceiver(wiring.Component):
         returned = Signal()                     # away part of pulse k ended
         symbols = Signal(_PULSES)               # 1 = long, pulse 1 in bit 0
 
-        gap = Signal(range(_GAP_MAX + 2))       # cycles since s18 of the stored packet
+        gap = Signal(range(_GAP_MAX_US + 2))    # µs since s18 of the stored packet
         gap_ok = Signal()                       # this packet started within the gap
         stored = Signal(_PULSES)
         stored_unused = Signal()
@@ -120,7 +122,7 @@ class MmReceiver(wiring.Component):
         m.d.sync += [
             bit_strobe.eq(0), ok_strobe.eq(0), err_strobe.eq(0), give_cmd.eq(0),
         ]
-        with m.If(gap <= _GAP_MAX):
+        with m.If(self.tick_1us & (gap <= _GAP_MAX_US)):
             m.d.sync += gap.eq(gap + 1)
 
         # Classification of the pulse that is finished now.
@@ -156,7 +158,7 @@ class MmReceiver(wiring.Component):
                 with m.If(self.mm_enable & edge & pause_before):
                     m.d.sync += [
                         rest.eq(prev), k.eq(1), per.eq(1), returned.eq(0),
-                        gap_ok.eq(gap <= _GAP_MAX),
+                        gap_ok.eq(gap <= _GAP_MAX_US),
                     ]
                     m.next = "PULSE"
 
@@ -198,7 +200,7 @@ class MmReceiver(wiring.Component):
                 with m.If(~self.mm_enable):
                     m.next = "IDLE"
                 with m.Elif(per == _PAUSE):
-                    m.d.sync += [ok_strobe.eq(1), gap.eq(_PAUSE + 1)]
+                    m.d.sync += [ok_strobe.eq(1), gap.eq(_PAUSE_US)]
                     with m.If(stored_unused & gap_ok):
                         with m.If(stored == symbols):
                             m.d.sync += [give_cmd.eq(1), stored_unused.eq(0)]
