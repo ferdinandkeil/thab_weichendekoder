@@ -647,6 +647,37 @@ def test_tc_coil_06c_new_coil_takes_current_pulse_len():
     assert d.diag == []
 
 
+#: pulse_len changes around the command cycle c (offset from c -> value).
+TC06_BOUNDARY = {
+    "first_present_in_c": {0: PL_MIN},
+    "changed_in_c+1": {0: PL_MIN, 1: PL_DEFAULT},
+}
+
+
+@pytest.mark.parametrize("changes", TC06_BOUNDARY.values(), ids=TC06_BOUNDARY.keys())
+def test_tc_coil_06_boundary_command_cycle(changes):
+    """TC-COIL-06, exact boundary (COIL header: pulse_len is the value present in the
+    command cycle c; later changes do not affect a running pulse; review of PR #44, N3).
+
+    pulse_len = 25 before c. A value 5 that first appears in c takes effect; a
+    change back to 25 in c + 1 has none. In both cases the pulse ends at the
+    51st tick (T = 50 ms), not the 251st.
+    """
+    c = MS - 1
+    end = regular_end(c, PL_MIN)
+    assert end == first_tick_after(c) + PL_MIN * STEP * MS
+    last = end + MS
+
+    async def scenario(d):
+        await d.begin()
+        await d.run(last, stimulus({c: on(5)}, regular_ticks, {c + k: v for k, v in changes.items()}))
+        return d
+
+    d = _run(scenario)
+    assert d.segments(1, last) == [(1, c, 0), (c + 1, end, bit(5)), (end + 1, last, 0)]
+    assert d.diag == []
+
+
 # --------------------------------------------------------------------------
 # TC-COIL-07: repeated activate command for the running coil is ignored
 # --------------------------------------------------------------------------
