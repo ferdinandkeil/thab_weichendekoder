@@ -1581,7 +1581,6 @@ def test_tc_dcc_24_stimulus():
     """TC-DCC-24 (stimulus check): bytes and checksum as written in the catalogue."""
     assert dcc.basic_accessory(56, 0, 1) == P_8EF1
     assert dcc.checksum(P_8EF1) == 0x7F
-    assert 0x7F & 0x7F == 0x7F, "checksum ends in seven 1 bits"
     assert dcc.checksum(P_81F879) == 0x79 and dcc.checksum(CHECK) == 0x78
 
 
@@ -1596,11 +1595,8 @@ def test_tc_dcc_24ab_aborted_then_check_packet(polarity, case, cut_after, kind, 
     (a) Cut after bit 10: the receiver reads 8 sync bits of the check packet
     as a second byte and the 9th as end bit: FRAMING_ERR with 19 bit strobes.
     (b) Cut after bit 19: 8 sync bits as a third byte, the 9th as end bit:
-    CHECKSUM_ERR with 28 bit strobes. Then the check packet is received.
-
-    The catalogue writes "command (0, 0, 1)" for the check packet in (a); the
-    check packet of the conventions, ``81 F9 78``, gives (0, 1, 1), which is
-    what this test expects (reported to the catalogue owner).
+    CHECKSUM_ERR with 28 bit strobes. Then the check packet is received:
+    command (0, 1, 1).
     """
     wf = packet_wf(P_81F879)
     st = Stim()
@@ -1639,3 +1635,78 @@ def test_tc_dcc_24cd_sync_bits_after_checksum_ones(polarity, case, sync_bits, re
         expect_packet(sl["second"], 3, CMD_81F879, f"TC-DCC-24{case} second packet")
     else:
         expect_silent(sl["second"], f"TC-DCC-24{case} second packet")
+
+
+@POLARITY
+@pytest.mark.parametrize("case, sync_bits, received", [("e", 8, False), ("f", 9, True)])
+def test_tc_dcc_24ef_sync_bits_after_wrong_checksum(polarity, case, sync_bits, received):
+    """TC-DCC-24 (e), (f): 81 F8 78, then 81 F8 79 with 8 or 9 sync bits directly after.
+
+    CHECKSUM_ERR with 28 bit strobes. The "0" halves inside the faulty packet
+    set the run to 0, so only the end bit counts: (e) end bit + 8 = 9 < 10,
+    no output at all for the second packet; (f) end bit + 9 = 10, command
+    (0, 0, 1).
+    """
+    st = Stim()
+    st.gap()
+    st.packet(P_81F879, "test", check=0x78)
+    st.packet(P_81F879, "second", sync_bits=sync_bits)  # directly after the end bit
+    st.gap()
+    sl = run(st, polarity)
+    expect_silent(sl["lead"], "lead")
+    expect_error(sl["test"], CHECKSUM_ERR, 28, f"TC-DCC-24{case} 81 F8 78")
+    if received:
+        expect_packet(sl["second"], 3, CMD_81F879, f"TC-DCC-24{case} second packet")
+    else:
+        expect_silent(sl["second"], f"TC-DCC-24{case} second packet")
+
+
+@POLARITY
+def test_tc_dcc_24g_sync_bits_after_error_on_zero_half(polarity):
+    """TC-DCC-24 (g): TC-DCC-17 (a), then 81 F8 79 with 9 sync bits directly after.
+
+    The packet of TC-DCC-17 (a) (bit 2 made of 116 + 200 c) ends with the
+    "0" half that causes the FRAMING_ERR (1 bit strobe); the sync bits of the
+    next packet follow directly after that half. The "0" half does not count,
+    so 9 sync bits < 10: no output at all for the next packet.
+    """
+    wf = packet_wf(P_81F879, overrides=ovr(2, 116, 200))
+    st = Stim()
+    st.gap()
+    st.add(wf.truncated(c2ns(_bit_end_cycle(wf, 2))), "test")
+    st.packet(P_81F879, "next", sync_bits=9)
+    st.gap()
+    sl = run(st, polarity)
+    expect_silent(sl["lead"], "lead")
+    expect_error(sl["test"], FRAMING_ERR, 1, "TC-DCC-24g")
+    expect_silent(sl["next"], "TC-DCC-24g next packet")
+
+
+@POLARITY
+def test_tc_dcc_24h_error_half_counts_as_sync(polarity):
+    """TC-DCC-24 (h): the valid "1" half that causes a FRAMING_ERR counts as sync half.
+
+    ``81 F8 79`` cut after the first half of bit 3 (a "0" half of 200 c),
+    then exactly 20 "1" halves of 116 c, then the start bit and the rest of
+    ``81 F8 79``. The first 116 c half makes bit 3 a mixed bit: FRAMING_ERR,
+    with the bit strobes of bits 1 and 2 (conventions, D-037). With it the
+    20 "1" halves are 10 sync bits: command (0, 0, 1).
+    """
+    wf = packet_wf(P_81F879)
+    hs = half_starts(wf)
+    first_half_3 = 2 * bit_index(3)
+    assert hs[first_half_3 + 1] - hs[first_half_3] == 200, "first half of bit 3 is a 200 c 0 half"
+    one_116 = c2ns(116)
+    rest = packet_wf(P_81F879, sync_bits=10, overrides={i: (one_116, one_116) for i in range(10)})
+    st = Stim()
+    st.gap()
+    st.add(wf.truncated(c2ns(hs[first_half_3 + 1])), "test")
+    start = st.add(rest)
+    # The aborted packet ends with the edge after the first 116 c half (the
+    # half that causes the error); the next packet's piece starts there.
+    st.marks.append(("next", start + 116))
+    st.gap()
+    sl = run(st, polarity)
+    expect_silent(sl["lead"], "lead")
+    expect_error(sl["test"], FRAMING_ERR, 2, "TC-DCC-24h")
+    expect_packet(sl["next"], 3, CMD_81F879, "TC-DCC-24h next packet")
