@@ -626,8 +626,7 @@ TC_DCC_03 = [(0, 2044, 0), (1, 2045, 1), (2, 2046, 2), (3, 2047, 3), (4, 0, 4), 
 def test_tc_dcc_03_wrap_around_and_offset(polarity, offset):
     """TC-DCC-03: activate packets for A = 0..4, 2047 with both dcc_offset settings.
 
-    The catalogue gives R only for A = 0 (``80 F8 78``, R = 0); R = 0 is used
-    for all (DCC_TEST_FINDINGS.md).
+    The catalogue entry TC-DCC-03 gives R = 0 for all packets.
     """
     assert dcc.basic_accessory(0, 1, 0) == (0x80, 0xF8), "TC-DCC-03 example packet 80 F8 78"
     packets = [(dcc.basic_accessory(a, 1, 0), {}) for a, _, _ in TC_DCC_03]
@@ -674,25 +673,21 @@ def test_tc_dcc_04a_m4_dcc_idle():
 def test_tc_dcc_04b_wrong_checksum(polarity):
     """TC-DCC-04 (b): wrong checksum: one error, one CHECKSUM_ERR, no command; next packet received."""
     sl = faulty_then_check(lambda st: st.packet((0x81, 0xF8), "test", check=0x78), polarity)
-    s = sl["test"]
-    assert s.err == 1, f"TC-DCC-04b {s.err} error strobes"
-    assert [d for d in s.diags if d[0] in ERROR_KINDS] == [(CHECKSUM_ERR, DCC, 0)], f"TC-DCC-04b diag {s.diags}"
-    assert s.cmds == [], "TC-DCC-04b command from a packet with wrong checksum"
+    # Fault convention: all 28 bits are decoded before the checksum is known (D-037).
+    expect_error(sl["test"], CHECKSUM_ERR, 28, "TC-DCC-04b")
 
 
 @POLARITY
 def test_tc_dcc_04c_75us_half_after_start_bit(polarity):
     """TC-DCC-04 (c): a 75 µs half bit after the start bit: one error, one TIMING_ERR.
 
-    The catalogue does not say which half; the first half of the first bit
-    after the start bit (bit 2) is used (DCC_TEST_FINDINGS.md).
+    As in the catalogue entry TC-DCC-04 (c), the 75 µs half is the first half
+    of the first bit after the start bit (bit 2).
     """
     sl = faulty_then_check(
         lambda st: st.packet(P_81F879, "test", overrides=ovr(2, T.us_to_cycles(75), ONE_C)), polarity)
-    s = sl["test"]
-    assert s.err == 1, f"TC-DCC-04c {s.err} error strobes"
-    assert [d for d in s.diags if d[0] in ERROR_KINDS] == [(TIMING_ERR, DCC, 0)], f"TC-DCC-04c diag {s.diags}"
-    assert s.cmds == [], "TC-DCC-04c command"
+    # Fault convention: only the start bit is decoded before the faulty bit 2 (D-037).
+    expect_error(sl["test"], TIMING_ERR, 1, "TC-DCC-04c")
 
 
 @pytest.mark.parametrize("capture, packets", [
@@ -729,8 +724,8 @@ def mfx_and_pulse(st: Stim, pulse_c: int, label=None):
     st.durations(cells + [ZERO_C, pulse_c, T.us_to_cycles(6000)], label)
 
 
-#: 3.80–3.85 µs is 7.6–7.7 cycles; the input of DccReceiver changes only at
-#: clock edges, so both neighbours are used (DCC_TEST_FINDINGS.md).
+#: 3.80–3.85 µs is 7.6–7.7 cycles; `track` changes only at clock edges, so the
+#: whole numbers of cycles just below and above are used (catalogue entry TC-DCC-05).
 PULSES_C = [7, 8]
 
 
