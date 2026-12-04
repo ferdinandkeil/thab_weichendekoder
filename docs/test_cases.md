@@ -264,14 +264,13 @@ conventions apply to all cases of this area (D-045).
     `position` + 4096 · `activate` + 8192 · `all_off`.
   - *Started packet with an error*: a packet has started when *s*₂ − *s*₁ is
     inside the period window and the shorter part of pulse 1 inside its
-    window. From then on, any pulse outside the windows is a `TIMING_ERR`
-    (a missing next pulse start, i.e. a period above the window, counts in
-    cycle *s*ₖ + `MM_PERIOD_MAX_CYCLES` + 1 at the latest + 4), a position
+    window. From then on, any pulse outside the windows is a `TIMING_ERR`, a position
     with an invalid pulse combination or a pulse start in *s*₁₈ + 1 …
     *s*₁₈ + `MM_PAUSE_MIN_CYCLES` − 1 is a `FRAMING_ERR`, and the pair rule
     gives `CHECKSUM_ERR`. Each gives exactly one `debug.error` strobe and one
     `diag` event of that kind with `proto` = MM and `data` = 0 in the same
-    cycle, no `packet_ok` (except for `CHECKSUM_ERR`, where the packet itself
+    cycle, at most 4 cycles after the cycle in which the fault is certain
+    (for a period above the window: *s*ₖ + `MM_PERIOD_MAX_CYCLES` + 1), no `packet_ok` (except for `CHECKSUM_ERR`, where the packet itself
     is valid), no `cmd`. A `debug.bit` strobe for every position whose
     second pulse was complete and valid before the fault.
   - *Anything else* (signals before a rest level is established, pulses
