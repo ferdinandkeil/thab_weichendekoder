@@ -521,6 +521,10 @@ def faulty_then_check(build, polarity, **kw):
     return sl
 
 
+#: Tests that take more than about a minute (capture replays); registered in
+#: pyproject.toml (PR #46). Deselect with ``-m "not slow"``.
+SLOW = pytest.mark.slow
+
 POLARITY = pytest.mark.parametrize("polarity", [0, 1], ids=["as_described", "inverted"])
 
 
@@ -749,6 +753,7 @@ def test_tc_dcc_04a_mm_from_generator(polarity):
     assert no_errors(events) == [], "TC-DCC-04a error from MM packets"
 
 
+@SLOW
 def test_tc_dcc_04a_m4_dcc_idle():
     """TC-DCC-04 (a): replay of m4_dcc_idle.csv gives no error and no diag error.
 
@@ -781,6 +786,7 @@ def test_tc_dcc_04c_75us_half_after_start_bit(polarity):
     expect_error(sl["test"], TIMING_ERR, 1, "TC-DCC-04c")
 
 
+@SLOW
 @pytest.mark.parametrize("capture, packets", [
     ("m2_dcc_t0001_red_long.csv", 14),
     ("m1_dcc_t0300_red_green.csv", 12),
@@ -1533,6 +1539,7 @@ def test_tc_dcc_22_table_adds_up_to_194():
     assert sum(n for _, n in CAPTURE_CASES.values()) == 194
 
 
+@SLOW
 @pytest.mark.parametrize("capture", CAPTURE_CASES)
 def test_tc_dcc_22_capture_replay(capture):
     """TC-DCC-22: replay of a DCC capture: commands in order, packet_ok and bits per packet."""
@@ -1546,6 +1553,7 @@ def test_tc_dcc_22_capture_replay(capture):
     assert sum(e.bit for e in events) == 28 * packets, f"TC-DCC-22 bit strobes of {capture}"
 
 
+@SLOW
 def test_tc_dcc_23_capture_without_dcc():
     """TC-DCC-23: m10_dcc_loco_mm_acc.csv (no DCC packet) gives no output at all."""
     events = replay("m10_dcc_loco_mm_acc.csv")
