@@ -21,8 +21,8 @@ How it works, in plain words
    halves, a single "0" half) only restarts the search and is **no error**
    (D-033): the MS2 puts MM and mfx signals between DCC packets.
 3. **Bits.** After the start bit, two halves form one bit: two "1" halves
-   whose lengths differ by at most ``DCC_ONE_HALF_DIFF_MAX_CYCLES`` (6 µs) are
-   a "1", two "0" halves are a "0". Eight bits form a byte (MSB first), the
+   are a "1", whatever the difference of their lengths (D-039, C1), two "0"
+   halves are a "0". Eight bits form a byte (MSB first), the
    ninth bit is the separator: "0" = another byte follows, "1" = end bit
    [RCN-211 1.3, 2].
 4. **End of a packet.** At the end bit the packet is complete. It is
@@ -41,14 +41,18 @@ How it works, in plain words
 
    Every other correct packet (idle, locomotive, extended accessory, NOP,
    longer packets) gives no command.
-5. **Errors** (D-033), only in a started packet: an invalid half or two "1"
-   halves that differ too much → ``TIMING_ERR``; a "1" half and a "0" half in
+5. **Errors** (D-033), only in a started packet: an invalid half → ``TIMING_ERR``; a "1" half and a "0" half in
    one bit, or an end bit after fewer than 3 bytes → ``FRAMING_ERR``; a wrong
    checksum → ``CHECKSUM_ERR``. Each error strobes ``debug.error`` once,
    emits one ``diag`` event and ends the packet; then the search restarts.
    S4: nothing but a correct packet ever gives a command.
-6. **Next packet.** The end bit may count as the first sync bit of the next
-   packet [RCN-211 2 item 6]; the search continues with it.
+6. **Next packet.** The run of consecutive valid "1" halves is counted also
+   inside a packet (D-039, C3). After an error it is kept, so "1" halves that
+   were read as data count towards the next preamble [RCN-211 6]; the half
+   that caused the error counts only if it is a valid "1" half. After a
+   correct packet the run is set to the end bit only (2 halves): the end bit
+   may count as the first sync bit of the next packet [RCN-211 2 item 6],
+   the "1" bits of its checksum never count.
 
 Outputs
 -------
@@ -129,7 +133,8 @@ class DccReceiver(wiring.Component):
         ]
 
         # ------------------------------------------------------------ search
-        # Consecutive "1" halves while searching, saturating at sync_halves.
+        # Unbroken run of valid "1" halves ending at the current half,
+        # saturating at sync_halves; counted also inside a packet (D-039, C3).
         ones = Signal(range(sync_halves + 1))
         # 0 = searching, 1 = first half of the start bit seen, 2 = in a packet.
         state = Signal(range(3))
@@ -138,7 +143,6 @@ class DccReceiver(wiring.Component):
         # ------------------------------------------------------------ packet
         first_half = Signal()  # 1 while waiting for the second half of a bit
         first_is_one = Signal()
-        first_cycles = Signal(range(one_max + 1))
         slot = Signal(range(_BIT_SLOTS))  # bit position within the byte, 8 = separator
         shift = Signal(_BITS_PER_BYTE)
         xor = Signal(_BITS_PER_BYTE)
@@ -153,16 +157,13 @@ class DccReceiver(wiring.Component):
         err_strobe = Signal()
         cmd_strobe = Signal()
 
-        diff = Signal(range(one_max + 1))
-        m.d.comb += diff.eq(Mux(cycles > first_cycles, cycles - first_cycles,
-                                first_cycles - cycles))
-        bit_ok_one = first_is_one & is_one & (diff <= timing.DCC_ONE_HALF_DIFF_MAX_CYCLES)
         bit_value = Signal()
         m.d.comb += bit_value.eq(first_is_one)
 
         def fail(kind):
+            # The run of "1" halves is kept (D-039, C3).
             m.d.comb += [err_strobe.eq(1), err_kind.eq(kind)]
-            m.d.sync += [state.eq(SEARCH), ones.eq(0)]
+            m.d.sync += state.eq(SEARCH)
 
         with m.If(edge):
             with m.Switch(state):
@@ -171,7 +172,7 @@ class DccReceiver(wiring.Component):
                         with m.If(ones != sync_halves):
                             m.d.sync += ones.eq(ones + 1)
                     with m.Elif(is_zero & (ones == sync_halves)):
-                        m.d.sync += state.eq(START)
+                        m.d.sync += [state.eq(START), ones.eq(0)]
                     with m.Else():
                         m.d.sync += ones.eq(0)
 
@@ -190,16 +191,19 @@ class DccReceiver(wiring.Component):
                         m.d.sync += [state.eq(SEARCH), ones.eq(Mux(is_one, 1, 0))]
 
                 with m.Case(PACKET):
+                    # Run of "1" halves (D-039, C3); a correct end bit below
+                    # sets it to 2.
+                    with m.If(~is_one):
+                        m.d.sync += ones.eq(0)
+                    with m.Elif(ones != sync_halves):
+                        m.d.sync += ones.eq(ones + 1)
                     with m.If(~is_one & ~is_zero):
                         fail(DiagKind.TIMING_ERR)
                     with m.Elif(first_half):
                         m.d.sync += [
                             first_half.eq(0),
                             first_is_one.eq(is_one),
-                            first_cycles.eq(Mux(is_one, cycles, 0)),
                         ]
-                    with m.Elif(first_is_one & is_one & ~bit_ok_one):
-                        fail(DiagKind.TIMING_ERR)
                     with m.Elif(first_is_one != is_one):
                         fail(DiagKind.FRAMING_ERR)
                     with m.Else():
