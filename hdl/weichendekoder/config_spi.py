@@ -8,8 +8,9 @@ D-017, D-025 and D-044 in ``docs/decisions.md``. Test cases: area CFG in
 Behaviour:
 
 * ``sck``, ``mosi`` and ``cs_n`` each pass two synchroniser flip-flops in the
-  ``sync`` domain; the one of ``cs_n`` is 1 (inactive) after reset, so the
-  release of reset is never taken as a CS edge (D-025).
+  ``sync`` domain. They are reset with the domain: those of ``sck`` and
+  ``mosi`` to 0, the one of ``cs_n`` to 1 (inactive), so the release of reset
+  is never taken as a CS edge (D-025).
 * While ``cs_n`` is low, every rising edge of ``sck`` shifts in one bit of
   ``mosi``, MSB first (SPI mode 0). The bit counter stops one above
   ``CONFIG_WORD_BITS``, so longer words are recognised as wrong.
@@ -50,9 +51,9 @@ class ConfigSpi(wiring.Component):
         sck = Signal()
         mosi = Signal()
         cs_n = Signal(init=1)
-        m.submodules.sync_sck = FFSynchronizer(self.sck, sck)
-        m.submodules.sync_mosi = FFSynchronizer(self.mosi, mosi)
-        m.submodules.sync_cs_n = FFSynchronizer(self.cs_n, cs_n, init=1)
+        m.submodules.sync_sck = FFSynchronizer(self.sck, sck, reset_less=False)
+        m.submodules.sync_mosi = FFSynchronizer(self.mosi, mosi, reset_less=False)
+        m.submodules.sync_cs_n = FFSynchronizer(self.cs_n, cs_n, init=1, reset_less=False)
 
         sck_prev = Signal()
         cs_n_prev = Signal(init=1)
