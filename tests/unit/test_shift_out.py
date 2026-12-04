@@ -388,3 +388,389 @@ def test_checker_rejects_wrong_direct_value():
     trace = [dataclasses.replace(c, direct=0xA) if first <= i < first + 4 else c
              for i, c in enumerate(trace)]
     assert rules_broken(trace) == {RULE_DIRECT}
+
+
+# --- Test bench ------------------------------------------------------------------
+
+
+class _Harness(Elaboratable):
+    """``ShiftOut`` with an explicit ``sync`` domain whose reset the test drives
+    (asynchronously asserted, released right after a clock edge, D-008)."""
+
+    def __init__(self):
+        self.cd_sync = ClockDomain("sync", async_reset=True)
+        self.dut = ShiftOut()
+
+    def elaborate(self, platform):
+        m = Module()
+        m.domains.sync = self.cd_sync
+        m.submodules.dut = self.dut
+        return m
+
+
+@dataclasses.dataclass
+class Run:
+    """Result of one simulation."""
+
+    #: (sr_data, sr_clk, sr_latch, direct) read in every cycle with reset active.
+    reset: list
+    #: ``Cycle`` for cycles r, r + 1, …
+    trace: list
+    #: ``coils`` while reset is active.
+    reset_coils: int
+
+    def coils_at(self, i):
+        """``coils`` in cycle r + i; before r the value applied during reset."""
+        return self.trace[i].coils if i >= 0 else self.reset_coils
+
+
+def simulate(coils, ticks=(), reset_coils=0, reset_tick=0):
+    """Hold reset for ``RESET_CYCLES`` cycles with ``reset_coils`` and
+    ``reset_tick``, release it, then apply ``coils[i]`` and ``tick_1ms`` =
+    (i in ``ticks``) in cycle r + i for i = 0 … len(coils) − 1."""
+    harness = _Harness()
+    dut = harness.dut
+    ticks = frozenset(ticks)
+    run = Run(reset=[], trace=[], reset_coils=reset_coils)
+
+    def outputs(ctx):
+        return (ctx.get(dut.sr_data), ctx.get(dut.sr_clk), ctx.get(dut.sr_latch),
+                ctx.get(dut.direct))
+
+    async def testbench(ctx):
+        ctx.set(harness.cd_sync.rst, 1)
+        ctx.set(dut.coils, reset_coils)
+        ctx.set(dut.tick_1ms, reset_tick)
+        for _ in range(RESET_CYCLES):
+            run.reset.append(outputs(ctx))
+            await ctx.tick()
+        run.reset.append(outputs(ctx))
+        ctx.set(harness.cd_sync.rst, 0)
+        ctx.set(dut.coils, coils[0])
+        ctx.set(dut.tick_1ms, int(0 in ticks))
+        # ``ctx.tick().sample`` gives the values as they were at each clock edge,
+        # i.e. the values read before the n-th tick() (test_tick_gen.py).
+        async for _clk, _rst, *values in ctx.tick().sample(
+                dut.coils, dut.tick_1ms, dut.sr_data, dut.sr_clk, dut.sr_latch, dut.direct):
+            run.trace.append(Cycle(*values))
+            i = len(run.trace)
+            if i == len(coils):
+                break
+            if coils[i] != coils[i - 1]:
+                ctx.set(dut.coils, coils[i])
+            if (i in ticks) != (i - 1 in ticks):
+                ctx.set(dut.tick_1ms, int(i in ticks))
+
+    sim = Simulator(harness)
+    sim.add_clock(CLK_PERIOD, domain="sync")
+    sim.add_testbench(testbench)
+    sim.run()
+    return run
+
+
+def steps(length, start, changes):
+    """``coils`` for ``length`` cycles: ``start``, and from cycle i on
+    ``changes[i]``."""
+    out, value = [], start
+    for i in range(length):
+        value = changes.get(i, value)
+        out.append(value)
+    return out
+
+
+def latches_in(an, first, last):
+    """Latch pulses in cycles r + first … r + last."""
+    return [i for i in an.latches if first <= i <= last]
+
+
+def assert_quiet_before(run, an, c, case):
+    """Precondition "no transfer running" at cause c: the 2 · M cycles before
+    c lie after the reset cause and contain no cause (``tick_1ms`` = 1 or
+    ``coils`` different from the latched word), no rising edge of ``sr_clk``
+    and no latch pulse."""
+    assert c - QUIET >= 1, f"{case}: test error, cause r + {c} too close to reset"
+    for i in range(c - QUIET, c):
+        cyc = run.trace[i]
+        assert not cyc.tick and cyc.coils == an.latched[i], (
+            f"{case}: precondition broken, cause in cycle r + {i} before r + {c}")
+    assert not [i for i in an.clk_edges if c - QUIET <= i < c], (
+        f"{case}: precondition broken, sr_clk active before the cause in r + {c}")
+    assert not latches_in(an, c - QUIET, c - 1), (
+        f"{case}: precondition broken, latch pulse before the cause in r + {c}")
+
+
+def popcount(word):
+    return bin(word).count("1")
+
+
+# --- TC-SR-01 ----------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def sr01():
+    """TC-SR-01: reset with ``coils`` = 0x0001 and ``tick_1ms`` = 1, then
+    ``coils`` = 0x0001 and ``tick_1ms`` = 0."""
+    run = simulate([0x0001] * (M + GAP), reset_coils=0x0001, reset_tick=1)
+    return run, analyse(run.trace)
+
+
+def test_tc_sr_01_outputs_zero_during_reset(sr01):
+    """TC-SR-01 (a): while reset is active all outputs are 0."""
+    run, _an = sr01
+    for n, values in enumerate(run.reset):
+        assert values == (0, 0, 0, 0), (
+            f"TC-SR-01 (a): (sr_data, sr_clk, sr_latch, direct) = {values} in reset cycle {n + 1}")
+
+
+def test_tc_sr_01_first_transfer(sr01):
+    """TC-SR-01 (b): exactly one latch pulse, at the latest in cycle r + M − 1,
+    latched word 0x0001; ``direct`` 0 before it and 0b0001 from it on."""
+    run, _an = sr01
+    an = check(run.trace, "TC-SR-01")
+    assert len(an.latches) == 1, f"TC-SR-01 (b): latch pulses in cycles r + {an.latches}"
+    first = an.latches[0]
+    assert first <= M - 1, f"TC-SR-01 (b): first latch pulse in r + {first}, latest r + {M - 1}"
+    assert an.latched[first] == 0x0001, f"TC-SR-01 (b): latched {an.latched[first]:#06x}"
+    for i, cyc in enumerate(run.trace):
+        expected = 0b0000 if i < first else 0b0001
+        assert cyc.direct == expected, (
+            f"TC-SR-01 (b): direct = {cyc.direct:#06b} in cycle r + {i}, expected {expected:#06b}")
+
+
+# --- TC-SR-02 ----------------------------------------------------------------------
+
+#: Words of TC-SR-02 in the order applied.
+SR02_WORDS = [0x0000] + [1 << k for k in range(WORD_BITS)] + [0xFFFF, 0xA5C3, 0x3C5A]
+
+
+@pytest.fixture(scope="module")
+def sr02():
+    """TC-SR-02: one transfer per word; word k applied in cycle c_k and held,
+    with a tick in c_k if the word equals the word before (only 0 after a reset
+    with ``coils`` = 0). Returns (run, analysis, [(c_k, word_k)])."""
+    causes = [(GAP * (k + 1), word) for k, word in enumerate(SR02_WORDS)]
+    ticks = [c for k, (c, word) in enumerate(causes)
+             if word == (causes[k - 1][1] if k else 0)]
+    coils = steps(GAP * (len(causes) + 1), 0, dict(causes))
+    run = simulate(coils, ticks)
+    return run, analyse(run.trace), causes
+
+
+def test_tc_sr_02_bit_order(sr02):
+    """TC-SR-02: the latched word equals ``coils`` (``coils[0]`` at QA of the
+    first 595, ``coils[15]`` at QH of the second); ``direct`` = ``coils[3:0]``."""
+    run, _an, causes = sr02
+    an = check(run.trace, "TC-SR-02")
+    for c, word in causes:
+        assert_quiet_before(run, an, c, f"TC-SR-02 word {word:#06x}")
+        pulses = latches_in(an, c, c + GAP - 1)
+        assert pulses, f"TC-SR-02: no latch pulse after word {word:#06x} in r + {c}"
+        for i in range(pulses[0], c + GAP):
+            assert an.latched[i] == word, (
+                f"TC-SR-02: latched {an.latched[i]:#06x} in r + {i}, expected {word:#06x}")
+            assert run.trace[i].direct == word & DIRECT_MASK, (
+                f"TC-SR-02: direct = {run.trace[i].direct:#06b} in r + {i} for word {word:#06x}")
+
+
+# --- TC-SR-05 ----------------------------------------------------------------------
+
+SR05_WORDS = [0x0010, 0x8000, 0x0000]
+
+
+@pytest.fixture(scope="module")
+def sr05():
+    """TC-SR-05: ``coils`` 0 → 0x0010 → 0x8000 → 0, ``tick_1ms`` = 0."""
+    causes = [(GAP * (k + 1), word) for k, word in enumerate(SR05_WORDS)]
+    run = simulate(steps(GAP * (len(causes) + 1), 0, dict(causes)))
+    return run, analyse(run.trace), causes
+
+
+def test_tc_sr_05_change_starts_transfer(sr05):
+    """TC-SR-05: for each change in cycle c exactly one latch pulse, at the
+    latest in c + M − 1; latched word = new value."""
+    run, _an, causes = sr05
+    an = check(run.trace, "TC-SR-05")
+    for c, word in causes:
+        assert_quiet_before(run, an, c, f"TC-SR-05 change to {word:#06x}")
+        pulses = latches_in(an, c, c + GAP - 1)
+        assert len(pulses) == 1, (
+            f"TC-SR-05: latch pulses {pulses} after the change to {word:#06x} in r + {c}")
+        assert pulses[0] <= c + M - 1, (
+            f"TC-SR-05: latch pulse in r + {pulses[0]}, latest r + {c + M - 1}")
+        assert an.latched[pulses[0]] == word, (
+            f"TC-SR-05: latched {an.latched[pulses[0]]:#06x}, expected {word:#06x}")
+
+
+# --- TC-SR-03 ----------------------------------------------------------------------
+
+
+def test_tc_sr_03_waveform_and_bound(sr01, sr02, sr05):
+    """TC-SR-03: in all transfers of TC-SR-01, -02 and -05 the waveform rules
+    hold and every transfer ends with its latch pulse at the latest M − 1
+    cycles after its cause."""
+    for case, (run, _an, causes) in [("TC-SR-01", (*sr01, [(0, 0x0001)])),
+                                     ("TC-SR-02", sr02), ("TC-SR-05", sr05)]:
+        an = check(run.trace, f"TC-SR-03 ({case})")
+        for c, _word in causes:
+            if c:
+                assert_quiet_before(run, an, c, f"TC-SR-03 ({case})")
+            assert latches_in(an, c, c + M - 1), (
+                f"TC-SR-03 ({case}): no latch pulse in r + {c} … r + {c + M - 1}")
+
+
+# --- TC-SR-04 ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("spacing", list(range(1, M + 1)) + [GAP],
+                         ids=lambda s: "after-latch" if s == GAP else f"{s}")
+def test_tc_sr_04_direct_and_595_switch_together(spacing):
+    """TC-SR-04: coil 0 on and latched, then 0x0200, 0x0002, 0, each change
+    ``spacing`` cycles after the one before (GAP: after the word before is
+    latched). The union of ``direct`` and the latched word has at most one bit
+    set in every cycle."""
+    c1 = 2 * GAP
+    changes = {GAP: 0x0001, c1: 0x0200, c1 + spacing: 0x0002, c1 + 2 * spacing: 0x0000}
+    run = simulate(steps(c1 + 2 * spacing + GAP, 0, changes))
+    an = check(run.trace, "TC-SR-04")
+    assert an.latched[c1 - 1] == 0x0001, "TC-SR-04: precondition, coil 0 not latched"
+    for i, cyc in enumerate(run.trace):
+        union = cyc.direct | an.latched[i]
+        assert popcount(union) <= 1, (
+            f"TC-SR-04: direct = {cyc.direct:#06b} and latched word {an.latched[i]:#06x} "
+            f"in cycle r + {i}")
+
+
+# --- TC-SR-06 ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("d", range(M))
+def test_tc_sr_06_snapshot(d):
+    """TC-SR-06: transfer started by a tick in c with ``coils`` = 0x0001;
+    ``coils`` changes to 0x0100 in c + d. Every latched word is 0x0001 or
+    0x0100; latched word 0x0100 at the latest in c + 2 · M − 1; at most two
+    latch pulses in c … c + 2 · M − 1."""
+    c = GAP
+    run = simulate(steps(c + 2 * M + GAP, 0x0001, {c + d: 0x0100}), ticks=[c],
+                   reset_coils=0x0001)
+    an = check(run.trace, "TC-SR-06")
+    assert_quiet_before(run, an, c, "TC-SR-06")
+    assert an.latched[c - 1] == 0x0001, "TC-SR-06: precondition, 0x0001 not latched"
+    for i in an.latches:
+        assert an.latched[i] in (0x0001, 0x0100), (
+            f"TC-SR-06: mixed word {an.latched[i]:#06x} latched in r + {i}")
+    assert an.latched[c + 2 * M - 1] == 0x0100, (
+        f"TC-SR-06: latched {an.latched[c + 2 * M - 1]:#06x} in r + {c + 2 * M - 1}")
+    pulses = latches_in(an, c, c + 2 * M - 1)
+    assert len(pulses) <= 2, f"TC-SR-06: latch pulses in {pulses}"
+
+
+# --- TC-SR-07 ----------------------------------------------------------------------
+
+
+def test_tc_sr_07_refresh():
+    """TC-SR-07: ``coils`` = 0x0004 latched, ``tick_1ms`` every 2 000 cycles
+    for 20 ticks: exactly one latch pulse per tick, at the latest M − 1 cycles
+    after it, no other latch pulse; latched word and ``direct`` unchanged."""
+    ticks = [TICK_PERIOD * (k + 1) for k in range(20)]
+    run = simulate([0x0004] * (TICK_PERIOD * 21), ticks, reset_coils=0x0004)
+    an = check(run.trace, "TC-SR-07")
+    assert_quiet_before(run, an, ticks[0], "TC-SR-07")
+    first = an.latches[0]
+    assert an.latched[ticks[0] - 1] == 0x0004, "TC-SR-07: precondition, 0x0004 not latched"
+    later = an.latches[1:]
+    assert len(later) == len(ticks), f"TC-SR-07: {len(later)} latch pulses for {len(ticks)} ticks"
+    for t, pulse in zip(ticks, later):
+        assert t <= pulse <= t + M - 1, (
+            f"TC-SR-07: latch pulse in r + {pulse} for the tick in r + {t}")
+    for i in range(first, len(run.trace)):
+        assert an.latched[i] == 0x0004 and run.trace[i].direct == 0x4, (
+            f"TC-SR-07: latched {an.latched[i]:#06x}, direct {run.trace[i].direct:#06b} in r + {i}")
+
+
+# --- TC-SR-08 ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("d", range(1, M))
+def test_tc_sr_08_tick_during_transfer(d):
+    """TC-SR-08: transfer started in c by 0 → 0x0040, tick in c + d. Exactly
+    two latch pulses: the first at the latest in c + M − 1, the second after
+    it and at the latest in c + d + 2 · M − 1; both latch 0x0040."""
+    c = GAP
+    run = simulate(steps(c + d + 2 * M + GAP, 0, {c: 0x0040}), ticks=[c + d])
+    an = check(run.trace, "TC-SR-08")
+    assert_quiet_before(run, an, c, "TC-SR-08")
+    pulses = latches_in(an, c, len(run.trace) - 1)
+    assert len(pulses) == 2, f"TC-SR-08: latch pulses in {pulses}"
+    assert pulses[0] <= c + M - 1, f"TC-SR-08: first latch pulse in r + {pulses[0]}"
+    assert pulses[1] <= c + d + 2 * M - 1, f"TC-SR-08: second latch pulse in r + {pulses[1]}"
+    for i in pulses:
+        assert an.latched[i] == 0x0040, f"TC-SR-08: latched {an.latched[i]:#06x} in r + {i}"
+
+
+# --- TC-SR-09 ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("word", [0x0000, 0x0001, 0xA5C3], ids=lambda w: f"{w:#06x}")
+def test_tc_sr_09_no_transfer_without_cause(word):
+    """TC-SR-09: after the first transfer, ``coils`` constant and ``tick_1ms``
+    = 0 for 10 000 cycles: no rising edge of ``sr_clk``, no latch pulse,
+    ``direct`` unchanged."""
+    idle = 10_000
+    run = simulate([word] * (M + idle), reset_coils=word)
+    an = check(run.trace, "TC-SR-09")
+    assert an.latches and an.latches[0] <= M - 1, "TC-SR-09: precondition, no first transfer"
+    first = an.latches[0]
+    window = range(first + 1, first + 1 + idle)
+    assert not [i for i in an.clk_edges if i in window], "TC-SR-09: rising edge of sr_clk"
+    assert not [i for i in an.latches if i in window], "TC-SR-09: latch pulse"
+    for i in window:
+        assert run.trace[i].direct == run.trace[first].direct, f"TC-SR-09: direct changed in r + {i}"
+
+
+# --- TC-SR-10 ----------------------------------------------------------------------
+
+SR10_RUNS = 20
+SR10_CYCLES = 5_000
+#: Probability per cycle of a change of ``coils`` (test design: about half
+#: of the gaps between changes are longer than 2 · M, many changes fall into
+#: a running transfer).
+SR10_P_CHANGE = 1 / 60
+#: Probability per cycle of ``tick_1ms`` = 1 (catalogue).
+SR10_P_TICK = 1 / 500
+
+
+@pytest.mark.parametrize("seed", range(SR10_RUNS))
+def test_tc_sr_10_random(seed):
+    """TC-SR-10: random ``coils`` words and ticks. Waveform and ``direct``
+    rules hold; every latched word equals ``coils`` of one cycle in the M
+    cycles before its latch pulse; after every tick a latch pulse follows
+    within 2 · M − 1 cycles; when ``coils`` has been constant for 2 · M cycles
+    the latched word equals ``coils``."""
+    rng = random.Random(seed)
+    reset_coils = rng.getrandbits(WORD_BITS)
+    coils, value = [], reset_coils
+    for _ in range(SR10_CYCLES):
+        if rng.random() < SR10_P_CHANGE:
+            value = rng.getrandbits(WORD_BITS)
+        coils.append(value)
+    ticks = [i for i in range(SR10_CYCLES) if rng.random() < SR10_P_TICK]
+    coils += [value] * QUIET  # quiet tail
+    run = simulate(coils, ticks, reset_coils=reset_coils)
+    case = f"TC-SR-10 (seed {seed})"
+    an = check(run.trace, case)
+    for pulse in an.latches:
+        candidates = {run.coils_at(j) for j in range(pulse - M, pulse)}
+        assert an.latched[pulse] in candidates, (
+            f"{case}: latched {an.latched[pulse]:#06x} in r + {pulse} was not coils "
+            f"in the {M} cycles before")
+    for t in ticks:
+        assert latches_in(an, t + 1, t + 2 * M - 1), (
+            f"{case}: no latch pulse within {2 * M - 1} cycles after the tick in r + {t}")
+    since = 0  # first cycle of the current run of constant coils
+    for n in range(len(coils)):
+        if coils[n] != coils[since]:
+            since = n
+        if n - since + 1 >= 2 * M:
+            assert an.latched[n] == coils[n], (
+                f"{case}: coils = {coils[n]:#06x} constant since r + {since}, "
+                f"latched {an.latched[n]:#06x} in r + {n}")
