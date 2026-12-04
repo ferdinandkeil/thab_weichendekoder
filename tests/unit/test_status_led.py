@@ -14,16 +14,14 @@ Counting convention (catalogue, area LED): "in cycle n" is the value read
 before the n-th ``tick()``; cycle 1 is the first cycle after the initial
 reset. N = ``LED_BLINK_MS`` + 1. For an event in cycle c, t_k is the cycle of
 the k-th ``tick_1ms`` strictly after c; ``led`` = 1 in c + 1 … t_N and 0 from
-t_N + 1 on if no further event follows. In mode ``COIL``, ``led`` in cycle
-n + 1 equals ``coil_active`` in cycle n.
-
-Clarifications by Prof. Keil (2026-12-04), pending in the catalogue:
-
-* ``led`` in cycle n + 1 is decided by ``led_mode`` in cycle n, also in the
-  first cycle after a switch from or to ``COIL``.
-* The light rule is exact. With ``tick_1ms`` every millisecond the LED is on
-  for at least ``LED_BLINK_MS`` and at most ``LED_BLINK_MS`` + 1 ms (an event
-  in a cycle that has a tick itself gives exactly ``LED_BLINK_MS`` + 1 ms).
+t_N + 1 on if no further event follows. ``led`` is a register: its value in
+cycle n + 1 is decided by ``led_mode`` in cycle n, also in the first cycle
+after a switch from or to ``COIL``; in mode ``COIL``, ``led`` in cycle n + 1
+equals ``coil_active`` in cycle n. With ``tick_1ms`` every millisecond the LED
+is on for at least ``LED_BLINK_MS`` and at most ``LED_BLINK_MS`` + 1 ms (an
+event in a cycle that has a tick itself gives exactly ``LED_BLINK_MS`` + 1 ms).
+Every case runs at least once with ticks every 2 000 cycles, except
+TC-LED-04 (e) (catalogue, area LED).
 
 Every run also checks the pass-through of TC-LED-01 in every cycle outside
 reset: ``cmd_out.valid`` = ``cmd_in.valid`` and, for every element, the same
@@ -500,8 +498,9 @@ def test_tc_led_04e_retrigger_series():
     """TC-LED-04 (e): elements every 3 cycles for 3 · N ticks: led = 1 without a
     gap until t_N after the last element.
 
-    Ticks every 5 cycles; with ticks every 2 000 cycles this case would need an
-    element in every third of 1.2 million cycles, which is covered by (a)–(d)."""
+    Ticks every 5 cycles, the exception in the LED conventions: at 2 000 cycles
+    this case would need about 1.2 million cycles; retriggering at 2 000 cycles
+    is covered by (a)–(d)."""
     tc = "TC-LED-04e"
     ticks = Ticks(period=5)
     c0 = 10
@@ -651,8 +650,8 @@ def test_tc_led_08b_coil_mode(p):
 def test_tc_led_09_mode_change(p, case):
     """TC-LED-09 (a)–(d): a change of mode does not stop a started light time.
 
-    led in cycle n + 1 is decided by led_mode in cycle n (clarification of
-    2026-12-04), so after a switch in cycle s the new mode shows from s + 1 on.
+    led in cycle n + 1 is decided by led_mode in cycle n (LED conventions), so
+    after a switch in cycle s the new mode shows from s + 1 on.
     """
     tc = f"TC-LED-09{case} (ticks every {p})"
     ticks = Ticks(period=p)

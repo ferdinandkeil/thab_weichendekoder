@@ -77,8 +77,11 @@ def _width(layout, name):
 
 MAGIC_VALUES = range(2 ** _width(_WORD, "magic"))
 
-#: Smallest SCK phase and gap around CS edges (D-025, CFG header).
-MIN_PHASE = 4
+#: Smallest SCK phase in clock cycles: SCK runs at most at ``SPI_SCK_MAX_HZ``,
+#: and a period has two phases (D-025: four cycles at F_CLK / 8). The CFG
+#: header uses the same number for the gaps around the CS edges.
+assert T.F_CLK_HZ % (2 * T.SPI_SCK_MAX_HZ) == 0
+MIN_PHASE = T.F_CLK_HZ // (2 * T.SPI_SCK_MAX_HZ)
 CLK_PERIOD = 1 / T.F_CLK_HZ
 INITIAL_RESET_CYCLES = 5
 #: Idle cycles after the last word of a run, more than the update window.
@@ -531,10 +534,27 @@ B = cfg(99, 62, 1, 2)
 C = cfg(100, 63, 0, 1)
 
 
-@pytest.mark.parametrize("case", "abc")
+#: TC-CFG-04 (d): the discarded words before the 23-bit word. Each ends with
+#: the first bit of W = B: (i) a word of 1 bit, (ii) a 24-bit word with
+#: ``reserved`` = 1, (iii) a word of 25 bits.
+_D_KINDS = ("1bit", "reserved", "25bits")
+
+
+def _d_discarded(kind, w_bits):
+    if kind == "1bit":
+        return [w_bits[0]]
+    if kind == "reserved":
+        return word_bits(C, reserved=1)
+    return word_bits(C) + [w_bits[0]]
+
+
+@pytest.mark.parametrize("case", ["a", "b", "c"] + [f"d_{k}" for k in _D_KINDS] + ["e"])
 def test_tc_cfg_04_word_discarded(case):
-    """TC-CFG-04: after an accepted word, wrong bit counts, wrong magic codes and
-    reserved = 1 leave config unchanged."""
+    """TC-CFG-04: after an accepted word, words that are discarded as a whole leave
+    config unchanged: (a) wrong bit counts, (b) wrong magic codes, (c) reserved = 1,
+    (d) a discarded word ending with the first bit of a valid word W, directly
+    followed by a 23-bit word with the last 23 bits of W, (e) a 56-bit word whose
+    last 24 bits form a valid word."""
     tc = f"TC-CFG-04{case}"
     if case == "a":
         long = word_bits(B) + word_bits(C)
@@ -542,14 +562,27 @@ def test_tc_cfg_04_word_discarded(case):
     elif case == "b":
         bad = [word_bits(B, magic=m) for m in MAGIC_VALUES if m != CONFIG_MAGIC]
         assert len(bad) == 15
-    else:
+    elif case == "c":
         bad = [word_bits(B, reserved=1), word_bits(C, reserved=1)]
+    elif case.startswith("d"):
+        w = word_bits(B)  # W: valid, not the default, not A
+        first = _d_discarded(case[2:], w)
+        assert first[-1] == w[0] and not expected_value(first)[0]
+        bad = [first, w[1:]]
+        # The last 24 bits shifted in over both transfers form W.
+        assert (first + bad[1])[-CONFIG_WORD_BITS:] == w
+    else:
+        w = word_bits(B)
+        bad = [word_bits(C) + word_bits(C)[:8] + w]
+        assert len(bad[0]) == 24 + 32 and bad[0][-CONFIG_WORD_BITS:] == w
+    assert expected_value(word_bits(B)) == (True, B) and B not in (A, DEFAULT)
     spi = Spi()
     r_a = spi.word(word_bits(A))
     for bits in bad:
-        spi.word(bits)
+        spi.word(bits)  # directly one after the other, MIN_PHASE cycles apart
     obs, results = run(spi, tc)
     assert [acc for _, _, acc, _ in results] == [True] + [False] * len(bad)
+    assert [b for _, b, _, _ in results[1:]] == bad
     for n in range(r_a + 4, len(spi.cycles) + 1):
         assert unpack_config(obs[n]) == A, f"{tc}: config = {unpack_config(obs[n])} in cycle {n}"
 
