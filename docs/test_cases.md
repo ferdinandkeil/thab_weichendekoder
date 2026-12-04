@@ -448,6 +448,66 @@ from `interfaces.py`.
 | TC-AF-08 | Defined safe state after reset (S3, S4) | (a) Reset of `sync` held for 10 cycles while `cmd` offers a command for the block in every cycle; (b) a command for the block in the last cycle before the reset is asserted; (c) a command for the block in the first cycle in which reset is no longer active | (a) No `local` element in any cycle while reset is active, and none in the first cycle after it: commands offered during reset are dropped. (b) No element while reset is active. (c) Exactly one element, in the next cycle | ARCHITECTURE.md 4.1; D-008; CLAUDE.md (defined safe state after reset) | `tests/unit/test_address_filter.py` (unit) |
 | TC-AF-09 | S1, S4 over random sequences | Fixed seeds; at least 20 runs of 2 000 cycles each: random `block`, changed at random cycles; in each cycle with probability 1/2 a command with random fields (all 2048 turnouts, all `proto` values, `all_off` with probability 1/16, its other fields then 0) | `local` equals the rule of this area applied cycle by cycle: for every command in cycle *c* that is for the `block` of cycle *c* or has `all_off` = 1, exactly the expected element in cycle *c* + 1; no other element | the rules of TC-AF-01 to TC-AF-07 | `tests/unit/test_address_filter.py` (unit) |
 
+### SR – `ShiftOut`
+
+Conventions for these cases. Cycles are counted and outputs read as in area
+TICK (the value read before the *n*-th `tick()`). M = `SR_TRANSFER_CYCLES_MAX`
+and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
+
+- **Model of the two 74HCT595.** The test evaluates the outputs with a model
+  of two chained 74HCT595, as on the board (ARCHITECTURE.md 5.2): in every
+  cycle *n* with `sr_clk` = 1 and `sr_clk` = 0 in cycle *n* − 1 (a rising
+  edge) the model shifts the value of `sr_data` in cycle *n* − 1 into QA of
+  the first 595; every stage moves one place towards QH of the second 595. In
+  every cycle with a rising edge of `sr_latch` the model copies its shift
+  stages to its 16 outputs. Output *k* (*k* = 0 … 7: QA … QH of the first
+  595, *k* = 8 … 15: QA … QH of the second) belongs to coil *k*. The *latched
+  word* is the word of these 16 outputs; it is 0 after reset (the board's
+  watchdog keeps the 595 off until the first latch pulse, D-023).
+- **Cause of a transfer.** A transfer has a cause in cycle *c* if (a) *c* is
+  the first cycle in which reset is no longer active, (b) `tick_1ms` = 1 in
+  cycle *c*, or (c) `coils` in cycle *c* differs from the latched word.
+  Several causes in the same cycle start one transfer together and get one
+  latch pulse (D-041 item 1 concerns a tick during a running transfer).
+- **Reset.** From the first cycle with reset active until the first latch
+  pulse after its release, the latched word counts as 0 for the `direct`
+  rule (D-041 item 3); during reset `sr_clk` = 0 and `sr_latch` = 0. The
+  release of reset counts like a latch pulse for the 16-edge rule.
+- **Waveform rules** (checked in every case): outside a transfer `sr_clk` = 0
+  and `sr_latch` = 0; every phase of `sr_clk` lasts at least P cycles;
+  `sr_data` in a cycle with a rising edge of `sr_clk` equals `sr_data` of the
+  cycle before, and `sr_data` does not change while `sr_clk` = 1; `sr_latch`
+  is 1 for exactly one cycle, with `sr_clk` = 0 in that cycle; between two
+  latch pulses, and between the release of reset and the first latch pulse,
+  there are exactly 16 rising edges of `sr_clk`.
+- **Observation** (agreed with Prof. Keil on 2026-12-04, issue #52):
+  "outside a transfer `sr_clk` = 0 and `sr_latch` = 0" is checked as: no
+  rising edge of `sr_clk` after the last latch pulse, and both 0 in the last
+  cycle; every trace ends with a quiet tail of at least 2 · M cycles without
+  a cause. A cause "with no transfer running" is placed only after at least
+  2 · M cycles without any cause, rising edge of `sr_clk` or latch pulse.
+  "Exactly one / two latch pulses" are counted from the cause to the end of
+  such a quiet tail. In TC-SR-10 a latch pulse "follows" a tick if it lies
+  strictly after it, and "the M cycles before its latch pulse" at cycle ℓ
+  are ℓ − M … ℓ − 1.
+- **`direct` rule** (checked in every case): `direct` equals bits 3–0 of the
+  latched word in every cycle; so it changes only in a cycle with a rising
+  edge of `sr_latch` (D-023, S1).
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-SR-01 | S3: defined state after reset, first transfer | (a) Reset of `sync` held for 10 cycles with `coils` = 0x0001 and `tick_1ms` = 1 in every cycle; (b) after the release `coils` = 0x0001 and `tick_1ms` = 0 | (a) While reset is active: `sr_data`, `sr_clk`, `sr_latch` = 0 and `direct` = 0. (b) Exactly one latch pulse, at the latest in cycle *r* + M − 1 (*r* = first cycle without reset); latched word 0x0001; `direct` = 0 before that pulse and 0b0001 from it on | D-008; D-023; D-041 (first transfer right after reset); CLAUDE.md (safe state) | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-02 | Bit order and mapping to the 595 outputs | One transfer each for `coils` = 0, every single bit 1 << *k* (*k* = 0 … 15), 0xFFFF, 0xA5C3 and 0x3C5A, each applied in a cycle *c* with no transfer running and held constant until the latch; *c* is the cause (a change of `coils`; for a word equal to the latched word, such as `coils` = 0 right after reset, `tick_1ms` = 1 in cycle *c*) | The latched word equals `coils`: `coils[0]` at QA of the first 595, `coils[15]` at QH of the second; `direct` = `coils[3:0]` | ARCHITECTURE.md 5.2 (`coils[15]` first, `coils[0]` at QA of the first 595); `interfaces.SHIFT_OUT`; D-023 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-03 | Waveform for the 74HCT595 | All transfers of TC-SR-01, -02 and -05 | The waveform rules of this area hold; every transfer ends with its latch pulse at the latest M − 1 cycles after its cause (when no transfer was running) | `timing.SR_CLK_PHASE_CYCLES`, `SR_TRANSFER_CYCLES_MAX`; D-023; D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-04 | S1: direct pins and 595 outputs switch together | Coil 0 on (`coils` = 0x0001), latched; then in one cycle `coils` = 0x0200 (coil 9, D-015); then 0x0002 (coil 1); then 0 | In no cycle is a coil on at a direct pin while another coil is on at a 595 output or at another direct pin: the union of `direct` and the latched word has at most one bit set in every cycle | D-015; D-023 item 1; S1 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-05 | A change of `coils` starts a transfer | With no transfer running and `tick_1ms` = 0: `coils` changes in cycle *c* from 0 to 0x0010, later to 0x8000, later to 0 | For each change exactly one latch pulse, at the latest in cycle *c* + M − 1; latched word = new value | ARCHITECTURE.md 5.2; D-023 item 2 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-06 | Snapshot: no mixed word (D-023 item 2) | A transfer started by a tick with `coils` = 0x0001; in cycle *c* + *d* of that transfer (*c* = cycle of the tick, *d* = 0 … M − 1, one run per *d*) `coils` changes to 0x0100 and stays | Every latched word is 0x0001 or 0x0100, never a mix; at the latest in cycle *c* + 2 · M − 1 the latched word is 0x0100; at most two latch pulses in cycles *c* … *c* + 2 · M − 1 | D-023 item 2; S1 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-07 | Refresh for the watchdog (D-023 item 3) | `coils` constant 0x0004 (latched), `tick_1ms` every 2 000 cycles for 20 ticks | Exactly one latch pulse per tick, at the latest M − 1 cycles after it, and no other latch pulse; latched word and `direct` unchanged | D-023 items 3, 4; `timing.SR_REFRESH_MS`; D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-08 | A tick during a transfer is not lost (D-041) | A transfer started in cycle *c* by a change of `coils` (0 → 0x0040, then constant); `tick_1ms` = 1 in cycle *c* + *d*, *d* = 1 … M − 1 (one run per *d*) | Exactly two latch pulses: the first at the latest in cycle *c* + M − 1, the second after it and at the latest in cycle *c* + *d* + 2 · M − 1; both latch 0x0040 | D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-09 | No transfer without cause (D-041) | After the first transfer: `coils` constant, `tick_1ms` = 0 for 10 000 cycles | No rising edge of `sr_clk` and no latch pulse; `direct` unchanged | D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-10 | S1, D-023 over random sequences | Fixed seeds; at least 20 runs of 5 000 cycles: `coils` changes at random cycles to random 16-bit words (also words with several bits, `ShiftOut` must transfer any word), `tick_1ms` at random cycles (probability 1/500 per cycle) | The waveform and `direct` rules hold; every latched word equals `coils` of one cycle in the M cycles before its latch pulse; after every tick a latch pulse follows at the latest 2 · M − 1 cycles later; whenever `coils` has been constant for 2 · M cycles, the latched word equals `coils` | the rules of TC-SR-01 to -09 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-11 | Safe state after reset (S3) | (a) A word with coil 0 on latched, then reset for 3 cycles between transfers, then released with `coils` = 0; (b) the same with the reset in the middle of a transfer (after 8 rising edges of `sr_clk`) and `coils` unchanged after release; (c) TC-SR-10 style random run of 5 000 cycles with reset applied at 20 random cycles for 1–5 cycles each | In every case and every cycle: `direct` = 0 from the first reset cycle until the first latch pulse after the release; `sr_clk` = 0 and `sr_latch` = 0 during reset; after the release all waveform rules and the `direct` rule hold, and the first latch pulse after the release comes at the latest M − 1 cycles after it with the latched word = `coils` of the release cycle | ARCHITECTURE.md 4.1, 6.1 (S3); D-008; D-041 item 3; review of PR #61 (m1) | `tests/unit/test_shift_out.py` (unit) |
+
 ### AREA – Local size estimate
 
 | ID | Requirement | Input | Expected result | Source | Test |
