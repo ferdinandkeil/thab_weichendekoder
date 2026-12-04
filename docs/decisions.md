@@ -882,6 +882,22 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
 
+## D-035 – DCC debug bit strobe and mixed bits
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - `DccReceiver` strobes `debug.bit` once for every bit of a started packet,
+    from the start bit to the end bit (28 strobes for a basic accessory
+    packet). Sync bits of the preamble give no strobe.
+  - A bit made of one valid "1" half and one valid "0" half in a started
+    packet is a framing error (`FRAMING_ERR`), not a timing error.
+- **Rationale:** Which two halves of the preamble form one bit is only known
+  when the start bit arrives, so a strobe per sync bit could be off by one
+  half bit and would need extra logic. In a mixed bit both halves are inside
+  their time windows; only their pairing does not fit the packet structure,
+  which is what `FRAMING_ERR` describes (`interfaces.DiagKind`).
+- **Participants:** Prof. Keil, Claude Code session (issue #39)
+
 ## D-036 – Timing details of `CoilSequencer`
 
 - **Date:** 2026-12-03
@@ -912,6 +928,48 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   commands needs no special case. `interfaces.DiagEvent` leaves `proto` open
   for `COIL_TIMEOUT`; 0 is the reset value.
 - **Participants:** Prof. Keil, Claude Code session (issue #40)
+
+## D-037 – DCC error kinds and outputs of faulty packets
+
+- **Date:** 2026-12-04
+- **Decision:** In a started packet (D-033) `DccReceiver` behaves as follows:
+  - A "1" whose two halves are each inside the accepted window but differ by
+    more than the allowed difference (`timing.DCC_ONE_HALF_DIFF_MAX_CYCLES`)
+    is a timing error (`TIMING_ERR`) (TC-DCC-12).
+  - A packet that ends after fewer than three bytes, e.g. one data byte and
+    its checksum, is a framing error (`FRAMING_ERR`) (TC-DCC-17 (c)).
+  - The end bit consists of two halves like every other bit. A command is
+    output only after its second half is complete and valid; a faulty second
+    half of the end bit is an error and gives no command (TC-DCC-18 (d)).
+  - `debug.bit` strobes once for every bit decoded before the fault and not
+    for the faulty bit. For a wrong checksum all 9n + 1 bits of the packet are
+    decoded first, so all of them are strobed.
+- **Rationale:** The allowed difference of the two halves is a time tolerance
+  (S-9.1), and `DiagKind.TIMING_ERR` covers half bits outside their accepted
+  time. A packet of fewer than three bytes does not match the packet
+  structure (RCN-211 2), which is what `DiagKind.FRAMING_ERR` describes.
+  RCN-210 2 defines a bit as two halves, and D-033 counts a wrong end bit as an
+  error, so the end bit is complete only after both halves (S4: no command
+  from an incomplete packet). `ReceiverDebug.bit` means "a bit was decoded",
+  so a faulty bit gives no strobe. The catalogue session derived these points
+  (issue #34); they are recorded here so that the derived expected values of
+  TC-DCC-12, -17 and -18 have a source.
+- **Participants:** Prof. Keil, Claude Code sessions (issues #34, #39)
+
+## D-038 – DCC accessory address 2047 (emergency stop) has no effect
+
+- **Date:** 2026-12-04
+- **Decision:** `DccReceiver` treats a basic accessory packet for A = 2047
+  like any other basic accessory packet. It gives `turnout` 2043
+  (`dcc_offset` = 0) or 2047 (`dcc_offset` = 1), which lies outside every
+  block (`block` ≤ 63, i.e. turnouts ≤ 511), so no coil reacts. Version 1 does
+  not implement an emergency-stop function for this address.
+- **Rationale:** RCN-213 2.1 reserves A = 2047 for an emergency-stop command
+  ("Notaus-Befehl") but does not define that command (`docs/protocols.md` 2.4,
+  Q7). The reset packet already switches every coil off (D-012). The scope of
+  version 1 is frozen (ARCHITECTURE.md 2), and no extra logic is needed for
+  the packet to have no effect.
+- **Participants:** Prof. Keil, Claude Code session (issue #39)
 
 ## D-039 – DCC conformance points C1–C3 (half-bit difference, long "0" bits, sync bits after an aborted packet)
 
