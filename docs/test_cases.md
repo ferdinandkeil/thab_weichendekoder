@@ -36,7 +36,7 @@ Each test case has:
 | DCC | `DccReceiver` |
 | MM | `MmReceiver` (only if included) |
 | MUX | `ProtocolMux` |
-| ADDR | `AddressFilter` |
+| AF | `AddressFilter` |
 | COIL | `CoilSequencer` |
 | SR | `ShiftOut` |
 | DBG | `DebugMux` |
