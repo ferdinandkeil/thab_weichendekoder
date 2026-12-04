@@ -1220,3 +1220,56 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     [Meyer digit_1; Scorzoni] (S4) without extra state for the whole command.
 - **Participants:** Prof. Keil, Claude Code session (issue #58); revised
   after the independent review of PR #59
+
+## D-046 – `DiagUart` may start in parallel with `MmReceiver`
+
+- **Date:** 2026-12-04
+- **Decision:** This replaces the start condition for the UART in D-043
+  ("only when MM is merged or dropped and the mandatory modules are done").
+  Everything else in D-043 stays: same cut-off (Sun 2026-12-06, 12:00) and
+  the same criteria with `uart=True`.
+  - **Start.** The decision on the text format of a line (text per event
+    kind, number format, line end; an entry of its own) and the catalogue
+    area UART are documentation only and may be prepared at once. The
+    implementation of `DiagUart` (issue #62) may start as soon as the
+    `Top` tests (issue #47) are committed on the `Top` branch; they reach
+    `main` only with the `Top` pull request. The `Top` tests and every
+    other part of the DCC path, including open fixes of the mandatory
+    modules, have priority over the UART; no UART work may delay them (as
+    in D-032 and D-043).
+  - **Order of merges.** Whichever of `MmReceiver` and `DiagUart` is ready
+    first is merged first. The pull request merged second must pass CI,
+    the TOP tests and the GDS and gate-level run with the configuration
+    then on `main` (with `mm=True` and `uart=True` if both are included).
+  - **Other competing resources.** Where both compete for GDS and
+    gate-level runs or for review time (of the review sessions and of the
+    human approver), MM goes first. Prof. Keil decides any conflict of
+    priority before the cut-off.
+  - **TOP tests with the UART.** The variants of the TOP test cases with
+    `uart=True` belong to the UART pull request; whoever works on #62 writes
+    them in a test session of their own.
+  - **At the cut-off.** If `DiagUart` is not merged with all criteria met by
+    12:00, it is not part of version 1: `Top` stays at `uart=False`,
+    `uio[4]` stays at the idle level 1 (D-022), an open UART pull request is
+    not merged after the cut-off, and the TOP and gate-level tests cover only
+    `uart=False`. A `diag_uart.py` that is already on `main` stays there
+    unused, like the other Soll-stage modules left out (ARCHITECTURE.md 4.4).
+  - **Accepted risk.** Including the UART changes `Top` and the submitted
+    netlist even though it reaches no coil; a late merge can force reruns of
+    the TOP, SAFE, GDS and gate-level checks shortly before the final review.
+    This is accepted; the cut-off limits it.
+- **Rationale:**
+  - Under D-043 the UART could start only after MM is merged, expected on
+    Sunday morning at the earliest. Catalogue, implementation, a separate test
+    session and a review would then probably not fit before the cut-off, so
+    the UART would be dropped by the schedule alone, not by its own state.
+  - A team member is expected to become free once the `Top` tests are done.
+    `DiagUart` touches no other module: its interface (D-021), baud rate
+    (D-022, D-025) and place in `Top` (`uart` parameter, `uio[4]`,
+    ARCHITECTURE.md 4.4) are fixed, and it is not safety relevant (D-027).
+  - Merging whichever is ready first avoids that the UART misses the cut-off
+    only because MM is late; the second pull request carries the cost of the
+    combined checks. Ranking MM first for scarce runs and review time keeps
+    the intent of D-043: the users' turnouts run on MM by default.
+- **Participants:** Prof. Keil, Claude Code session (issue #62); revised
+  after the independent review of PR #63
