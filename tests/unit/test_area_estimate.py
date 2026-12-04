@@ -7,8 +7,8 @@ Test cases: TC-AREA-01 to TC-AREA-04 (docs/test_cases.md).
 import importlib.util
 from pathlib import Path
 
-from amaranth import Module
-from amaranth.lib import data, wiring
+from amaranth import Cat, Module
+from amaranth.lib import data, enum, wiring
 from amaranth.lib.wiring import In, Out
 
 TOOL = Path(__file__).resolve().parents[2] / "tools" / "area_estimate.py"
@@ -132,7 +132,35 @@ class StructRegister(wiring.Component):
         return m
 
 
-def test_tc_area_04_struct_ports_kept():
-    """TC-AREA-04: an output with a struct shape stays a port (issue #64)."""
+def test_tc_area_04a_struct_output_kept():
+    """TC-AREA-04 (a): an output with a struct shape stays a port (issue #64)."""
     figures = area_estimate.synthesise(area_estimate.to_rtlil(StructRegister()))
+    assert figures["flip_flops"] == 5
+
+
+class Mode(enum.Enum, shape=2):
+    """Enum shape of 2 bits for TC-AREA-04 (b)."""
+
+    A = 0
+    B = 1
+    C = 2
+    D = 3
+
+
+class StructEnumInputs(wiring.Component):
+    """Test module: struct and enum inputs stored in a plain 5-bit register."""
+
+    s: In(data.StructLayout({"x": 1, "y": 2}))
+    e: In(Mode)
+    q: Out(5)
+
+    def elaborate(self, platform):
+        m = Module()
+        m.d.sync += self.q.eq(Cat(self.s.x, self.s.y, self.e))
+        return m
+
+
+def test_tc_area_04b_struct_and_enum_inputs_kept():
+    """TC-AREA-04 (b): inputs with a struct or enum shape stay ports (issue #64)."""
+    figures = area_estimate.synthesise(area_estimate.to_rtlil(StructEnumInputs()))
     assert figures["flip_flops"] == 5
