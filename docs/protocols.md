@@ -544,7 +544,7 @@ accordingly with the interface pull request (issue #11).
 | Q5 | An MM off packet (enable = 0) switches off **all** outputs of the decoder address, i.e. 4 turnouts, and its coil bits have no meaning [Meyer digit_5; Scorzoni "About the trits"]. A command for a different coil of the same address also switches the running coil off [Meyer digit_5]. How is this mapped to `AccessoryCommand`, which addresses a single turnout? | `MmReceiver` interface, Q4 | **Decided 2026-12-01 (D-014):** any off command for a turnout of the decoder's block ends the running pulse; `MmReceiver` reports an MM off packet as an off command for the first turnout of the MM address. A command for another coil replaces the running pulse (D-015) |
 | Q6 | Does a DCC deactivate command (D = 0) for one output of a pair end a running pulse on the other output of the same pair? | `CoilSequencer`, Q4 | **Decided 2026-12-01 (D-014):** yes; any off command for a turnout of the decoder's block ends the running pulse |
 | O3 | MS2 turnout numbering for DCC (offset, linear or non-linear) | `dcc_offset`, address tests | **Answered 2026-12-03 (measured):** linear, A = n + 3, the standard's user address (2.4). `dcc_offset` decided in D-033 |
-| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | **Answered 2026-12-03 (measured):** 3.4. The acceptance windows of `MmReceiver` are not decided here |
+| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | **Answered 2026-12-03 (measured):** 3.4. The acceptance windows of `MmReceiver` are decided in D-045 (`timing.py`, TC-TIME-12) |
 
 ## 7. Required captures
 
