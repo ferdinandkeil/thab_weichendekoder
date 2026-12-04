@@ -121,14 +121,14 @@ def test_tc_area_03_compare():
 
 
 class StructRegister(wiring.Component):
-    """Test module: a 3-bit input stored in both fields of a struct output."""
+    """Test module: a 5-bit input stored in the two fields of a struct output."""
 
-    d: In(3)
+    d: In(5)
     q: Out(data.StructLayout({"a": 2, "b": 3}))
 
     def elaborate(self, platform):
         m = Module()
-        m.d.sync += [self.q.a.eq(self.d), self.q.b.eq(self.d)]
+        m.d.sync += [self.q.a.eq(self.d[0:2]), self.q.b.eq(self.d[2:5])]
         return m
 
 
