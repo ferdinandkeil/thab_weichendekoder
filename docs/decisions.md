@@ -1008,7 +1008,7 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      (`LED_BLINK_MS` + 1)-th `tick_1ms` strictly after the event and goes off
      in the cycle after it. Every event restarts the light time. With
      `tick_1ms` every millisecond the LED is on for at least `LED_BLINK_MS`
-     and less than `LED_BLINK_MS` + 1 ms.
+     and at most `LED_BLINK_MS` + 1 ms.
   2. **`StatusLed` output and mode change.** `led` is a register. In mode
      `COIL` it shows `coil_active` of the previous cycle. Events are judged by
      `led_mode` in their own cycle; a change of mode does not stop a started
