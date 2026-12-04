@@ -282,9 +282,11 @@ Conventions used in this section:
   so ⌊t2⌋ − ⌊t1⌋ strobes lie between elements at t1 and t2. `ProtocolMux`
   measures the window in strobes only (ARCHITECTURE.md 4.2), so this gives the
   same result as 2000 cycles per strobe. The copies of one command are about
-  7 ms apart: the measured gap of 2.37 or 2.49 ms between two packets plus
-  about 4.5 to 4.8 ms for the packet itself (`docs/protocols.md` 2.6; 28 bits
-  of `81 F8 79` or `81 F0 71` with the measured half bits of 2.1).
+  7 ms apart: the measured 2.37 or 2.49 ms from the end bit of one copy to the
+  start bit of the next (`docs/protocols.md` 2.6; mostly the preamble of the
+  next copy, issue #45) plus about 4.5 to 4.8 ms from its start bit to its end
+  bit (28 bits of `81 F8 79` or `81 F0 71` with the measured half bits of
+  2.1).
 - **Setting.** W is the value at `repeat_window`: 10 (the default,
   `interfaces.CONFIG_DEFAULT`) unless a test case gives another.
 - **Runs.** A test case starts in the state after a reset (a new simulation),
