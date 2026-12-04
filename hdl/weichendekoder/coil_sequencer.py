@@ -99,7 +99,10 @@ class CoilSequencer(wiring.Component):
         hard_limit = Signal()
         normal_end = Signal()
         m.d.comb += [
-            hard_limit.eq(on & (on_cycles == timing.MAX_PULSE_CYCLES)),
+            # ``>=`` instead of ``==``: on_cycles never passes the limit in
+            # normal operation, but if it were ever disturbed to a larger
+            # value, the coil would still be switched off at once (S2).
+            hard_limit.eq(on & (on_cycles >= timing.MAX_PULSE_CYCLES)),
             normal_end.eq(on & self.tick_1ms & (remaining == 0)),
         ]
 
