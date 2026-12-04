@@ -882,6 +882,68 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
 
+## D-039 – DCC conformance points C1–C3 (half-bit difference, long "0" bits, sync bits after an aborted packet)
+
+- **Date:** 2026-12-04
+- **Decision:** On the three findings that a blind recalculation of the
+  catalogue against RCN-210/211/213 raised in PR #43 (C1–C3):
+  - **C1 – no difference limit for a "1":** `DccReceiver` accepts every "1"
+    whose two halves are each 52–64 µs, whatever their difference. The
+    constants `DCC_ONE_HALF_DIFF_MAX_US` and `DCC_ONE_HALF_DIFF_MAX_CYCLES`
+    are removed from `timing.py`. This replaces the first point of D-037
+    (PR #43: a difference above the limit was a `TIMING_ERR`).
+  - **C2 – whole "0" bit (deviation):** `DccReceiver` checks each half of a
+    "0" (90–10000 µs), not the sum of both halves. A "0" bit of more than
+    12000 µs in total is therefore accepted, although RCN-210 2.2 limits it
+    and RCN-211 1.2 says a signal that does not follow RCN-210 must not be
+    taken as a packet. This is a recorded deviation from RCN-210; PR #43
+    adds a test case that pins it.
+  - **C3 – sync bits after a faulty packet:** the receiver counts, in half
+    bits, the unbroken run of valid "1" halves (each 52–64 µs) that ends at
+    the current half. Any "0" half and any half outside both windows sets
+    the run to 0. The count goes on inside a started packet. A new packet
+    starts, as before, when a "0" half follows at least 20 such halves
+    (10 sync bits) and a second "0" half completes the start bit.
+    - After an **error** in a started packet the run is kept, so "1" halves
+      that the receiver had read as data still count towards the next
+      preamble (RCN-211 6). The half that caused the error counts only if
+      it is itself a valid "1" half.
+    - After a **correct** packet the run is set to the end bit only (2
+      halves), as before (RCN-211 2 item 6). So the "1" bits of a correct
+      packet's checksum never count as sync bits.
+- **Rationale:**
+  - C1: RCN-210 2.1 requires every half of 52–64 µs to be accepted; the
+    6 µs of S-9.1 tr1d are a minimum the decoder must accept, not a rule to
+    reject. The limit gives no S4 benefit: it could only reject a "1"
+    whose two halves were both already inside 52–64 µs, and no MM phase
+    (13, 26, 91, 182 µs, `docs/protocols.md` 3.1) lies in that window.
+    Against other signals S4 rests on the preamble of at least 10 sync
+    bits, the packet structure and the checksum, not on this limit. Dropping the limit also makes
+    the receiver more robust on real hardware: the MS2 already shows up to
+    3 µs difference at the track (`docs/protocols.md` 2.1), and a delay
+    asymmetry of the optocoupler adds about twice that asymmetry, which is
+    not measured yet (M4). It also saves area.
+  - C2: a correct check needs a second counter over both halves (about 14
+    flip-flops). Shortening each half to 6000 µs is not possible, because
+    RCN-210 allows asymmetric stretched halves of up to 9898 µs. S4 is not
+    affected: a long "0" is still a "0", so no decoded bit, no byte and
+    no checksum changes; a command still needs a complete packet with a
+    correct checksum. The MS2 does not stretch "0" bits: all measured "0"
+    halves are 99.5–100.4 µs (`docs/protocols.md` 2.1).
+  - C3: RCN-211 6 requires that after an error (wrong separator, missing
+    end bit, wrong checksum) the next sync bits are recognised as a new
+    packet. Without C3 a packet with 17 sync bits that directly follows an
+    aborted packet is lost. The MS2 sends 19–21 sync bits, which is only
+    just enough in the worst case (19 − 9 = 10). Every half that counts
+    was a valid "1" on the track, so the receiver treats it as it treats
+    any preamble in the search state. One consequence: after a packet
+    with a wrong checksum, its trailing "1" bits and its end bit count, so
+    a following packet can start after fewer than 10 sync bits of its own.
+    Such a packet still needs its own correct checksum, so S4 is not
+    affected. Keeping the count costs no extra register.
+- **Participants:** Prof. Keil, Claude Code session (issues #39, #48);
+  findings by mDuckLab's sessions (Claude, Gemini)
+
 ## D-040 – `AddressFilter` with a registered output
 
 - **Date:** 2026-12-04
