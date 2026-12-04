@@ -29,12 +29,13 @@ def test_tc_time_01_clock_and_ticks():
 
 
 def test_tc_time_02_dcc():
-    """TC-TIME-02: RCN-210 5, S-9.1 Table 2.1, RCN-211 2, S-9.2."""
+    """TC-TIME-02: RCN-210 5, S-9.1 Table 2.1, RCN-211 2, S-9.2; D-039."""
     assert (T.DCC_ONE_HALF_MIN_US, T.DCC_ONE_HALF_MAX_US) == (52, 64)
-    assert T.DCC_ONE_HALF_DIFF_MAX_US == 6
+    # D-039: no limit for the difference of the two halves of a "1".
+    assert not hasattr(T, "DCC_ONE_HALF_DIFF_MAX_US")
+    assert not hasattr(T, "DCC_ONE_HALF_DIFF_MAX_CYCLES")
     assert (T.DCC_ZERO_HALF_MIN_US, T.DCC_ZERO_HALF_MAX_US) == (90, 10_000)
     assert (T.DCC_ONE_HALF_MIN_CYCLES, T.DCC_ONE_HALF_MAX_CYCLES) == (104, 128)
-    assert T.DCC_ONE_HALF_DIFF_MAX_CYCLES == 12
     assert T.DCC_ZERO_HALF_MIN_CYCLES == 180
     assert T.DCC_SYNC_BITS_MIN == 10
 

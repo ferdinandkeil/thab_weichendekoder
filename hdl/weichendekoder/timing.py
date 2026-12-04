@@ -23,12 +23,10 @@ __all__ = [
     "TICK_1MS_TICKS_1US",
     "DCC_ONE_HALF_MIN_US",
     "DCC_ONE_HALF_MAX_US",
-    "DCC_ONE_HALF_DIFF_MAX_US",
     "DCC_ZERO_HALF_MIN_US",
     "DCC_ZERO_HALF_MAX_US",
     "DCC_ONE_HALF_MIN_CYCLES",
     "DCC_ONE_HALF_MAX_CYCLES",
-    "DCC_ONE_HALF_DIFF_MAX_CYCLES",
     "DCC_ZERO_HALF_MIN_CYCLES",
     "DCC_SYNC_BITS_MIN",
     "MM_SOLENOID_PULSE_US",
@@ -96,8 +94,8 @@ TICK_1MS_TICKS_1US = 1000
 DCC_ONE_HALF_MIN_US = 52
 #: "1" half bit, longest accepted [RCN-210 5; S-9.1 Table 2.1 tr1].
 DCC_ONE_HALF_MAX_US = 64
-#: Largest accepted difference between the two halves of a "1" [S-9.1 Table 2.1 tr1d].
-DCC_ONE_HALF_DIFF_MAX_US = 6
+# No limit for the difference between the two halves of a "1": RCN-210 2.1
+# requires accepting every half of 52–64 µs (D-039).
 #: "0" half bit, shortest accepted [RCN-210 5; S-9.1 Table 2.1 tr0].
 DCC_ZERO_HALF_MIN_US = 90
 #: "0" half bit, longest accepted, including stretched zeros
@@ -106,7 +104,6 @@ DCC_ZERO_HALF_MAX_US = 10_000
 
 DCC_ONE_HALF_MIN_CYCLES = us_to_cycles(DCC_ONE_HALF_MIN_US)
 DCC_ONE_HALF_MAX_CYCLES = us_to_cycles(DCC_ONE_HALF_MAX_US)
-DCC_ONE_HALF_DIFF_MAX_CYCLES = us_to_cycles(DCC_ONE_HALF_DIFF_MAX_US)
 DCC_ZERO_HALF_MIN_CYCLES = us_to_cycles(DCC_ZERO_HALF_MIN_US)
 
 #: Fewest sync bits that start a packet. A decoder must accept ≥ 12 and must
