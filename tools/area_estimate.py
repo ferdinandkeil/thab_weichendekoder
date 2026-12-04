@@ -35,8 +35,8 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "hdl"))
 
 from amaranth.back import rtlil  # noqa: E402
-from amaranth.hdl import Signal, Value  # noqa: E402
-from amaranth.lib import data, wiring  # noqa: E402
+from amaranth.hdl import Signal, Value, ValueCastable  # noqa: E402
+from amaranth.lib import wiring  # noqa: E402
 
 import weichendekoder  # noqa: E402
 
@@ -66,10 +66,12 @@ def to_rtlil(component):
     ``always_ready`` streams cannot be a port of a stand-alone netlist. A
     port with a struct shape (a ``data.View``) is the signal it wraps; it is
     a port too, or the logic that drives it would be removed (issue #64).
+    The same holds for every other view of a signal (an enum shape, for
+    example), so every ``ValueCastable`` port is cast to its signal.
     """
     ports = []
     for _, _, value in component.signature.flatten(component):
-        if isinstance(value, data.View):
+        if isinstance(value, ValueCastable):
             value = Value.cast(value)
         if isinstance(value, Signal):
             ports.append(value)
