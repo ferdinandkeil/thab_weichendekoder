@@ -308,6 +308,12 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
 - **Cause of a transfer.** A transfer has a cause in cycle *c* if (a) *c* is
   the first cycle in which reset is no longer active, (b) `tick_1ms` = 1 in
   cycle *c*, or (c) `coils` in cycle *c* differs from the latched word.
+  Several causes in the same cycle start one transfer together and get one
+  latch pulse (D-041 item 1 concerns a tick during a running transfer).
+- **Reset.** From the first cycle with reset active until the first latch
+  pulse after its release, the latched word counts as 0 for the `direct`
+  rule (D-041 item 3); during reset `sr_clk` = 0 and `sr_latch` = 0. The
+  release of reset counts like a latch pulse for the 16-edge rule.
 - **Waveform rules** (checked in every case): outside a transfer `sr_clk` = 0
   and `sr_latch` = 0; every phase of `sr_clk` lasts at least P cycles;
   `sr_data` in a cycle with a rising edge of `sr_clk` equals `sr_data` of the
@@ -315,6 +321,16 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
   is 1 for exactly one cycle, with `sr_clk` = 0 in that cycle; between two
   latch pulses, and between the release of reset and the first latch pulse,
   there are exactly 16 rising edges of `sr_clk`.
+- **Observation** (agreed with Prof. Keil on 2026-12-04, issue #52):
+  "outside a transfer `sr_clk` = 0 and `sr_latch` = 0" is checked as: no
+  rising edge of `sr_clk` after the last latch pulse, and both 0 in the last
+  cycle; every trace ends with a quiet tail of at least 2 · M cycles without
+  a cause. A cause "with no transfer running" is placed only after at least
+  2 · M cycles without any cause, rising edge of `sr_clk` or latch pulse.
+  "Exactly one / two latch pulses" are counted from the cause to the end of
+  such a quiet tail. In TC-SR-10 a latch pulse "follows" a tick if it lies
+  strictly after it, and "the M cycles before its latch pulse" at cycle ℓ
+  are ℓ − M … ℓ − 1.
 - **`direct` rule** (checked in every case): `direct` equals bits 3–0 of the
   latched word in every cycle; so it changes only in a cycle with a rising
   edge of `sr_latch` (D-023, S1).
@@ -331,6 +347,7 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
 | TC-SR-08 | A tick during a transfer is not lost (D-041) | A transfer started in cycle *c* by a change of `coils` (0 → 0x0040, then constant); `tick_1ms` = 1 in cycle *c* + *d*, *d* = 1 … M − 1 (one run per *d*) | Exactly two latch pulses: the first at the latest in cycle *c* + M − 1, the second after it and at the latest in cycle *c* + *d* + 2 · M − 1; both latch 0x0040 | D-041 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-09 | No transfer without cause (D-041) | After the first transfer: `coils` constant, `tick_1ms` = 0 for 10 000 cycles | No rising edge of `sr_clk` and no latch pulse; `direct` unchanged | D-041 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-10 | S1, D-023 over random sequences | Fixed seeds; at least 20 runs of 5 000 cycles: `coils` changes at random cycles to random 16-bit words (also words with several bits, `ShiftOut` must transfer any word), `tick_1ms` at random cycles (probability 1/500 per cycle) | The waveform and `direct` rules hold; every latched word equals `coils` of one cycle in the M cycles before its latch pulse; after every tick a latch pulse follows at the latest 2 · M − 1 cycles later; whenever `coils` has been constant for 2 · M cycles, the latched word equals `coils` | the rules of TC-SR-01 to -09 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-11 | Safe state after reset (S3) | (a) A word with coil 0 on latched, then reset for 3 cycles between transfers, then released with `coils` = 0; (b) the same with the reset in the middle of a transfer (after 8 rising edges of `sr_clk`) and `coils` unchanged after release; (c) TC-SR-10 style random run of 5 000 cycles with reset applied at 20 random cycles for 1–5 cycles each | In every case and every cycle: `direct` = 0 from the first reset cycle until the first latch pulse after the release; `sr_clk` = 0 and `sr_latch` = 0 during reset; after the release all waveform rules and the `direct` rule hold, and the first latch pulse after the release comes at the latest M − 1 cycles after it with the latched word = `coils` of the release cycle | ARCHITECTURE.md 4.1, 6.1 (S3); D-008; D-041 item 3; review of PR #61 (m1) | open |
 
 ### AREA – Local size estimate
 

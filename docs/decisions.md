@@ -1004,7 +1004,9 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 - **Decision:** In addition to D-023:
   1. A `tick_1ms` during a running transfer is remembered and starts
      another transfer right after it, so every tick gets a latch pulse of
-     its own.
+     its own. A tick in the same cycle as another cause (when no
+     transfer is running) starts that transfer together with it and shares
+     its latch pulse.
   2. While `coils` stays constant there is exactly one latch pulse per tick
      and none in between; a transfer needs a cause (reset release, tick, or
      `coils` different from the latched word).
