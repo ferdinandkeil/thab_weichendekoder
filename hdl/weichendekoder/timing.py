@@ -33,6 +33,22 @@ __all__ = [
     "MM_LOCO_PULSE_US",
     "MM_SHORT_HIGH_EIGHTHS",
     "MM_LONG_HIGH_EIGHTHS",
+    "MM_PERIOD_MIN_US",
+    "MM_PERIOD_MAX_US",
+    "MM_SHORT_PART_MIN_US",
+    "MM_SHORT_PART_MAX_US",
+    "MM_LONG_PART_MIN_US",
+    "MM_LONG_PART_MAX_US",
+    "MM_PAUSE_MIN_US",
+    "MM_COPY_GAP_MAX_US",
+    "MM_PERIOD_MIN_CYCLES",
+    "MM_PERIOD_MAX_CYCLES",
+    "MM_SHORT_PART_MIN_CYCLES",
+    "MM_SHORT_PART_MAX_CYCLES",
+    "MM_LONG_PART_MIN_CYCLES",
+    "MM_LONG_PART_MAX_CYCLES",
+    "MM_PAUSE_MIN_CYCLES",
+    "MM_COPY_GAP_MAX_CYCLES",
     "CONFIG_TIME_STEP_MS",
     "PULSE_MS_DEFAULT",
     "PULSE_MS_MIN",
@@ -114,7 +130,6 @@ DCC_SYNC_BITS_MIN = 10
 
 # --------------------------------------------------------------------------
 # MM nominal values, secondary sources (docs/protocols.md 3.1)
-# Acceptance windows follow with the MM decision on Thu 03.12. (O4, M8).
 # --------------------------------------------------------------------------
 
 #: Duration of one pulse in solenoid packets [Scorzoni Definitions].
@@ -125,6 +140,48 @@ MM_LOCO_PULSE_US = 208
 MM_SHORT_HIGH_EIGHTHS = 1
 #: High time of a long pulse in eighths of the pulse duration [Scorzoni Definitions].
 MM_LONG_HIGH_EIGHTHS = 7
+
+
+# --------------------------------------------------------------------------
+# MM acceptance windows for solenoid packets (D-045; measured values in
+# docs/protocols.md 3.4, other signals on the track in section 4)
+#
+# A pulse starts when the track leaves its rest level (the level held during
+# the pause before the packet) and ends when it leaves it again; its "parts"
+# are the time away from the rest level and the time back at it. Polarity
+# does not matter (D-045).
+# --------------------------------------------------------------------------
+
+#: Pulse period, start to start of consecutive pulses of one packet. Measured
+#: 103.44–103.94 µs; MM locomotive pulses (about 208 µs) are outside.
+MM_PERIOD_MIN_US = 94
+MM_PERIOD_MAX_US = 114
+#: The shorter part of a pulse (the part away from rest of a short pulse, the
+#: part back at rest of a long one). Measured about 13 µs. The lower limit
+#: rejects the 3.8 µs pulses of section 4; the upper limit rejects mfx and DCC
+#: halves (≥ 48.6 µs).
+MM_SHORT_PART_MIN_US = 6
+MM_SHORT_PART_MAX_US = 39
+#: The longer part of a pulse, derived from the two windows above; used for
+#: the last pulse of a packet, whose period is not known. Measured about 90.7 µs.
+MM_LONG_PART_MIN_US = MM_PERIOD_MIN_US - MM_SHORT_PART_MAX_US
+MM_LONG_PART_MAX_US = MM_PERIOD_MAX_US - MM_SHORT_PART_MIN_US
+#: A packet ends when no pulse starts for this long after the start of its
+#: 18th pulse. Measured: the next pulse starts 849.5 µs or later after it.
+MM_PAUSE_MIN_US = 300
+#: Longest time from the start of the 18th pulse of a packet to the start of
+#: the first pulse of its copy. Measured 849.5–850.8 µs (t1) and
+#: 1597.5–1598.8 µs between double packets (t2).
+MM_COPY_GAP_MAX_US = 3000
+
+MM_PERIOD_MIN_CYCLES = us_to_cycles(MM_PERIOD_MIN_US)
+MM_PERIOD_MAX_CYCLES = us_to_cycles(MM_PERIOD_MAX_US)
+MM_SHORT_PART_MIN_CYCLES = us_to_cycles(MM_SHORT_PART_MIN_US)
+MM_SHORT_PART_MAX_CYCLES = us_to_cycles(MM_SHORT_PART_MAX_US)
+MM_LONG_PART_MIN_CYCLES = us_to_cycles(MM_LONG_PART_MIN_US)
+MM_LONG_PART_MAX_CYCLES = us_to_cycles(MM_LONG_PART_MAX_US)
+MM_PAUSE_MIN_CYCLES = us_to_cycles(MM_PAUSE_MIN_US)
+MM_COPY_GAP_MAX_CYCLES = us_to_cycles(MM_COPY_GAP_MAX_US)
 
 
 # --------------------------------------------------------------------------

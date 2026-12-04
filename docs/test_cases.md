@@ -101,6 +101,7 @@ the expected values from `interfaces.py` itself.
 | TC-TIME-09 | Status LED | `LED_BLINK_MS` | 200 ms | D-020 | `tests/unit/test_timing.py` (unit) |
 | TC-TIME-10 | Derived values are exact | Import `timing.py` with `F_CLK_HZ` = 1.5 MHz, where 1 µs is not a whole number of clock cycles | The import fails with an error instead of rounding | ARCHITECTURE.md 4.2 | `tests/unit/test_timing.py` (unit) |
 | TC-TIME-11 | Shift register timing (S1, S2, S3) | `SR_CLK_PHASE_CYCLES`, `SR_TRANSFER_CYCLES_MAX`, `SR_REFRESH_MS` | 1 cycle per `sr_clk` phase (1 MHz shift clock); one transfer takes at most 34 cycles (17 µs): 16 bits × 2 phases + latch + snapshot; refresh every 1 ms, shorter than the 5 ms watchdog timeout | D-023 | `tests/unit/test_timing.py` (unit) |
+| TC-TIME-12 | MM acceptance windows | MM window constants | Period 94–114 µs (188–228 cycles); shorter part 6–39 µs (12–78 cycles); longer part 55–108 µs (110–216 cycles); pause ≥ 300 µs (600 cycles); copy gap ≤ 3000 µs (6000 cycles). Consistency: the measured values of `docs/protocols.md` 3.4 (period 103.44–103.94 µs, short part 12.78–13.15 µs, long part 90.52–90.94 µs, next pulse 849.5 µs or more after the 18th) are inside; the MM locomotive period (204.19 µs and more), the shortest mfx/DCC interval (48.6 µs) as shorter part and the 3.8 µs pulse are outside | D-045; `docs/protocols.md` 3.4, 4 (measured) | `tests/unit/test_timing.py` (unit) |
 
 ### SYNC – `InputSync`
 

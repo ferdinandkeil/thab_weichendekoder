@@ -121,3 +121,27 @@ def test_tc_time_11_shift_register():
     assert T.SR_REFRESH_MS == 1
     watchdog_timeout_ms = 5  # board requirement, D-023
     assert T.SR_REFRESH_MS + 34 / 2_000 < watchdog_timeout_ms
+
+
+def test_tc_time_12_mm_windows():
+    """TC-TIME-12: MM acceptance windows (D-045; protocols.md 3.4, 4)."""
+    assert (T.MM_PERIOD_MIN_US, T.MM_PERIOD_MAX_US) == (94, 114)
+    assert (T.MM_SHORT_PART_MIN_US, T.MM_SHORT_PART_MAX_US) == (6, 39)
+    assert (T.MM_LONG_PART_MIN_US, T.MM_LONG_PART_MAX_US) == (55, 108)
+    assert T.MM_PAUSE_MIN_US == 300
+    assert T.MM_COPY_GAP_MAX_US == 3000
+    assert (T.MM_PERIOD_MIN_CYCLES, T.MM_PERIOD_MAX_CYCLES) == (188, 228)
+    assert (T.MM_SHORT_PART_MIN_CYCLES, T.MM_SHORT_PART_MAX_CYCLES) == (12, 78)
+    assert (T.MM_LONG_PART_MIN_CYCLES, T.MM_LONG_PART_MAX_CYCLES) == (110, 216)
+    assert T.MM_PAUSE_MIN_CYCLES == 600
+    assert T.MM_COPY_GAP_MAX_CYCLES == 6000
+    # Measured MS2 values (protocols.md 3.4) are inside the windows.
+    assert T.MM_PERIOD_MIN_US <= 103.44 and 103.94 <= T.MM_PERIOD_MAX_US
+    assert T.MM_SHORT_PART_MIN_US <= 12.78 and 13.15 <= T.MM_SHORT_PART_MAX_US
+    assert T.MM_LONG_PART_MIN_US <= 90.52 and 90.94 <= T.MM_LONG_PART_MAX_US
+    assert T.MM_PAUSE_MIN_US < 849.5 <= T.MM_COPY_GAP_MAX_US
+    assert 1598.8 <= T.MM_COPY_GAP_MAX_US
+    # Other signals on the track (protocols.md 3.4, 4) are outside.
+    assert 204.19 > T.MM_PERIOD_MAX_US
+    assert 48.6 > T.MM_SHORT_PART_MAX_US
+    assert 3.8 < T.MM_SHORT_PART_MIN_US
