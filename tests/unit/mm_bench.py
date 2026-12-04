@@ -541,16 +541,12 @@ class Expect:
         lo = p.s18 + PAUSE
         self.errors.append((I.DiagKind.CHECKSUM_ERR, lo, lo + LATENCY, label))
 
-    def error(self, p: Packet, kind, certain: int, bits: int, label: str,
-              timeout: bool = False) -> None:
+    def error(self, p: Packet, kind, judged: int, bits: int, label: str) -> None:
         """An error in a started packet, at most 4 cycles after the cycle in
-        which it is certain. For a fault found by a missing change
-        (``timeout``) the catalogue counts the cycle after the last allowed
-        one (s_k + PERIOD_MAX + 1); the cycle before it is accepted too,
-        because the level of the last allowed cycle already shows the fault."""
-        lo = certain - 1 if timeout else certain
-        self.spans.append((p.s1, certain + LATENCY, bits, label))
-        self.errors.append((kind, lo, certain + LATENCY, label))
+        which the pulse that shows the fault is judged ("Started packet with
+        an error"), with ``bits`` ``bit`` strobes from s1 on."""
+        self.spans.append((p.s1, judged + LATENCY, bits, label))
+        self.errors.append((kind, judged, judged + LATENCY, label))
 
     def silent(self, first: int, last: int, label: str) -> None:
         self.quiet.append((first, last, label))
@@ -708,7 +704,7 @@ def _types_positions(types) -> tuple | None:
 def _decode(R, j, rest):
     """Decode a packet whose pulse 1 is run ``j``. Returns
     ("valid", next run index, s18, types) or ("fail", next run index,
-    cycle in which the failure is certain, None). The next run index is
+    cycle in which the failing pulse is judged, None). The next run index is
     the run in which the receiver looks for a new rest."""
     types = []
     s18 = None
@@ -719,13 +715,15 @@ def _decode(R, j, rest):
         assert lv != rest
         if k < 18:
             if a < SHORT_MIN or SHORT_MAX < a < LONG18_MIN:
-                return "fail", j + 1, s + a, None
+                # a pulse k < 18 is judged when complete ("Started packet with an error")
+                p = a + R[j + 1][2]
+                if p > PERIOD_MAX:
+                    return "fail", j + 1, s + PERIOD_MAX + 1, None
+                return "fail", j + 2, s + p, None
             if a > LONG18_MAX:
                 return "fail", j, s + LONG18_MAX + 1, None
             kind = SHORT if a <= SHORT_MAX else LONG
             types.append(kind)
-            if kind == SHORT and k % 2 == 0 and _pair_invalid(types, k):
-                return "fail", j + 1, s + a, None  # known when the track returns
             b = R[j + 1][2]
             p = a + b
             if kind == SHORT:
@@ -737,7 +735,7 @@ def _decode(R, j, rest):
             if p < lo:
                 return "fail", j + 2, s + p, None
             if k % 2 == 0 and _pair_invalid(types, k):
-                return "fail", j + 2, s + p, None  # a long pulse is known at the next start
+                return "fail", j + 2, s + p, None  # judged when complete, at the next start
             j += 2
         else:
             s18 = s

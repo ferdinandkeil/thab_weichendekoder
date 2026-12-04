@@ -421,25 +421,15 @@ WINDOW_CASES = [
 ]
 
 
-def fault_cycle(variant, kind, value, sk):
-    """Cycle in which the fault of a case outside the windows is certain,
-    and whether it is found by a missing change (see ``Expect.error``).
-
-    * period 187: pulse k + 1 starts in s_k + 187;
-    * period 229: no pulse start up to s_k + 228, certain in s_k + 229
-      (catalogue);
-    * short away part 15 or 79: the track returns in s_k + 15 or s_k + 79; a
-      pulse with an away part below 16 or of 79–109 cycles can be neither
-      short nor long (a long pulse has an away part of at least 188 − 78);
-    * long back part 15: the next pulse starts in s_k + 207 (back part 15);
-    * long back part 79: no pulse start up to s_k + 206, certain in
-      s_k + 207.
-    """
+def judged_cycle(variant, value, sk):
+    """Cycle in which pulse k of a case outside the windows is judged: a
+    pulse k < 18 when it is complete, at s_k+1, or at s_k +
+    ``MM_PERIOD_MAX_CYCLES`` + 1 if no pulse has started by then ("Started
+    packet with an error"). Period 187: s_k + 187; period 229: s_k + 229;
+    every part case keeps the period 207: s_k + 207."""
     if variant == "period":
-        return sk + value, value > T.MM_PERIOD_MAX_CYCLES
-    if kind == S:
-        return sk + value, False
-    return sk + N, value > T.MM_SHORT_PART_MAX_CYCLES
+        return sk + min(value, T.MM_PERIOD_MAX_CYCLES + 1)
+    return sk + N
 
 
 @POLARITY
@@ -462,11 +452,11 @@ def test_tc_mm_08abcd_window_limits(k, variant, kind, value, inside, invert):
         assert apply_pair_rule(exp, packets) == 4
     else:
         p1 = packets[0]
-        certain, timeout = fault_cycle(variant, kind, value, p1.s(k))
+        judged = judged_cycle(variant, value, p1.s(k))
         if k == 1:
             exp.silent(p1.s1, packets[1].s1 - 1, "packet 1")
         else:
-            exp.error(p1, TIMING_ERR, certain, (k - 1) // 2, "packet 1", timeout=timeout)
+            exp.error(p1, TIMING_ERR, judged, (k - 1) // 2, "packet 1")
         assert apply_pair_rule(exp, packets[1:], "after packet 1: ") == 3
     check(run(track, invert), exp)
 
@@ -494,13 +484,10 @@ def test_tc_mm_08ef_pulse_18(kind, away, inside, invert):
         assert apply_pair_rule(exp, packets) == 4
     else:
         p1 = packets[0]
-        if away > T.MM_LONG_PART_MAX_CYCLES:
-            # still away in s18 + 212: certain in s18 + 213
-            certain, timeout = p1.s18 + T.MM_LONG_PART_MAX_CYCLES + 1, True
-        else:
-            # back at rest in s18 + away: neither short (16–78) nor long (110–212)
-            certain, timeout = p1.s18 + away, False
-        exp.error(p1, TIMING_ERR, certain, 8, "packet 1", timeout=timeout)
+        # pulse 18 is judged when its away part ends, or at
+        # s18 + MM_LONG_PART_MAX_CYCLES + 1 if it has not ended by then
+        judged = p1.s18 + min(away, T.MM_LONG_PART_MAX_CYCLES + 1)
+        exp.error(p1, TIMING_ERR, judged, 8, "packet 1")
         assert apply_pair_rule(exp, packets[1:], "after packet 1: ") == 3
     check(run(track, invert), exp)
 
@@ -524,16 +511,16 @@ def test_tc_mm_09ab_invalid_position(case, invert):
         types[2:4] = [S, L]
         packets = track.command(POS_09, first_types=types)
         p1 = packets[0]
-        # pulse 4 is long once pulse 5 starts with a valid back part
-        certain, bits = p1.s(5), 1
+        # pulse 4 (long) is judged when complete, at s5
+        judged, bits = p1.s(5), 1
     else:
         types[10:12] = [L, S]
         packets = track.command(POS_09, first_types=types)
         p1 = packets[0]
-        # pulse 12 is short once the track returns after its away part
-        certain, bits = p1.s(12) + B.NOM_SHORT_AWAY, 5
+        # pulse 12 (short) is judged when complete, at s13
+        judged, bits = p1.s(13), 5
     exp = Expect()
-    exp.error(p1, FRAMING_ERR, certain, bits, "packet 1")
+    exp.error(p1, FRAMING_ERR, judged, bits, "packet 1")
     assert apply_pair_rule(exp, packets[1:], "after packet 1: ") == 3
     check(run(track, invert), exp)
 
@@ -541,9 +528,9 @@ def test_tc_mm_09ab_invalid_position(case, invert):
 @POLARITY
 def test_tc_mm_09c_cut_packet(invert):
     """TC-MM-09 (c): packet 1 cut after 10 pulses (rest follows):
-    ``TIMING_ERR`` (period of pulse 10 above the window, certain in
-    s10 + ``MM_PERIOD_MAX_CYCLES`` + 1) with 5 ``bit``. Packets 2–8 per the
-    pair rule (3 commands)."""
+    ``TIMING_ERR`` (pulse 10 judged at s10 + ``MM_PERIOD_MAX_CYCLES`` + 1)
+    with 4 ``bit`` (pulse 10 is never complete). Packets 2–8 per the pair
+    rule (3 commands)."""
     track = MmTrack()
     p1 = track.packet(POS_09, count=10)
     nominal_s18 = p1.s1 + 17 * N
@@ -553,7 +540,7 @@ def test_tc_mm_09c_cut_packet(invert):
         rest.append(track.packet(POS_09, start=s1))
         s1 = rest[-1].s18 + (B.T2 if i % 2 == 0 else B.T1)
     exp = Expect()
-    exp.error(p1, TIMING_ERR, p1.s(10) + T.MM_PERIOD_MAX_CYCLES + 1, 5, "packet 1", timeout=True)
+    exp.error(p1, TIMING_ERR, p1.s(10) + T.MM_PERIOD_MAX_CYCLES + 1, 4, "packet 1")
     assert apply_pair_rule(exp, rest, "after packet 1: ") == 3
     check(run(track, invert), exp)
 
@@ -600,14 +587,18 @@ def test_tc_mm_11a_disabled(invert):
 @POLARITY
 def test_tc_mm_11b_disabled_during_packet_3(invert):
     """TC-MM-11 (b): ``mm_enable`` = 0 for 100 c during packet 3: one command
-    from packets 1–2; no output while 0 and none for packet 3; packets 4–8
-    give 2 commands (pairs 4–5, 6–7)."""
+    from packets 1–2; for packet 3 only the ``bit`` strobes of the positions
+    judged before ``mm_enable`` goes to 0 (1–4), no output from then on;
+    packets 4–8 give 2 commands (pairs 4–5, 6–7)."""
     track = MmTrack()
     packets = track.command(POS_A)
     off = packets[2].s(9) + 50
     exp = Expect()
     assert apply_pair_rule(exp, packets[:2]) == 1
-    exp.silent(packets[2].s1, packets[3].s1 - 1, "packet 3")
+    # Positions 1-4 of packet 3 are judged before mm_enable falls (pulse 8
+    # at s9); their bit strobes are expected, nothing else for packet 3.
+    exp.spans.append((packets[2].s1, off - 1, 4, "packet 3 before mm_enable = 0"))
+    exp.silent(off, packets[3].s1 - 1, "packet 3 from mm_enable = 0")
     assert apply_pair_rule(exp, packets[3:], "after packet 3: ") == 2
     check(run(track, invert, enable=[(off, 0), (off + 100, 1)]), exp)
 
@@ -620,13 +611,18 @@ def test_tc_mm_11b_disabled_during_packet_3(invert):
 @POLARITY
 def test_tc_mm_12a_reset_during_packet_2(invert):
     """TC-MM-12 (a): reset for 5 cycles in the middle of packet 2: no output
-    during the reset and none for packet 2 (packet 1 is forgotten); packets
-    3–8 give 3 commands."""
+    during the reset and for packet 2 only the ``bit`` strobes of the
+    positions judged before the reset (1–4), none for the rest of packet 2
+    (packet 1 is forgotten);
+    packets 3–8 give 3 commands."""
     track = MmTrack()
     packets = track.command(POS_A)
     at = packets[1].s(9) + 50
     exp = Expect()
     assert apply_pair_rule(exp, packets[:1]) == 0
+    # Positions 1-4 of packet 2 are judged before the reset (pulse 8 at
+    # s9); their bit strobes are expected, nothing else for packet 2.
+    exp.spans.append((packets[1].s1, at - 1, 4, "packet 2 before the reset"))
     exp.silent(at, packets[2].s1 - 1, "reset and packet 2")
     assert apply_pair_rule(exp, packets[2:], "after packet 2: ") == 3
     check(run(track, invert, reset=[(at, 1), (at + 5, 0)]), exp)
