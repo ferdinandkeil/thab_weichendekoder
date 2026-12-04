@@ -974,3 +974,26 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     affected. Keeping the count costs no extra register.
 - **Participants:** Prof. Keil, Claude Code session (issues #39, #48);
   findings by mDuckLab's sessions (Claude, Gemini)
+
+## D-040 – `AddressFilter` with a registered output
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - `AddressFilter` offers the local command for a command in cycle *c* in
+    cycle *c* + 1 (one register stage at the output). After reset no
+    element is offered; a command offered while reset is active is dropped.
+  - The block test uses all 11 bits of `turnout`: a command is for the block
+    if `turnout` // 8 = `block`. Turnouts 512–2047 therefore belong to no
+    block (`block` has 6 bits).
+  - `block` is taken in the cycle of the command.
+  - A command with `all_off` = 1 is forwarded for every block (D-012) with
+    `index`, `position` and `activate` = 0, whatever its other fields hold.
+- **Rationale:** The specification left the latency open. A register keeps
+  the combinational path from the track input through `DccReceiver`,
+  `ProtocolMux` and `StatusLed` short and gives `CoilSequencer` a clean,
+  registered input; the cost is about 7 flip-flops (`valid` and the 6
+  payload bits). Comparing all bits of
+  `turnout` prevents a turnout of 512 or more from aliasing into a block
+  (S1, S4). Clearing the other fields with `all_off` follows the
+  `LocalCommand` contract.
+- **Participants:** Prof. Keil, Claude Code session (issue #50)

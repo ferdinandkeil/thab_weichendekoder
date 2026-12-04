@@ -36,7 +36,7 @@ Each test case has:
 | DCC | `DccReceiver` |
 | MM | `MmReceiver` (only if included) |
 | MUX | `ProtocolMux` |
-| ADDR | `AddressFilter` |
+| AF | `AddressFilter` |
 | COIL | `CoilSequencer` |
 | SR | `ShiftOut` |
 | DBG | `DebugMux` |
@@ -262,6 +262,32 @@ numbers from `timing.py` and `interfaces.py`.
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
 | TC-LED-01 | `StatusLed` is in the command path and must not change commands (S1, S4) | In each of the four LED modes, a sequence of commands on `cmd_in` with all field values, including `all_off`, and gaps of 0 and more cycles | `cmd_out` carries the identical payload with `valid` in the same clock cycle, for every element | ARCHITECTURE.md 5.2; D-025 | open: test follows with `StatusLed` |
+
+### AF – `AddressFilter`
+
+Counting convention: a command is "in cycle *c*" if its element on `cmd` has
+`valid` = 1 in cycle *c*; an output "is offered in cycle *n*" if `local.valid`
+= 1 in cycle *n* (in an Amaranth testbench: the value read before the *n*-th
+`tick()`, as in area TICK). The block of a turnout is `turnout` // 8, its
+index `turnout` mod 8 (ARCHITECTURE.md 5.2). A command "for the block" has
+`turnout` // 8 = `block`; `turnout` has 11 bits, so turnouts 512–2047 belong to
+no block (`block` ≤ 63). The expected `local` element for a command in cycle
+*c* is offered in cycle *c* + 1 (D-040). Unless a case says otherwise,
+`block` is constant, `proto` = DCC, and between commands `cmd.valid` = 0 with
+a payload that differs from every command of the case. Tests take all numbers
+from `interfaces.py`.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-AF-01 | Function: forward commands for the block | For `block` = 0, 1, 37 and 63: one command for each of the 8 turnouts of the block, each with the 4 combinations of (`position`, `activate`), `all_off` = 0, one command every 3 cycles | For each command in cycle *c* exactly one `local` element, offered in cycle *c* + 1: `index` = `turnout` mod 8, `position` and `activate` unchanged, `all_off` = 0; no other element | ARCHITECTURE.md 5.2; `interfaces.ADDRESS_FILTER`, `LocalCommand`; D-040 | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-02 | S1, S4: no command for another block | For `block` = 0, 1, 37 and 63: activate and off commands for the turnouts directly below and above the block (8 · `block` − 1 if ≥ 0, 8 · `block` + 8), for 8 · ((`block` + 1) mod 64) + `index` for every index, and for turnouts 512 + 8 · `block`, 1024 + 8 · `block`, 1536 + 8 · `block` + 7 and 2047 (same low bits as the block, but outside 0–511) | No `local` element at all | ARCHITECTURE.md 5.2; D-014 (an off command only acts on the decoder's own block); S1, S4 | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-03 | D-012: `all_off` is forwarded for every block | For `block` = 0 and 63: commands with `all_off` = 1 and (a) `turnout`, `position`, `activate` = 0, as the receivers send it; (b) `turnout` = 2047, `position` = 1, `activate` = 1 (fields that the contract does not allow, to show that they do not matter) | For each command in cycle *c* exactly one `local` element in cycle *c* + 1 with `all_off` = 1 and `index`, `position`, `activate` = 0 | D-012; `LocalCommand` docstring (with `all_off` = 1 the other fields are 0); D-040 | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-04 | `proto` does not matter | The commands of TC-AF-01 (for `block` = 1) and TC-AF-02 (for `block` = 1) once with `proto` = DCC and once with `proto` = MM | Identical `local` output for both values of `proto` | ARCHITECTURE.md 5.2 (`LocalCommand` has no `proto`) | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-05 | Commands in consecutive cycles | `block` = 5; commands in 16 consecutive cycles: turnouts 40–47 alternating with commands for turnout 48 and `all_off`: 40, 48, 41, all_off, 42, 48, …, 47, all_off | Every command for the block and every `all_off` gives its own element exactly one cycle later, in the same order; no element is lost, merged or repeated; commands for 48 give none | D-040; `interfaces` conventions (streams are `always_ready`, one element per cycle with `valid` = 1) | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-06 | Only `valid` elements count | `block` = 5; for 50 cycles `cmd.valid` = 0 with random payloads, including payloads for turnouts 40–47 and with `all_off` = 1 | No `local` element | `interfaces` conventions (an element is one cycle with `valid` = 1) | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-07 | `block` is taken in the command cycle | Command for turnout 40 in cycle *c*; (a) `block` = 5 in cycle *c* and 6 from *c* + 1; (b) `block` = 6 in cycle *c* and 5 from *c* + 1 | (a) one element with `index` = 0 in cycle *c* + 1; (b) no element | D-040 | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-08 | Defined safe state after reset (S3, S4) | (a) Reset of `sync` held for 10 cycles while `cmd` offers a command for the block in every cycle; (b) a command for the block in the last cycle before the reset is asserted; (c) a command for the block in the first cycle in which reset is no longer active | (a) No `local` element in any cycle while reset is active, and none in the first cycle after it: commands offered during reset are dropped. (b) No element while reset is active. (c) Exactly one element, in the next cycle | ARCHITECTURE.md 4.1; D-008; CLAUDE.md (defined safe state after reset) | `tests/unit/test_address_filter.py` (unit) |
+| TC-AF-09 | S1, S4 over random sequences | Fixed seeds; at least 20 runs of 2 000 cycles each: random `block`, changed at random cycles; in each cycle with probability 1/2 a command with random fields (all 2048 turnouts, all `proto` values, `all_off` with probability 1/16, its other fields then 0) | `local` equals the rule of this area applied cycle by cycle: for every command in cycle *c* that is for the `block` of cycle *c* or has `all_off` = 1, exactly the expected element in cycle *c* + 1; no other element | the rules of TC-AF-01 to TC-AF-07 | `tests/unit/test_address_filter.py` (unit) |
 
 ### AREA – Local size estimate
 
