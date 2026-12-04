@@ -835,3 +835,30 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   their time windows; only their pairing does not fit the packet structure,
   which is what `FRAMING_ERR` describes (`interfaces.DiagKind`).
 - **Participants:** Prof. Keil, Claude Code session (issue #39)
+
+## D-037 – DCC error kinds and outputs of faulty packets
+
+- **Date:** 2026-12-04
+- **Decision:** In a started packet (D-033) `DccReceiver` behaves as follows:
+  - A "1" whose two halves are each inside the accepted window but differ by
+    more than the allowed difference (`timing.DCC_ONE_HALF_DIFF_MAX_CYCLES`)
+    is a timing error (`TIMING_ERR`) (TC-DCC-12).
+  - A packet that ends after fewer than three bytes, e.g. one data byte and
+    its checksum, is a framing error (`FRAMING_ERR`) (TC-DCC-17 (c)).
+  - The end bit consists of two halves like every other bit. A command is
+    output only after its second half is complete and valid; a faulty second
+    half of the end bit is an error and gives no command (TC-DCC-18 (d)).
+  - `debug.bit` strobes once for every bit decoded before the fault and not
+    for the faulty bit. For a wrong checksum all 9n + 1 bits of the packet are
+    decoded first, so all of them are strobed.
+- **Rationale:** The allowed difference of the two halves is a time tolerance
+  (S-9.1), and `DiagKind.TIMING_ERR` covers half bits outside their accepted
+  time. A packet of fewer than three bytes does not match the packet
+  structure (RCN-211 2), which is what `DiagKind.FRAMING_ERR` describes.
+  RCN-210 2 defines a bit as two halves, and D-033 counts a wrong end bit as an
+  error, so the end bit is complete only after both halves (S4: no command
+  from an incomplete packet). `ReceiverDebug.bit` means "a bit was decoded",
+  so a faulty bit gives no strobe. The catalogue session derived these points
+  (issue #34); they are recorded here so that the derived expected values of
+  TC-DCC-12, -17 and -18 have a source.
+- **Participants:** Prof. Keil, Claude Code sessions (issues #34, #39)
