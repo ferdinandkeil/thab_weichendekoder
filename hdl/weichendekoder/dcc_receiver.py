@@ -156,7 +156,7 @@ class DccReceiver(wiring.Component):
         diff = Signal(range(one_max + 1))
         m.d.comb += diff.eq(Mux(cycles > first_cycles, cycles - first_cycles,
                                 first_cycles - cycles))
-        bit_ok_one = first_is_one & is_one & (diff <= timing.DCC_ONE_HALF_DIFF_MAX_CYCLES)
+        bit_ok_one = first_is_one & is_one & (diff <= 12)  # MEASUREMENT ONLY: constant removed by D-039, C1 not yet implemented
         bit_value = Signal()
         m.d.comb += bit_value.eq(first_is_one)
 

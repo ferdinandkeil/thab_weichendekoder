@@ -22,4 +22,11 @@ class StatusLed(wiring.Component):
 
     def elaborate(self, platform):
         m = Module()
+        # MEASUREMENT ONLY (branch 54-gds-measure, never merged): pass the
+        # command path through so that synthesis keeps the modules in front
+        # of and behind StatusLed. The LED logic itself is missing.
+        m.d.comb += [
+            self.cmd_out.valid.eq(self.cmd_in.valid),
+            self.cmd_out.payload.eq(self.cmd_in.payload),
+        ]
         return m

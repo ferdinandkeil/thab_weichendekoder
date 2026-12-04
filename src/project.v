@@ -6,20 +6,145 @@
 (* top =  1  *)
 (* generator = "Amaranth" *)
 module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_out, uio_oe, ui_in);
-  reg \$auto$verilog_backend.cc:2355:dump_module$1  = 0;
-  wire [3:0] \$1 ;
-  reg \$2 ;
-  reg \$3 ;
+  wire active;
+  wire [5:0] block;
   input clk;
   wire clk;
   wire \clk$8 ;
+  wire [14:0] cmd__payload;
+  wire [14:0] \cmd__payload$38 ;
+  wire \cmd__payload$38.activate ;
+  wire \cmd__payload$38.all_off ;
+  wire \cmd__payload$38.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd__payload$38.proto ;
+  wire [10:0] \cmd__payload$38.turnout ;
+  wire [14:0] \cmd__payload$41 ;
+  wire \cmd__payload$41.activate ;
+  wire \cmd__payload$41.all_off ;
+  wire \cmd__payload$41.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd__payload$41.proto ;
+  wire [10:0] \cmd__payload$41.turnout ;
+  wire \cmd__payload.activate ;
+  wire \cmd__payload.all_off ;
+  wire \cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd__payload.proto ;
+  wire [10:0] \cmd__payload.turnout ;
+  wire cmd__valid;
+  wire \cmd__valid$40 ;
+  wire \cmd__valid$43 ;
+  wire [14:0] cmd_in__payload;
+  wire \cmd_in__payload.activate ;
+  wire \cmd_in__payload.all_off ;
+  wire \cmd_in__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd_in__payload.proto ;
+  wire [10:0] \cmd_in__payload.turnout ;
+  wire cmd_in__valid;
+  wire [14:0] cmd_out__payload;
+  wire \cmd_out__payload.activate ;
+  wire \cmd_out__payload.all_off ;
+  wire \cmd_out__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd_out__payload.proto ;
+  wire [10:0] \cmd_out__payload.turnout ;
+  wire cmd_out__valid;
+  wire coil_active;
+  wire [15:0] coils;
+  wire [15:0] \coils$31 ;
+  wire [18:0] \config ;
+  wire [3:0] \config.glitch_cycles ;
+  (* enum_base_type = "LedMode" *)
+  (* enum_value_00 = "COMMAND" *)
+  (* enum_value_01 = "COIL" *)
+  (* enum_value_10 = "PACKET" *)
+  (* enum_value_11 = "ERROR" *)
+  wire [1:0] \config.led_mode ;
+  wire [6:0] \config.pulse_len ;
+  wire [5:0] \config.repeat_window ;
+  wire cs_n;
+  wire [14:0] dcc_cmd__payload;
+  wire \dcc_cmd__payload.activate ;
+  wire \dcc_cmd__payload.all_off ;
+  wire \dcc_cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \dcc_cmd__payload.proto ;
+  wire [10:0] \dcc_cmd__payload.turnout ;
+  wire dcc_cmd__valid;
+  wire [2:0] dcc_debug;
+  wire \dcc_debug.bit ;
+  wire \dcc_debug.error ;
+  wire \dcc_debug.packet_ok ;
+  wire dcc_offset;
+  wire [2:0] debug;
+  wire [2:0] \debug$51 ;
+  wire \debug$51.bit ;
+  wire \debug$51.error ;
+  wire \debug$51.packet_ok ;
+  wire [2:0] \debug$52 ;
+  wire \debug$52.bit ;
+  wire \debug$52.error ;
+  wire \debug$52.packet_ok ;
+  wire \debug.bit ;
+  wire \debug.error ;
+  wire \debug.packet_ok ;
+  wire [3:0] direct;
   input ena;
   wire ena;
-  reg led_stage1 = 1'h0;
-  reg led_stage2 = 1'h0;
+  wire [3:0] glitch_cycles;
+  wire led;
+  (* enum_base_type = "LedMode" *)
+  (* enum_value_00 = "COMMAND" *)
+  (* enum_value_01 = "COIL" *)
+  (* enum_value_10 = "PACKET" *)
+  (* enum_value_11 = "ERROR" *)
+  wire [1:0] led_mode;
+  wire [5:0] local__payload;
+  wire [5:0] \local__payload$46 ;
+  wire \local__payload$46.activate ;
+  wire \local__payload$46.all_off ;
+  wire [2:0] \local__payload$46.index ;
+  wire \local__payload$46.position ;
+  wire \local__payload.activate ;
+  wire \local__payload.all_off ;
+  wire [2:0] \local__payload.index ;
+  wire \local__payload.position ;
+  wire local__valid;
+  wire \local__valid$48 ;
+  wire mosi;
+  wire [6:0] pulse_len;
+  wire raw;
+  wire [5:0] repeat_window;
   wire rst;
   input rst_n;
   wire rst_n;
+  wire sck;
+  wire sr_clk;
+  wire sr_data;
+  wire sr_latch;
+  wire tick_1ms;
+  wire \tick_1ms$21 ;
+  wire \tick_1ms$25 ;
+  wire \tick_1ms$28 ;
+  wire \tick_1ms$32 ;
+  wire tick_1us;
+  wire \tick_1us$18 ;
+  wire track;
+  wire \track$16 ;
   input [7:0] ui_in;
   wire [7:0] ui_in;
   input [7:0] uio_in;
@@ -30,28 +155,1749 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
   wire [7:0] uio_out;
   output [7:0] uo_out;
   wire [7:0] uo_out;
-  assign rst = ~ rst_n;
-  always @(posedge clk)
-    led_stage1 <= \$2 ;
-  always @(posedge clk)
-    led_stage2 <= \$3 ;
-  always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
-    \$2  = ui_in[0];
-    if (rst) begin
-      \$2  = 1'h0;
-    end
-  end
-  always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
-    \$3  = led_stage1;
-    if (rst) begin
-      \$3  = 1'h0;
-    end
-  end
+  \tt_um_ferdinandkeil_weichendekoder.address_filter  address_filter (
+    .block(ui_in[7:2]),
+    .clk(clk),
+    .cmd__payload(cmd_in__payload),
+    .cmd__valid(cmd_in__valid),
+    .local__payload(local__payload),
+    .local__valid(local__valid),
+    .rst(rst)
+  );
+  \tt_um_ferdinandkeil_weichendekoder.coil_sequencer  coil_sequencer (
+    .clk(clk),
+    .coils(coils),
+    .local__payload(local__payload),
+    .local__valid(local__valid),
+    .on(coil_active),
+    .rst(rst),
+    .tick_1ms(tick_1ms)
+  );
+  \tt_um_ferdinandkeil_weichendekoder.dcc_receiver  dcc_receiver (
+    .clk(clk),
+    .cmd__payload(dcc_cmd__payload),
+    .dcc_offset(ui_in[1]),
+    .debug(dcc_debug),
+    .give_cmd(dcc_cmd__valid),
+    .rst(rst),
+    .tick_1us(tick_1us),
+    .track(track)
+  );
+  \tt_um_ferdinandkeil_weichendekoder.input_sync  input_sync (
+    .clk(clk),
+    .raw(ui_in[0]),
+    .rst(rst),
+    .track(track)
+  );
+  \tt_um_ferdinandkeil_weichendekoder.protocol_mux  protocol_mux (
+    .clk(clk),
+    .cmd__valid(cmd_in__valid),
+    .command(cmd_in__payload),
+    .dcc_cmd__payload(dcc_cmd__payload),
+    .dcc_cmd__valid(dcc_cmd__valid),
+    .rst(rst),
+    .tick_1ms(tick_1ms)
+  );
+  \tt_um_ferdinandkeil_weichendekoder.reset_sync  reset_sync (
+    .async_ff_clk(clk),
+    .rst_n(rst_n),
+    .stage1(rst)
+  );
+  \tt_um_ferdinandkeil_weichendekoder.shift_out  shift_out (
+    .clk(clk),
+    .coils(coils),
+    .direct(direct),
+    .rst(rst),
+    .sr_clk(sr_clk),
+    .sr_data(sr_data),
+    .sr_latch(sr_latch),
+    .tick_1ms(tick_1ms)
+  );
+  \tt_um_ferdinandkeil_weichendekoder.tick_gen  tick_gen (
+    .clk(clk),
+    .rst(rst),
+    .tick_1ms(tick_1ms),
+    .tick_1us(tick_1us)
+  );
   assign \clk$8  = clk;
-  assign uo_out = { 4'h0, \$1  };
-  assign uio_out = 8'h00;
-  assign uio_oe = 8'h00;
-  assign \$1  = { led_stage2, 3'h0 };
+  assign sck = uio_in[5];
+  assign mosi = uio_in[6];
+  assign cs_n = uio_in[7];
+  assign raw = ui_in[0];
+  assign glitch_cycles = 4'h4;
+  assign \config  = 19'h08519;
+  assign \track$16  = track;
+  assign \tick_1us$18  = tick_1us;
+  assign dcc_offset = ui_in[1];
+  assign \tick_1ms$21  = tick_1ms;
+  assign repeat_window = 6'h0a;
+  assign active = coil_active;
+  assign \tick_1ms$25  = tick_1ms;
+  assign led_mode = 2'h0;
+  assign block = ui_in[7:2];
+  assign \tick_1ms$28  = tick_1ms;
+  assign pulse_len = 7'h19;
+  assign \coils$31  = coils;
+  assign \tick_1ms$32  = tick_1ms;
+  assign cmd__payload = dcc_cmd__payload;
+  assign cmd__valid = dcc_cmd__valid;
+  assign \cmd__payload$38  = cmd_in__payload;
+  assign \cmd__valid$40  = cmd_in__valid;
+  assign \cmd__payload$41  = cmd_in__payload;
+  assign cmd_out__payload = cmd_in__payload;
+  assign \cmd__valid$43  = cmd_in__valid;
+  assign cmd_out__valid = cmd_in__valid;
+  assign \local__payload$46  = local__payload;
+  assign \local__valid$48  = local__valid;
+  assign debug = dcc_debug;
+  assign \debug$51  = 3'h0;
+  assign \debug$52  = 3'h0;
+  assign led = 1'h0;
+  assign uo_out = { direct, 1'h0, sr_latch, sr_clk, sr_data };
+  assign uio_out = 8'h10;
+  assign uio_oe = 8'h1e;
+  assign \config.pulse_len  = 7'h19;
+  assign \config.repeat_window  = 6'h0a;
+  assign \config.glitch_cycles  = 4'h4;
+  assign \config.led_mode  = 2'h0;
+  assign \dcc_cmd__payload.proto  = dcc_cmd__payload[0];
+  assign \dcc_cmd__payload.turnout  = dcc_cmd__payload[11:1];
+  assign \dcc_cmd__payload.position  = dcc_cmd__payload[12];
+  assign \dcc_cmd__payload.activate  = dcc_cmd__payload[13];
+  assign \dcc_cmd__payload.all_off  = dcc_cmd__payload[14];
+  assign \cmd__payload.proto  = dcc_cmd__payload[0];
+  assign \cmd__payload.turnout  = dcc_cmd__payload[11:1];
+  assign \cmd__payload.position  = dcc_cmd__payload[12];
+  assign \cmd__payload.activate  = dcc_cmd__payload[13];
+  assign \cmd__payload.all_off  = dcc_cmd__payload[14];
+  assign \cmd_in__payload.proto  = cmd_in__payload[0];
+  assign \cmd_in__payload.turnout  = cmd_in__payload[11:1];
+  assign \cmd_in__payload.position  = cmd_in__payload[12];
+  assign \cmd_in__payload.activate  = cmd_in__payload[13];
+  assign \cmd_in__payload.all_off  = cmd_in__payload[14];
+  assign \cmd__payload$38.proto  = cmd_in__payload[0];
+  assign \cmd__payload$38.turnout  = cmd_in__payload[11:1];
+  assign \cmd__payload$38.position  = cmd_in__payload[12];
+  assign \cmd__payload$38.activate  = cmd_in__payload[13];
+  assign \cmd__payload$38.all_off  = cmd_in__payload[14];
+  assign \cmd__payload$41.proto  = cmd_in__payload[0];
+  assign \cmd__payload$41.turnout  = cmd_in__payload[11:1];
+  assign \cmd__payload$41.position  = cmd_in__payload[12];
+  assign \cmd__payload$41.activate  = cmd_in__payload[13];
+  assign \cmd__payload$41.all_off  = cmd_in__payload[14];
+  assign \cmd_out__payload.proto  = cmd_in__payload[0];
+  assign \cmd_out__payload.turnout  = cmd_in__payload[11:1];
+  assign \cmd_out__payload.position  = cmd_in__payload[12];
+  assign \cmd_out__payload.activate  = cmd_in__payload[13];
+  assign \cmd_out__payload.all_off  = cmd_in__payload[14];
+  assign \local__payload.index  = local__payload[2:0];
+  assign \local__payload.position  = local__payload[3];
+  assign \local__payload.activate  = local__payload[4];
+  assign \local__payload.all_off  = local__payload[5];
+  assign \local__payload$46.index  = local__payload[2:0];
+  assign \local__payload$46.position  = local__payload[3];
+  assign \local__payload$46.activate  = local__payload[4];
+  assign \local__payload$46.all_off  = local__payload[5];
+  assign \dcc_debug.bit  = dcc_debug[0];
+  assign \dcc_debug.packet_ok  = dcc_debug[1];
+  assign \dcc_debug.error  = dcc_debug[2];
+  assign \debug.bit  = dcc_debug[0];
+  assign \debug.packet_ok  = dcc_debug[1];
+  assign \debug.error  = dcc_debug[2];
+  assign \debug$51.bit  = 1'h0;
+  assign \debug$51.packet_ok  = 1'h0;
+  assign \debug$51.error  = 1'h0;
+  assign \debug$52.bit  = 1'h0;
+  assign \debug$52.packet_ok  = 1'h0;
+  assign \debug$52.error  = 1'h0;
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.address_filter (clk, cmd__valid, rst, cmd__payload, local__valid, local__payload, block);
+  reg \$auto$verilog_backend.cc:2355:dump_module$1  = 0;
+  wire \$1 ;
+  wire \$2 ;
+  wire \$3 ;
+  reg [5:0] \$4 ;
+  input [5:0] block;
+  wire [5:0] block;
+  input clk;
+  wire clk;
+  input [14:0] cmd__payload;
+  wire [14:0] cmd__payload;
+  wire \cmd__payload.activate ;
+  wire \cmd__payload.all_off ;
+  wire \cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd__payload.proto ;
+  wire [10:0] \cmd__payload.turnout ;
+  input cmd__valid;
+  wire cmd__valid;
+  output [5:0] local__payload;
+  reg [5:0] local__payload = 6'h00;
+  wire \local__payload.activate ;
+  wire \local__payload.all_off ;
+  wire [2:0] \local__payload.index ;
+  wire \local__payload.position ;
+  output local__valid;
+  reg local__valid = 1'h0;
+  input rst;
+  wire rst;
+  always @(posedge clk, posedge rst)
+    if (rst) local__payload <= 6'h00;
+    else local__payload <= \$4 ;
+  assign \$1  = cmd__payload[11:4] == block;
+  assign \$2  = \$1  | cmd__payload[14];
+  assign \$3  = cmd__valid & \$2 ;
+  always @(posedge clk, posedge rst)
+    if (rst) local__valid <= 1'h0;
+    else local__valid <= \$3 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    (* full_case = 32'd1 *)
+    if (cmd__payload[14]) begin
+      \$4 [2:0] = 3'h0;
+      \$4 [3] = 1'h0;
+      \$4 [4] = 1'h0;
+      \$4 [5] = 1'h1;
+    end else begin
+      \$4 [2:0] = cmd__payload[3:1];
+      \$4 [3] = cmd__payload[12];
+      \$4 [4] = cmd__payload[13];
+      \$4 [5] = 1'h0;
+    end
+  end
+  assign \cmd__payload.proto  = cmd__payload[0];
+  assign \cmd__payload.turnout  = cmd__payload[11:1];
+  assign \cmd__payload.position  = cmd__payload[12];
+  assign \cmd__payload.activate  = cmd__payload[13];
+  assign \cmd__payload.all_off  = cmd__payload[14];
+  assign \local__payload.index  = local__payload[2:0];
+  assign \local__payload.position  = local__payload[3];
+  assign \local__payload.activate  = local__payload[4];
+  assign \local__payload.all_off  = local__payload[5];
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.coil_sequencer (tick_1ms, coils, rst, local__valid, local__payload, on, clk);
+  reg \$auto$verilog_backend.cc:2355:dump_module$2  = 0;
+  wire [30:0] \$1 ;
+  wire \$10 ;
+  wire \$11 ;
+  wire \$12 ;
+  wire \$13 ;
+  wire \$14 ;
+  wire \$15 ;
+  wire \$16 ;
+  wire \$17 ;
+  wire \$18 ;
+  wire \$19 ;
+  wire [30:0] \$2 ;
+  wire [10:0] \$20 ;
+  wire [22:0] \$21 ;
+  wire [10:0] \$22 ;
+  reg \$23 ;
+  reg [3:0] \$24 ;
+  reg [9:0] \$25 ;
+  reg [21:0] \$26 ;
+  wire \$3 ;
+  wire \$4 ;
+  wire \$5 ;
+  wire \$6 ;
+  wire \$7 ;
+  wire \$8 ;
+  wire \$9 ;
+  (* init = 1'h0 *)
+  wire active;
+  input clk;
+  wire clk;
+  reg [3:0] coil = 4'h0;
+  output [15:0] coils;
+  wire [15:0] coils;
+  wire [20:0] diag__payload;
+  wire [15:0] \diag__payload.data ;
+  (* enum_base_type = "DiagKind" *)
+  (* enum_value_0000 = "PACKET_OK" *)
+  (* enum_value_0001 = "CHECKSUM_ERR" *)
+  (* enum_value_0010 = "FRAMING_ERR" *)
+  (* enum_value_0011 = "TIMING_ERR" *)
+  (* enum_value_0100 = "COIL_TIMEOUT" *)
+  wire [3:0] \diag__payload.kind ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \diag__payload.proto ;
+  wire diag__valid;
+  wire hard_limit;
+  input [5:0] local__payload;
+  wire [5:0] local__payload;
+  wire \local__payload.activate ;
+  wire \local__payload.all_off ;
+  wire [2:0] \local__payload.index ;
+  wire \local__payload.position ;
+  input local__valid;
+  wire local__valid;
+  wire [3:0] new_coil;
+  wire normal_end;
+  output on;
+  reg on = 1'h0;
+  reg [21:0] on_cycles = 22'h000000;
+  wire [6:0] pulse_len;
+  wire [6:0] \pulse_len$7 ;
+  reg [9:0] remaining = 10'h000;
+  input rst;
+  wire rst;
+  input tick_1ms;
+  wire tick_1ms;
+  assign \$1  = 1'h1 << coil;
+  assign \$2  = on ? \$1  : 31'h00000000;
+  assign \$6  = on_cycles >= 22'h249f00;
+  assign hard_limit = on & \$6 ;
+  assign \$7  = on & tick_1ms;
+  assign \$8  = ! remaining;
+  assign normal_end = \$7  & \$8 ;
+  assign \$9  = ~ local__payload[4];
+  assign \$10  = local__payload[5] | \$9 ;
+  assign \$11  = local__valid & \$10 ;
+  assign \$12  = ~ local__payload[5];
+  assign \$13  = local__valid & \$12 ;
+  assign \$14  = \$13  & local__payload[4];
+  assign \$15  = { local__payload[2:0], local__payload[3] } == coil;
+  assign \$16  = on & \$15 ;
+  assign \$17  = ~ \$16 ;
+  assign \$18  = \$14  & \$17 ;
+  assign \$19  = hard_limit | normal_end;
+  assign \$21  = on_cycles + 1'h1;
+  assign \$22  = remaining - 1'h1;
+  always @(posedge clk, posedge rst)
+    if (rst) on <= 1'h0;
+    else on <= \$23 ;
+  always @(posedge clk, posedge rst)
+    if (rst) coil <= 4'h0;
+    else coil <= \$24 ;
+  always @(posedge clk, posedge rst)
+    if (rst) remaining <= 10'h000;
+    else remaining <= \$25 ;
+  always @(posedge clk, posedge rst)
+    if (rst) on_cycles <= 22'h000000;
+    else on_cycles <= \$26 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
+    \$23  = on;
+    if (\$11 ) begin
+      \$23  = 1'h0;
+    end else if (\$18 ) begin
+      \$23  = 1'h1;
+    end else if (\$19 ) begin
+      \$23  = 1'h0;
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
+    \$24  = coil;
+    if (\$11 ) begin
+    end else if (\$18 ) begin
+      \$24  = { local__payload[2:0], local__payload[3] };
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
+    \$25  = remaining;
+    if (\$11 ) begin
+    end else if (\$18 ) begin
+      \$25  = \$20 [9:0];
+    end else if (\$19 ) begin
+    end else if (on) begin
+      if (tick_1ms) begin
+        \$25  = \$22 [9:0];
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
+    \$26  = on_cycles;
+    if (\$11 ) begin
+    end else if (\$18 ) begin
+      \$26  = 22'h000001;
+    end else if (\$19 ) begin
+    end else if (on) begin
+      \$26  = \$21 [21:0];
+    end
+  end
+  assign active = on;
+  assign new_coil = { local__payload[2:0], local__payload[3] };
+  assign \pulse_len$7  = 7'h19;
+  assign diag__valid = hard_limit;
+  assign coils = \$2 [15:0];
+  assign \local__payload.index  = local__payload[2:0];
+  assign \local__payload.position  = local__payload[3];
+  assign \local__payload.activate  = local__payload[4];
+  assign \local__payload.all_off  = local__payload[5];
+  assign \diag__payload.kind  = diag__payload[3:0];
+  assign \diag__payload.proto  = diag__payload[4];
+  assign \diag__payload.data  = diag__payload[20:5];
+  assign diag__payload[20:5] = { 12'h000, coil };
+  assign diag__payload[3:0] = 4'h4;
+  assign diag__payload[4] = 1'h0;
+  assign \$3  = 1'h1;
+  assign \$4  = 1'h1;
+  assign \$5  = 1'h1;
+  assign pulse_len = 7'h19;
+  assign \$20  = 11'h0fa;
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd, rst, track, cmd__payload, debug, dcc_offset);
+  reg \$auto$verilog_backend.cc:2355:dump_module$3  = 0;
+  wire \$1 ;
+  wire \$10 ;
+  wire \$11 ;
+  wire \$12 ;
+  wire \$13 ;
+  wire \$14 ;
+  wire \$15 ;
+  wire \$16 ;
+  wire \$17 ;
+  wire \$18 ;
+  wire \$19 ;
+  wire [8:0] \$2 ;
+  wire \$20 ;
+  wire [7:0] \$21 ;
+  wire \$22 ;
+  wire [4:0] \$23 ;
+  wire \$24 ;
+  wire [3:0] \$25 ;
+  wire \$26 ;
+  wire \$27 ;
+  wire \$28 ;
+  wire [7:0] \$29 ;
+  wire \$3 ;
+  wire \$30 ;
+  wire [7:0] \$31 ;
+  wire \$32 ;
+  wire \$33 ;
+  wire \$34 ;
+  wire \$35 ;
+  wire \$36 ;
+  wire \$37 ;
+  wire [8:0] \$38 ;
+  wire [8:0] \$39 ;
+  wire \$4 ;
+  wire [8:0] \$40 ;
+  wire \$41 ;
+  wire \$42 ;
+  wire \$43 ;
+  wire \$44 ;
+  wire \$45 ;
+  wire \$46 ;
+  wire \$47 ;
+  wire \$48 ;
+  wire \$49 ;
+  wire [14:0] \$5 ;
+  wire \$50 ;
+  wire \$51 ;
+  wire \$52 ;
+  wire \$53 ;
+  wire [7:0] \$54 ;
+  wire \$55 ;
+  wire \$56 ;
+  wire [2:0] \$57 ;
+  wire [11:0] \$58 ;
+  wire \$59 ;
+  wire \$6 ;
+  wire \$60 ;
+  wire \$61 ;
+  wire \$62 ;
+  wire \$63 ;
+  wire \$64 ;
+  wire \$65 ;
+  wire \$66 ;
+  wire \$67 ;
+  wire [10:0] \$68 ;
+  wire \$69 ;
+  wire \$7 ;
+  wire \$70 ;
+  wire \$71 ;
+  wire \$72 ;
+  wire \$73 ;
+  wire \$74 ;
+  wire \$75 ;
+  wire \$76 ;
+  wire \$77 ;
+  wire \$78 ;
+  wire \$79 ;
+  wire \$8 ;
+  wire \$80 ;
+  wire \$81 ;
+  wire [3:0] \$82 ;
+  wire [15:0] \$83 ;
+  reg [7:0] \$84 ;
+  reg [13:0] \$85 ;
+  reg [4:0] \$86 ;
+  reg [1:0] \$87 ;
+  reg \$88 ;
+  reg [3:0] \$89 ;
+  wire [5:0] \$9 ;
+  reg [7:0] \$90 ;
+  reg [2:0] \$91 ;
+  reg \$92 ;
+  reg [7:0] \$93 ;
+  reg [7:0] \$94 ;
+  reg [7:0] \$95 ;
+  reg [7:0] \$96 ;
+  wire [10:0] address;
+  reg bit_strobe;
+  (* init = 1'h0 *)
+  wire bit_value;
+  reg [7:0] byte1 = 8'h00;
+  reg [7:0] byte2 = 8'h00;
+  input clk;
+  wire clk;
+  output [14:0] cmd__payload;
+  wire [14:0] cmd__payload;
+  wire \cmd__payload.activate ;
+  wire \cmd__payload.all_off ;
+  wire \cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd__payload.proto ;
+  wire [10:0] \cmd__payload.turnout ;
+  wire cmd__valid;
+  reg cmd_strobe;
+  reg [7:0] cycles = 8'hb4;
+  input dcc_offset;
+  wire dcc_offset;
+  output [2:0] debug;
+  wire [2:0] debug;
+  wire \debug.bit ;
+  wire \debug.error ;
+  wire \debug.packet_ok ;
+  wire [20:0] diag__payload;
+  wire [15:0] \diag__payload.data ;
+  (* enum_base_type = "DiagKind" *)
+  (* enum_value_0000 = "PACKET_OK" *)
+  (* enum_value_0001 = "CHECKSUM_ERR" *)
+  (* enum_value_0010 = "FRAMING_ERR" *)
+  (* enum_value_0011 = "TIMING_ERR" *)
+  (* enum_value_0100 = "COIL_TIMEOUT" *)
+  wire [3:0] \diag__payload.kind ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \diag__payload.proto ;
+  wire diag__valid;
+  wire [7:0] diff;
+  wire \edge ;
+  (* enum_base_type = "DiagKind" *)
+  (* enum_value_0000 = "PACKET_OK" *)
+  (* enum_value_0001 = "CHECKSUM_ERR" *)
+  (* enum_value_0010 = "FRAMING_ERR" *)
+  (* enum_value_0011 = "TIMING_ERR" *)
+  (* enum_value_0100 = "COIL_TIMEOUT" *)
+  reg [3:0] err_kind;
+  reg err_strobe;
+  reg [7:0] first_cycles = 8'h00;
+  reg first_half = 1'h0;
+  reg first_is_one = 1'h0;
+  output give_cmd;
+  wire give_cmd;
+  wire is_one;
+  wire is_zero;
+  reg [13:0] micros = 14'h2711;
+  reg [2:0] nbytes = 3'h0;
+  reg ok_strobe;
+  reg [4:0] ones = 5'h00;
+  reg prev = 1'h0;
+  input rst;
+  wire rst;
+  reg [7:0] shift = 8'h00;
+  reg [3:0] slot = 4'h0;
+  reg [1:0] state = 2'h0;
+  input tick_1us;
+  wire tick_1us;
+  input track;
+  wire track;
+  wire [10:0] turnout;
+  reg [7:0] \xor  = 8'h00;
+  assign \$4  = tick_1us & \$3 ;
+  assign \$5  = micros + 1'h1;
+  assign \$6  = ones == 5'h14;
+  assign \$7  = is_zero & \$6 ;
+  assign \$8  = ones != 5'h14;
+  assign \$9  = ones + 1'h1;
+  assign \$10  = is_one ? 1'h1 : 1'h0;
+  assign \$11  = ~ is_one;
+  assign \$12  = ~ is_zero;
+  assign \$13  = \$11  & \$12 ;
+  assign \$14  = first_is_one & is_one;
+  assign \$15  = first_is_one & is_one;
+  assign \$16  = \$40 [7:0] <= 4'hc;
+  assign \$17  = \$15  & \$16 ;
+  assign \$18  = ~ \$17 ;
+  assign \$19  = \$14  & \$18 ;
+  assign \$20  = first_is_one != is_one;
+  assign \$21  = is_one ? cycles : 8'h00;
+  assign \$22  = slot != 4'h8;
+  assign \$23  = slot + 1'h1;
+  assign \$24  = nbytes != 3'h4;
+  assign \$25  = nbytes + 1'h1;
+  assign \$26  = ! nbytes;
+  assign \$27  = nbytes == 1'h1;
+  assign \$28  = ! first_is_one;
+  assign \$29  = \xor  ^ shift;
+  assign \$30  = nbytes < 2'h2;
+  assign \$31  = \xor  ^ shift;
+  assign \$32  = | \$31 ;
+  assign \edge  = track != prev;
+  assign \$33  = cycles >= 7'h68;
+  assign \$34  = cycles <= 8'h80;
+  assign is_one = \$33  & \$34 ;
+  assign \$35  = cycles == 8'hb4;
+  assign \$36  = micros <= 14'h2710;
+  assign is_zero = \$35  & \$36 ;
+  assign \$37  = cycles > first_cycles;
+  assign \$38  = cycles - first_cycles;
+  assign \$39  = first_cycles - cycles;
+  assign \$40  = \$37  ? \$38  : \$39 ;
+  assign \$41  = ~ is_one;
+  assign \$42  = ~ is_zero;
+  assign \$43  = \$41  & \$42 ;
+  assign \$44  = first_is_one & is_one;
+  assign \$45  = first_is_one & is_one;
+  assign \$46  = \$40 [7:0] <= 4'hc;
+  assign \$47  = \$45  & \$46 ;
+  assign \$48  = ~ \$47 ;
+  assign \$49  = \$44  & \$48 ;
+  assign \$50  = first_is_one != is_one;
+  assign \$51  = slot != 4'h8;
+  assign \$52  = ! first_is_one;
+  assign \$53  = nbytes < 2'h2;
+  assign \$54  = \xor  ^ shift;
+  assign \$55  = | \$54 ;
+  assign \$56  = nbytes == 2'h2;
+  assign \$57  = ~ byte2[6:4];
+  assign \$58  = { \$57 , byte1[5:0], byte2[2:1] } - 3'h4;
+  assign turnout = dcc_offset ? { \$57 , byte1[5:0], byte2[2:1] } : \$58 [10:0];
+  assign \$59  = ! byte1;
+  assign \$60  = ! byte2;
+  assign \$61  = \$59  & \$60 ;
+  assign \$62  = byte1[7:6] == 2'h2;
+  assign \$63  = \$62  & byte2[7];
+  assign \$64  = \$61  | \$63 ;
+  assign give_cmd = cmd_strobe & \$64 ;
+  assign \$65  = ! byte1;
+  assign \$66  = ! byte2;
+  assign \$67  = \$65  & \$66 ;
+  assign \$68  = \$67  ? 11'h000 : turnout;
+  assign \$69  = ! byte1;
+  assign \$70  = ! byte2;
+  assign \$71  = \$69  & \$70 ;
+  assign \$72  = ~ \$71 ;
+  assign \$73  = \$72  & byte2[0];
+  assign \$74  = ! byte1;
+  assign \$75  = ! byte2;
+  assign \$76  = \$74  & \$75 ;
+  assign \$77  = ~ \$76 ;
+  assign \$78  = \$77  & byte2[3];
+  assign \$79  = ! byte1;
+  assign \$80  = ! byte2;
+  assign \$81  = \$79  & \$80 ;
+  assign diag__valid = give_cmd | err_strobe;
+  assign \$82  = err_strobe ? err_kind : 4'h0;
+  assign \$83  = err_strobe ? 16'h0000 : { 2'h0, cmd__payload[14:1] };
+  always @(posedge clk, posedge rst)
+    if (rst) prev <= 1'h0;
+    else prev <= track;
+  always @(posedge clk, posedge rst)
+    if (rst) cycles <= 8'hb4;
+    else cycles <= \$84 ;
+  always @(posedge clk, posedge rst)
+    if (rst) micros <= 14'h2711;
+    else micros <= \$85 ;
+  always @(posedge clk, posedge rst)
+    if (rst) ones <= 5'h00;
+    else ones <= \$86 ;
+  always @(posedge clk, posedge rst)
+    if (rst) state <= 2'h0;
+    else state <= \$87 ;
+  always @(posedge clk, posedge rst)
+    if (rst) first_half <= 1'h0;
+    else first_half <= \$88 ;
+  always @(posedge clk, posedge rst)
+    if (rst) slot <= 4'h0;
+    else slot <= \$89 ;
+  always @(posedge clk, posedge rst)
+    if (rst) \xor  <= 8'h00;
+    else \xor  <= \$90 ;
+  always @(posedge clk, posedge rst)
+    if (rst) nbytes <= 3'h0;
+    else nbytes <= \$91 ;
+  always @(posedge clk, posedge rst)
+    if (rst) first_is_one <= 1'h0;
+    else first_is_one <= \$92 ;
+  always @(posedge clk, posedge rst)
+    if (rst) first_cycles <= 8'h00;
+    else first_cycles <= \$93 ;
+  always @(posedge clk, posedge rst)
+    if (rst) shift <= 8'h00;
+    else shift <= \$94 ;
+  always @(posedge clk, posedge rst)
+    if (rst) byte1 <= 8'h00;
+    else byte1 <= \$95 ;
+  always @(posedge clk, posedge rst)
+    if (rst) byte2 <= 8'h00;
+    else byte2 <= \$96 ;
+  assign \$1  = cycles != 8'hb4;
+  assign \$2  = cycles + 1'h1;
+  assign \$3  = micros != 14'h2711;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$84  = cycles;
+    (* full_case = 32'd1 *)
+    if (\edge ) begin
+      \$84  = 8'h01;
+    end else begin
+      if (\$1 ) begin
+        \$84  = \$2 [7:0];
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$85  = micros;
+    (* full_case = 32'd1 *)
+    if (\edge ) begin
+      \$85  = 14'h0000;
+    end else begin
+      if (\$4 ) begin
+        \$85  = \$5 [13:0];
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$86  = ones;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            (* full_case = 32'd1 *)
+            if (is_one) begin
+              if (\$8 ) begin
+                \$86  = \$9 [4:0];
+              end
+            end else if (\$7 ) begin
+            end else begin
+              \$86  = 5'h00;
+            end
+        2'h1:
+            (* full_case = 32'd1 *)
+            if (is_zero) begin
+            end else begin
+              \$86  = { 4'h0, \$10  };
+            end
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+              \$86  = 5'h00;
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+              \$86  = 5'h00;
+            end else if (\$20 ) begin
+              \$86  = 5'h00;
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$22 ) begin
+              end else begin
+                (* full_case = 32'd1 *)
+                if (\$28 ) begin
+                end else begin
+                  (* full_case = 32'd1 *)
+                  if (\$30 ) begin
+                    \$86  = 5'h00;
+                  end else if (\$32 ) begin
+                    \$86  = 5'h00;
+                  end else begin
+                    \$86  = 5'h02;
+                  end
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$87  = state;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            if (is_one) begin
+            end else if (\$7 ) begin
+              \$87  = 2'h1;
+            end
+        2'h1:
+            (* full_case = 32'd1 *)
+            if (is_zero) begin
+              \$87  = 2'h2;
+            end else begin
+              \$87  = 2'h0;
+            end
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+              \$87  = 2'h0;
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+              \$87  = 2'h0;
+            end else if (\$20 ) begin
+              \$87  = 2'h0;
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$22 ) begin
+              end else begin
+                (* full_case = 32'd1 *)
+                if (\$28 ) begin
+                end else begin
+                  (* full_case = 32'd1 *)
+                  if (\$30 ) begin
+                    \$87  = 2'h0;
+                  end else if (\$32 ) begin
+                    \$87  = 2'h0;
+                  end else begin
+                    \$87  = 2'h0;
+                  end
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$88  = first_half;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            if (is_zero) begin
+              \$88  = 1'h1;
+            end
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+            end else if (first_half) begin
+              \$88  = 1'h0;
+            end else if (\$19 ) begin
+            end else if (\$20 ) begin
+            end else begin
+              \$88  = 1'h1;
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$89  = slot;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            if (is_zero) begin
+              \$89  = 4'h0;
+            end
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+            end else if (\$20 ) begin
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$22 ) begin
+                \$89  = \$23 [3:0];
+              end else begin
+                \$89  = 4'h0;
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$90  = \xor ;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            if (is_zero) begin
+              \$90  = 8'h00;
+            end
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+            end else if (\$20 ) begin
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$22 ) begin
+              end else begin
+                if (\$28 ) begin
+                  \$90  = \$29 ;
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$91  = nbytes;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            if (is_zero) begin
+              \$91  = 3'h0;
+            end
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+            end else if (\$20 ) begin
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$22 ) begin
+              end else begin
+                if (\$24 ) begin
+                  \$91  = \$25 [2:0];
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$92  = first_is_one;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            if (\$13 ) begin
+            end else if (first_half) begin
+              \$92  = is_one;
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$93  = first_cycles;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            if (\$13 ) begin
+            end else if (first_half) begin
+              \$93  = \$21 ;
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$94  = shift;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+            end else if (\$20 ) begin
+            end else begin
+              if (\$22 ) begin
+                \$94  = { shift[6:0], first_is_one };
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$95  = byte1;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+            end else if (\$20 ) begin
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$22 ) begin
+              end else begin
+                if (\$26 ) begin
+                  \$95  = shift;
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    \$96  = byte2;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$13 ) begin
+            end else if (first_half) begin
+            end else if (\$19 ) begin
+            end else if (\$20 ) begin
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$22 ) begin
+              end else begin
+                if (\$27 ) begin
+                  \$96  = shift;
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    bit_strobe = 1'h0;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            if (is_zero) begin
+              bit_strobe = 1'h1;
+            end
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$43 ) begin
+            end else if (first_half) begin
+            end else if (\$49 ) begin
+            end else if (\$50 ) begin
+            end else begin
+              bit_strobe = 1'h1;
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    err_strobe = 1'h0;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$43 ) begin
+              err_strobe = 1'h1;
+            end else if (first_half) begin
+            end else if (\$49 ) begin
+              err_strobe = 1'h1;
+            end else if (\$50 ) begin
+              err_strobe = 1'h1;
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$51 ) begin
+              end else begin
+                (* full_case = 32'd1 *)
+                if (\$52 ) begin
+                end else begin
+                  if (\$53 ) begin
+                    err_strobe = 1'h1;
+                  end else if (\$55 ) begin
+                    err_strobe = 1'h1;
+                  end
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    err_kind = 4'h0;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$43 ) begin
+              err_kind = 4'h3;
+            end else if (first_half) begin
+            end else if (\$49 ) begin
+              err_kind = 4'h3;
+            end else if (\$50 ) begin
+              err_kind = 4'h2;
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$51 ) begin
+              end else begin
+                (* full_case = 32'd1 *)
+                if (\$52 ) begin
+                end else begin
+                  if (\$53 ) begin
+                    err_kind = 4'h2;
+                  end else if (\$55 ) begin
+                    err_kind = 4'h1;
+                  end
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    ok_strobe = 1'h0;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$43 ) begin
+            end else if (first_half) begin
+            end else if (\$49 ) begin
+            end else if (\$50 ) begin
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$51 ) begin
+              end else begin
+                (* full_case = 32'd1 *)
+                if (\$52 ) begin
+                end else begin
+                  (* full_case = 32'd1 *)
+                  if (\$53 ) begin
+                  end else if (\$55 ) begin
+                  end else begin
+                    ok_strobe = 1'h1;
+                  end
+                end
+              end
+            end
+      endcase
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    cmd_strobe = 1'h0;
+    if (\edge ) begin
+      casez (state)
+        2'h0:
+            /* empty */;
+        2'h1:
+            /* empty */;
+        2'h2:
+            (* full_case = 32'd1 *)
+            if (\$43 ) begin
+            end else if (first_half) begin
+            end else if (\$49 ) begin
+            end else if (\$50 ) begin
+            end else begin
+              (* full_case = 32'd1 *)
+              if (\$51 ) begin
+              end else begin
+                (* full_case = 32'd1 *)
+                if (\$52 ) begin
+                end else begin
+                  (* full_case = 32'd1 *)
+                  if (\$53 ) begin
+                  end else if (\$55 ) begin
+                  end else begin
+                    cmd_strobe = \$56 ;
+                  end
+                end
+              end
+            end
+      endcase
+    end
+  end
+  assign diff = \$40 [7:0];
+  assign bit_value = first_is_one;
+  assign address = { \$57 , byte1[5:0], byte2[2:1] };
+  assign cmd__valid = give_cmd;
+  assign \cmd__payload.proto  = cmd__payload[0];
+  assign \cmd__payload.turnout  = cmd__payload[11:1];
+  assign \cmd__payload.position  = cmd__payload[12];
+  assign \cmd__payload.activate  = cmd__payload[13];
+  assign \cmd__payload.all_off  = cmd__payload[14];
+  assign \debug.bit  = debug[0];
+  assign \debug.packet_ok  = debug[1];
+  assign \debug.error  = debug[2];
+  assign \diag__payload.kind  = diag__payload[3:0];
+  assign \diag__payload.proto  = diag__payload[4];
+  assign \diag__payload.data  = diag__payload[20:5];
+  assign diag__payload[20:5] = \$83 ;
+  assign diag__payload[3:0] = \$82 ;
+  assign diag__payload[4] = 1'h0;
+  assign debug[2] = err_strobe;
+  assign debug[1] = ok_strobe;
+  assign debug[0] = bit_strobe;
+  assign cmd__payload[14] = \$81 ;
+  assign cmd__payload[13] = \$78 ;
+  assign cmd__payload[12] = \$73 ;
+  assign cmd__payload[11:1] = \$68 ;
+  assign cmd__payload[0] = 1'h0;
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.input_sync (clk, rst, track, raw);
+  reg \$auto$verilog_backend.cc:2355:dump_module$4  = 0;
+  wire \$1 ;
+  wire \$2 ;
+  wire [4:0] \$3 ;
+  wire \$4 ;
+  wire [4:0] \$5 ;
+  reg \$6 ;
+  reg [3:0] \$7 ;
+  input clk;
+  wire clk;
+  wire [3:0] glitch_cycles;
+  reg held = 1'h0;
+  wire level;
+  reg no_filter = 1'h0;
+  input raw;
+  wire raw;
+  reg raw_meta = 1'h1;
+  reg raw_sync = 1'h1;
+  input rst;
+  wire rst;
+  reg [3:0] stable = 4'h0;
+  output track;
+  reg track;
+  assign \$3  = stable + 1'h1;
+  assign \$4  = \$3  >= 3'h4;
+  assign \$5  = stable + 1'h1;
+  assign level = ~ raw_sync;
+  always @(posedge clk, posedge rst)
+    if (rst) raw_meta <= 1'h1;
+    else raw_meta <= raw;
+  always @(posedge clk, posedge rst)
+    if (rst) raw_sync <= 1'h1;
+    else raw_sync <= raw_meta;
+  always @(posedge clk, posedge rst)
+    if (rst) no_filter <= 1'h0;
+    else no_filter <= 1'h0;
+  always @(posedge clk, posedge rst)
+    if (rst) held <= 1'h0;
+    else held <= \$6 ;
+  always @(posedge clk, posedge rst)
+    if (rst) stable <= 4'h0;
+    else stable <= \$7 ;
+  assign \$2  = level == held;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
+    \$6  = held;
+    if (no_filter) begin
+      \$6  = level;
+    end else if (\$2 ) begin
+    end else if (\$4 ) begin
+      \$6  = level;
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
+    (* full_case = 32'd1 *)
+    if (no_filter) begin
+      \$7  = 4'h0;
+    end else if (\$2 ) begin
+      \$7  = 4'h0;
+    end else if (\$4 ) begin
+      \$7  = 4'h0;
+    end else begin
+      \$7  = \$5 [3:0];
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
+    (* full_case = 32'd1 *)
+    if (no_filter) begin
+      track = level;
+    end else begin
+      track = held;
+    end
+  end
+  assign glitch_cycles = 4'h4;
+  assign \$1  = 1'h0;
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.protocol_mux (tick_1ms, dcc_cmd__valid, cmd__valid, rst, dcc_cmd__payload, command, clk);
+  reg \$auto$verilog_backend.cc:2355:dump_module$5  = 0;
+  wire \$1 ;
+  wire \$10 ;
+  wire \$11 ;
+  wire [10:0] \$12 ;
+  reg [13:0] \$13 ;
+  reg [9:0] \$14 ;
+  wire \$2 ;
+  wire \$3 ;
+  wire \$4 ;
+  wire [9:0] \$5 ;
+  wire \$6 ;
+  wire \$7 ;
+  wire \$8 ;
+  wire \$9 ;
+  reg [9:0] age = 10'h277;
+  input clk;
+  wire clk;
+  wire [14:0] cmd__payload;
+  wire \cmd__payload.activate ;
+  wire \cmd__payload.all_off ;
+  wire \cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd__payload.proto ;
+  wire [10:0] \cmd__payload.turnout ;
+  output cmd__valid;
+  wire cmd__valid;
+  output [14:0] command;
+  reg [14:0] command;
+  wire \command.activate ;
+  wire \command.all_off ;
+  wire \command.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \command.proto ;
+  wire [10:0] \command.turnout ;
+  input [14:0] dcc_cmd__payload;
+  wire [14:0] dcc_cmd__payload;
+  wire \dcc_cmd__payload.activate ;
+  wire \dcc_cmd__payload.all_off ;
+  wire \dcc_cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \dcc_cmd__payload.proto ;
+  wire [10:0] \dcc_cmd__payload.turnout ;
+  input dcc_cmd__valid;
+  wire dcc_cmd__valid;
+  reg [13:0] last = 14'h0000;
+  wire [14:0] mm_cmd__payload;
+  wire \mm_cmd__payload.activate ;
+  wire \mm_cmd__payload.all_off ;
+  wire \mm_cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \mm_cmd__payload.proto ;
+  wire [10:0] \mm_cmd__payload.turnout ;
+  wire mm_cmd__valid;
+  wire received;
+  wire [5:0] repeat_window;
+  wire repetition;
+  input rst;
+  wire rst;
+  input tick_1ms;
+  wire tick_1ms;
+  reg [5:0] window;
+  assign \$4  = command[14:1] == last;
+  assign \$5  = window * 4'ha;
+  assign \$6  = age <= \$5 ;
+  assign repetition = \$4  & \$6 ;
+  assign \$7  = ~ repetition;
+  assign \$8  = received & \$7 ;
+  assign \$9  = ~ rst;
+  assign cmd__valid = \$8  & \$9 ;
+  assign \$10  = age != 10'h277;
+  assign \$11  = tick_1ms & \$10 ;
+  assign \$12  = age + 1'h1;
+  always @(posedge clk, posedge rst)
+    if (rst) last <= 14'h0000;
+    else last <= \$13 ;
+  always @(posedge clk, posedge rst)
+    if (rst) age <= 10'h277;
+    else age <= \$14 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    (* full_case = 32'd1 *)
+    if (dcc_cmd__valid) begin
+      command = dcc_cmd__payload;
+    end else begin
+      command = 15'h0000;
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    (* full_case = 32'd1 *)
+    if (\$3 ) begin
+      window = 6'h0a;
+    end else begin
+      window = 6'h0a;
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    \$13  = last;
+    if (received) begin
+      \$13  = command[14:1];
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    \$14  = age;
+    if (received) begin
+      \$14  = 10'h000;
+    end else if (\$11 ) begin
+      \$14  = \$12 [9:0];
+    end
+  end
+  assign mm_cmd__valid = 1'h0;
+  assign mm_cmd__payload = 15'h0000;
+  assign repeat_window = 6'h0a;
+  assign cmd__payload = command;
+  assign \command.proto  = command[0];
+  assign \command.turnout  = command[11:1];
+  assign \command.position  = command[12];
+  assign \command.activate  = command[13];
+  assign \command.all_off  = command[14];
+  assign \dcc_cmd__payload.proto  = dcc_cmd__payload[0];
+  assign \dcc_cmd__payload.turnout  = dcc_cmd__payload[11:1];
+  assign \dcc_cmd__payload.position  = dcc_cmd__payload[12];
+  assign \dcc_cmd__payload.activate  = dcc_cmd__payload[13];
+  assign \dcc_cmd__payload.all_off  = dcc_cmd__payload[14];
+  assign \mm_cmd__payload.proto  = 1'h0;
+  assign \mm_cmd__payload.turnout  = 11'h000;
+  assign \mm_cmd__payload.position  = 1'h0;
+  assign \mm_cmd__payload.activate  = 1'h0;
+  assign \mm_cmd__payload.all_off  = 1'h0;
+  assign \cmd__payload.proto  = command[0];
+  assign \cmd__payload.turnout  = command[11:1];
+  assign \cmd__payload.position  = command[12];
+  assign \cmd__payload.activate  = command[13];
+  assign \cmd__payload.all_off  = command[14];
+  assign received = dcc_cmd__valid;
+  assign \$1  = 1'h1;
+  assign \$2  = 1'h1;
+  assign \$3  = 1'h1;
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.reset_sync (rst_n, stage1, async_ff_clk);
+  input async_ff_clk;
+  wire async_ff_clk;
+  wire async_ff_rst;
+  wire clk;
+  (* init = 1'h1 *)
+  wire rst;
+  input rst_n;
+  wire rst_n;
+  reg stage0 = 1'h1;
+  output stage1;
+  reg stage1 = 1'h1;
+  assign async_ff_rst = ~ rst_n;
+  always @(posedge async_ff_clk, negedge rst_n)
+    if (!rst_n) stage0 <= 1'h1;
+    else stage0 <= 1'h0;
+  always @(posedge async_ff_clk, negedge rst_n)
+    if (!rst_n) stage1 <= 1'h1;
+    else stage1 <= stage0;
+  assign clk = async_ff_clk;
+  assign rst = stage1;
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_latch, sr_clk, sr_data, direct, clk);
+  reg \$auto$verilog_backend.cc:2355:dump_module$6  = 0;
+  wire \$1 ;
+  reg \$10 ;
+  reg \$11 ;
+  reg \$12 ;
+  reg [15:0] \$13 ;
+  reg \$14 ;
+  reg [3:0] \$15 ;
+  reg [3:0] \$16 ;
+  wire \$2 ;
+  wire [1:0] \$3 ;
+  wire \$4 ;
+  wire \$5 ;
+  wire [4:0] \$6 ;
+  wire \$7 ;
+  wire \$8 ;
+  wire \$9 ;
+  reg [3:0] \bit  = 4'h0;
+  reg busy = 1'h0;
+  input clk;
+  wire clk;
+  input [15:0] coils;
+  wire [15:0] coils;
+  output [3:0] direct;
+  reg [3:0] direct = 4'h0;
+  reg pending = 1'h1;
+  wire [-1:0] phase;
+  input rst;
+  wire rst;
+  output sr_clk;
+  reg sr_clk = 1'h0;
+  output sr_data;
+  wire sr_data;
+  output sr_latch;
+  reg sr_latch = 1'h0;
+  input tick_1ms;
+  wire tick_1ms;
+  reg [15:0] word = 16'h0000;
+  assign \$4  = ~ sr_clk;
+  assign \$5  = \bit  == 4'hf;
+  assign \$6  = \bit  + 1'h1;
+  assign \$7  = pending | tick_1ms;
+  assign \$8  = coils != word;
+  assign \$9  = \$7  | \$8 ;
+  always @(posedge clk, posedge rst)
+    if (rst) sr_latch <= 1'h0;
+    else sr_latch <= \$10 ;
+  always @(posedge clk, posedge rst)
+    if (rst) pending <= 1'h1;
+    else pending <= \$11 ;
+  always @(posedge clk, posedge rst)
+    if (rst) sr_clk <= 1'h0;
+    else sr_clk <= \$12 ;
+  always @(posedge clk, posedge rst)
+    if (rst) word <= 16'h0000;
+    else word <= \$13 ;
+  always @(posedge clk, posedge rst)
+    if (rst) busy <= 1'h0;
+    else busy <= \$14 ;
+  always @(posedge clk, posedge rst)
+    if (rst) \bit  <= 4'h0;
+    else \bit  <= \$15 ;
+  always @(posedge clk, posedge rst)
+    if (rst) direct <= 4'h0;
+    else direct <= \$16 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$10  = 1'h0;
+    if (busy) begin
+      (* full_case = 32'd1 *)
+      if (\$2 ) begin
+      end else begin
+        (* full_case = 32'd1 *)
+        if (\$4 ) begin
+        end else begin
+          if (\$5 ) begin
+            \$10  = 1'h1;
+          end
+        end
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$11  = pending;
+    (* full_case = 32'd1 *)
+    if (busy) begin
+      if (tick_1ms) begin
+        \$11  = 1'h1;
+      end
+    end else begin
+      if (\$9 ) begin
+        \$11  = 1'h0;
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$12  = sr_clk;
+    if (busy) begin
+      (* full_case = 32'd1 *)
+      if (\$2 ) begin
+      end else begin
+        (* full_case = 32'd1 *)
+        if (\$4 ) begin
+          \$12  = 1'h1;
+        end else begin
+          \$12  = 1'h0;
+        end
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$13  = word;
+    (* full_case = 32'd1 *)
+    if (busy) begin
+      (* full_case = 32'd1 *)
+      if (\$2 ) begin
+      end else begin
+        (* full_case = 32'd1 *)
+        if (\$4 ) begin
+        end else begin
+          \$13  = { word[14:0], word[15] };
+        end
+      end
+    end else begin
+      if (\$9 ) begin
+        \$13  = coils;
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$14  = busy;
+    (* full_case = 32'd1 *)
+    if (busy) begin
+      (* full_case = 32'd1 *)
+      if (\$2 ) begin
+      end else begin
+        (* full_case = 32'd1 *)
+        if (\$4 ) begin
+        end else begin
+          if (\$5 ) begin
+            \$14  = 1'h0;
+          end
+        end
+      end
+    end else begin
+      if (\$9 ) begin
+        \$14  = 1'h1;
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$15  = \bit ;
+    if (busy) begin
+      (* full_case = 32'd1 *)
+      if (\$2 ) begin
+      end else begin
+        (* full_case = 32'd1 *)
+        if (\$4 ) begin
+        end else begin
+          (* full_case = 32'd1 *)
+          if (\$5 ) begin
+            \$15  = 4'h0;
+          end else begin
+            \$15  = \$6 [3:0];
+          end
+        end
+      end
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$16  = direct;
+    if (busy) begin
+      (* full_case = 32'd1 *)
+      if (\$2 ) begin
+      end else begin
+        (* full_case = 32'd1 *)
+        if (\$4 ) begin
+        end else begin
+          if (\$5 ) begin
+            \$16  = { word[2:0], word[15] };
+          end
+        end
+      end
+    end
+  end
+  assign sr_data = word[15];
+  assign \$1  = 1'h1;
+  assign \$2  = 1'h0;
+  assign \$3  = 2'h1;
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.tick_gen (tick_1us, tick_1ms, rst, clk);
+  reg \$auto$verilog_backend.cc:2355:dump_module$7  = 0;
+  wire \$1 ;
+  wire \$2 ;
+  wire \$3 ;
+  wire \$4 ;
+  wire [10:0] \$5 ;
+  wire [1:0] \$6 ;
+  reg \$7 ;
+  reg [9:0] \$8 ;
+  input clk;
+  wire clk;
+  reg cycle = 1'h0;
+  reg [9:0] micro = 10'h000;
+  input rst;
+  wire rst;
+  output tick_1ms;
+  wire tick_1ms;
+  output tick_1us;
+  wire tick_1us;
+  assign \$2  = micro == 10'h3e7;
+  assign tick_1ms = \$1  & \$2 ;
+  assign \$4  = micro == 10'h3e7;
+  assign \$5  = micro + 1'h1;
+  assign \$6  = cycle + 1'h1;
+  always @(posedge clk, posedge rst)
+    if (rst) cycle <= 1'h0;
+    else cycle <= \$7 ;
+  always @(posedge clk, posedge rst)
+    if (rst) micro <= 10'h000;
+    else micro <= \$8 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
+    (* full_case = 32'd1 *)
+    if (\$3 ) begin
+      \$7  = 1'h0;
+    end else begin
+      \$7  = \$6 [0];
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
+    \$8  = micro;
+    if (\$3 ) begin
+      (* full_case = 32'd1 *)
+      if (\$4 ) begin
+        \$8  = 10'h000;
+      end else begin
+        \$8  = \$5 [9:0];
+      end
+    end
+  end
+  assign tick_1us = cycle;
+  assign \$1  = cycle;
+  assign \$3  = cycle;
 endmodule
