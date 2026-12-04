@@ -90,8 +90,13 @@ class MmReceiver(wiring.Component):
         # Cycles the current level has lasted before this cycle, minus one,
         # saturating: a level held for N cycles reads N - 1 at the edge that
         # ends it.
+        # The level before reset is unknown, so the first cycle after reset
+        # starts the count like an edge, whatever the level (both polarities
+        # alike).
+        first = Signal(init=1)
+        m.d.sync += first.eq(0)
         held = Signal(range(_PAUSE))
-        with m.If(edge):
+        with m.If(edge | first):
             m.d.sync += held.eq(0)
         with m.Elif(held != _PAUSE - 1):
             m.d.sync += held.eq(held + 1)
