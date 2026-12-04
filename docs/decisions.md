@@ -881,3 +881,43 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      (D-028). A higher default would be a guess; via SPI the filter can be
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
+
+## D-039 – DCC conformance points C1–C3 (half-bit difference, long "0" bits, sync bits after an aborted packet)
+
+- **Date:** 2026-12-04
+- **Decision:** On the three findings that a blind recalculation of the
+  catalogue against RCN-210/211/213 raised in PR #43 (C1–C3):
+  - **C1 – no difference limit for a "1":** `DccReceiver` accepts every "1"
+    whose two halves are each 52–64 µs, whatever their difference. The
+    constants `DCC_ONE_HALF_DIFF_MAX_US` and `DCC_ONE_HALF_DIFF_MAX_CYCLES`
+    are removed from `timing.py`. This replaces the first point of D-037
+    (a difference above the limit was a `TIMING_ERR`).
+  - **C2 – whole "0" bit (deviation):** `DccReceiver` checks each half of a
+    "0" (90–10000 µs), not the sum of both halves. A "0" bit of more than
+    12000 µs in total is therefore accepted, although RCN-210 2.2 limits it
+    and RCN-211 1.2 says a signal that does not follow RCN-210 must not be
+    taken as a packet. This is a recorded deviation from RCN-210.
+  - **C3 – sync bits after an aborted packet:** after an error in a started
+    packet, the "1" halves received directly before and including the
+    faulty point still count towards the next preamble, so that the next
+    sync bits are recognised as a new packet (RCN-211 6) even if the
+    receiver first read some of them as data. After a correct packet only
+    the end bit counts as the first sync bit, as before (RCN-211 2 item 6);
+    "1" bits of the checksum never count, so a packet with fewer than 10
+    real sync bits is still not accepted.
+- **Rationale:**
+  - C1: RCN-210 2.1 requires every half of 52–64 µs to be accepted; the
+    6 µs of S-9.1 tr1d are a minimum the decoder must accept, not a rule to
+    reject. The limit gives no S4 benefit, because every MM pulse is outside
+    the DCC windows (D-025, `docs/protocols.md` 3.1), and dropping it saves
+    area. The MS2 sends at most 3 µs difference (`docs/protocols.md` 2.1).
+  - C2: a correct check needs a second counter over both halves (about 14
+    flip-flops). Shortening each half to 6000 µs is not possible, because
+    RCN-210 allows asymmetric stretched halves of up to 9898 µs. A long "0"
+    does not change any decoded bit or the checksum, so it cannot produce a
+    wrong command; the MS2 does not stretch "0" bits.
+  - C3: RCN-211 6 requires it; without it a packet with 17 sync bits that
+    directly follows an aborted packet is lost (the MS2 sends 19–21, so it
+    is not affected). Keeping the count costs no extra register.
+- **Participants:** Prof. Keil, Claude Code session (issues #39, #48);
+  findings by mDuckLab's sessions (Claude, Gemini)
