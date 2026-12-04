@@ -904,6 +904,29 @@ def test_tc_coil_11e_other_coil_at_hard_limit():
     assert d.diag == [(c, TIMEOUT, 0, 5), (c + MAX, TIMEOUT, 0, 9)]
 
 
+TC11FG = {"f_off_command": off(2, 1), "g_all_off": ALL_OFF}
+
+
+@pytest.mark.parametrize("cmd", TC11FG.values(), ids=TC11FG.keys())
+def test_tc_coil_11fg_off_at_hard_limit(cmd):
+    """TC-COIL-11 (f), (g): tick_1ms held at 0, an off command for coil 5 (f) or a
+    command with all_off = 1 (g) in cycle c + MAX_PULSE_CYCLES: coil 5 is 0 from the
+    next cycle, no coil is switched on; one COIL_TIMEOUT for coil 5 (D-036: reported
+    whenever the hard limit is reached)."""
+    c0 = 5
+    c = c0 + MAX
+    last = c + MS
+
+    async def scenario(d):
+        await d.begin()
+        await d.run(last, stimulus({c0: on(5), c: cmd}, no_ticks))
+        return d
+
+    d = _run(scenario)
+    assert d.segments(1, last) == [(1, c0, 0), (c0 + 1, c, bit(5)), (c + 1, last, 0)]
+    assert d.diag == [(c, TIMEOUT, 0, 5)]
+
+
 # --------------------------------------------------------------------------
 # TC-COIL-13: S1, S2 over long random sequences, with a reference model
 # --------------------------------------------------------------------------
