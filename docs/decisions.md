@@ -1112,3 +1112,77 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 - **Participants:** Prof. Keil, Claude Code session; raised by mDuckLab's
   sessions (issue #47); wording corrected after the independent review of
   PR #53
+
+## D-043 – MM and UART after the D-032 decision point: MM planned with a cut-off, UART after MM
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - **Area (measurement):** CI run 47341975595 (workflow `gds`) of
+    2026-12-04 on branch `54-gds-measure`, commit db365c6, issue #54. That
+    branch is for measurement only and is never merged. It contains `Top`
+    with `DccReceiver`, `InputSync`, `TickGen`, `ProtocolMux`,
+    `AddressFilter`, `CoilSequencer` and `ShiftOut`; `ConfigSpi`,
+    `DebugMux` and the LED logic of `StatusLed` were still skeletons
+    (`StatusLed` only passed the command path through), and neither
+    `MmReceiver` nor `DiagUart` was included. Result of the final cell
+    report: 195 flip-flops; standard cells without tap and endcap cells
+    ("logic": sequential, combinational, buffers, inverters, clock and
+    timing-repair buffers, antenna cells) 42 508 µm², i.e. 19.0 % of the
+    core area of 223 686 µm² (704.48 µm × 317.52 µm, 4 tiles); with tap
+    and endcap cells 49 603 µm², i.e. 22.2 %. The run used the template's
+    clock period of 20 ns instead of 500 ns (2 MHz), so the timing-repair
+    buffers make the figure conservative. The `gl_test` job of the run
+    failed because it still tests the placeholder; this does not affect
+    the area.
+  - **Estimate, not measured:** with about 220 µm² of logic per flip-flop
+    from this run, `ConfigSpi` and `StatusLed` (about 55 flip-flops),
+    `MmReceiver` (about 90) and `DiagUart` (about 40) add roughly
+    40 000 µm²; the total stays below about 40 % of the core area. The
+    area prerequisite of ARCHITECTURE.md 2 ("Die Fläche reicht laut
+    GDS-Bericht") is therefore taken as met for planning; it is confirmed
+    by the GDS run of `Top` as submitted.
+  - **MM** (`MmReceiver`, ARCHITECTURE.md 2, item 10) is planned for
+    version 1. It ranks behind the modules without which nothing can be
+    submitted (`DebugMux`, `StatusLed`, `ConfigSpi`, the D-039 changes of
+    `DccReceiver`, the tests of `Top`).
+  - **Cut-off Sun 2026-12-06, 12:00:** MM is part of version 1 only if by
+    then (a) the pull request of `MmReceiver` with its test cases and tests
+    and (b) `Top` with `mm=True` together with the MM variants of the
+    affected test cases (MUX, DBG, TOP, SAFE) are merged into `main`, each
+    with green CI (tests, GDS, gate-level test) and the report of the
+    independent review. Prof. Keil decides at the cut-off; the outcome is
+    recorded in a new decision entry. Otherwise `Top` is built with
+    `mm=False` (ARCHITECTURE.md 4.4): `uio[0]` (`mm_enable`) then has no
+    effect, and the TOP and gate-level tests cover the configuration that
+    is submitted.
+  - **UART** (`DiagUart`): ranks after MM. Work on it starts only when MM is
+    merged or dropped and the mandatory modules are done; it gets the same
+    cut-off and the same criteria with `uart=True`. Otherwise it is not part
+    of version 1.
+  - **What replaces D-032:** for both MM and the UART, this entry replaces
+    the default of D-032 (neither without a GDS report by 2026-12-04,
+    23:59) and its feasibility condition (finished by the feature freeze on
+    2026-12-05). Still valid from D-032: no MM or UART work may delay the
+    DCC path. The acceptance windows prepared in D-032 are decided
+    separately in D-045 (issue #58).
+  - **Deviations from ARCHITECTURE.md:** the feature freeze of 9.5
+    (Sat 2026-12-05) stays for everything except MM and the UART, for which
+    it moves to the cut-off above; the capture deadline "bis Mi 02.12." of
+    section 2 was missed (captures of 2026-12-02 and 2026-12-03) and is
+    waived. ARCHITECTURE.md itself is not changed.
+- **Rationale:**
+  - The MS2 switches turnouts in MM by default; without MM every layout
+    would have to be switched to DCC.
+  - The capture prerequisite of ARCHITECTURE.md 2 is met: the MM solenoid
+    captures M8 and M9 and the mixed capture M10 are in the repository
+    (`m8_*`, `m9_*`, `m10_*`, plus `m4_mm_idle.csv` and `m13_mfx_loco.csv`
+    for the other signals on the track), and O4 is answered
+    (`docs/protocols.md` 3.4).
+  - The parameter `mm` of `Top` makes dropping MM cheap and leaves the DCC
+    path unchanged. The cut-off keeps the afternoon of Sun 2026-12-06 for
+    the final review (ARCHITECTURE.md 9.5) and Mon 2026-12-07 as buffer.
+  - Claude pointed out the risks: less time for the final review and the
+    gate-level tests, and competition with the mandatory modules. The
+    ranking and the cut-off limit them.
+- **Participants:** Prof. Keil, Claude Code session (issue #55); wording
+  corrected after the independent review of PR #56
