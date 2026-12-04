@@ -996,12 +996,14 @@ def test_tc_dcc_10_preamble_length(polarity, sync_bits):
 ONE_MIN = T.DCC_ONE_HALF_MIN_CYCLES
 ONE_MAX = T.DCC_ONE_HALF_MAX_CYCLES
 ZERO_MIN = T.DCC_ZERO_HALF_MIN_CYCLES
-DIFF_MAX = T.DCC_ONE_HALF_DIFF_MAX_CYCLES
 
 
 def test_tc_dcc_11_to_13_limits_in_cycles():
-    """TC-DCC-11 to -13 (stimulus check): limits in cycles as written in the catalogue."""
-    assert (ONE_MIN, ONE_MAX, DIFF_MAX, ZERO_MIN) == (104, 128, 12, 180)
+    """TC-DCC-11 to -13 (stimulus check): limits in cycles as written in the catalogue.
+
+    There is no limit for the difference of the two halves of a "1" (D-039).
+    """
+    assert (ONE_MIN, ONE_MAX, ZERO_MIN) == (104, 128, 180)
     assert T.us_to_cycles(T.DCC_ZERO_HALF_MAX_US) == 20_000
 
 
@@ -1037,29 +1039,34 @@ def test_tc_dcc_11_whole_packet_at_limits(polarity, case):
     expect_packet(sl["test"], 3, CMD_81F879, f"TC-DCC-11 {case}")
 
 
+#: TC-DCC-12: halves of bit 2 in cycles and their difference as written in the catalogue.
 TC_DCC_12 = {
-    "a_110_122": ((110, 122), True),
-    "b_122_110": ((122, 110), True),
-    "c_104_116": ((104, 116), True),
-    "d_128_116": ((128, 116), True),
-    "e_110_123": ((110, 123), False),
-    "f_123_110": ((123, 110), False),
-    "g_104_117": ((104, 117), False),
-    "h_128_115": ((128, 115), False),
+    "a_110_122": ((110, 122), 12),
+    "b_122_110": ((122, 110), 12),
+    "c_104_116": ((104, 116), 12),
+    "d_128_116": ((128, 116), 12),
+    "e_110_123": ((110, 123), 13),
+    "f_123_110": ((123, 110), 13),
+    "g_104_117": ((104, 117), 13),
+    "h_128_115": ((128, 115), 13),
+    "i_104_128": ((104, 128), 24),
+    "j_128_104": ((128, 104), 24),
 }
 
 
 @POLARITY
 @pytest.mark.parametrize("case", TC_DCC_12)
 def test_tc_dcc_12_one_half_difference(polarity, case):
-    """TC-DCC-12: halves of bit 2 differing by 12 c (accepted) and 13 c (TIMING_ERR)."""
-    (h1, h2), ok = TC_DCC_12[case]
-    assert abs(h1 - h2) == (DIFF_MAX if ok else DIFF_MAX + 1)
+    """TC-DCC-12 (D-039): any difference of the two "1" halves of bit 2 is accepted.
+
+    Every case gives command (0, 0, 1) and the outputs of a correct packet,
+    with no error strobe; the check packet is received.
+    """
+    (h1, h2), diff = TC_DCC_12[case]
+    assert abs(h1 - h2) == diff
+    assert ONE_MIN <= h1 <= ONE_MAX and ONE_MIN <= h2 <= ONE_MAX
     sl = faulty_then_check(lambda st: st.packet(P_81F879, "test", overrides=ovr(2, h1, h2)), polarity)
-    if ok:
-        expect_packet(sl["test"], 3, CMD_81F879, f"TC-DCC-12 {case}")
-    else:
-        expect_error(sl["test"], TIMING_ERR, 1, f"TC-DCC-12 {case}")
+    expect_packet(sl["test"], 3, CMD_81F879, f"TC-DCC-12 {case}")
 
 
 TC_DCC_13_MIN = {
@@ -1558,3 +1565,77 @@ def test_tc_dcc_23_capture_without_dcc():
     """TC-DCC-23: m10_dcc_loco_mm_acc.csv (no DCC packet) gives no output at all."""
     events = replay("m10_dcc_loco_mm_acc.csv")
     assert events == [], f"TC-DCC-23 output: {events[:5]}"
+
+
+# --------------------------------------------------------------------------
+# TC-DCC-24: sync bits after an aborted packet (RCN-211 6, D-039 C3)
+# --------------------------------------------------------------------------
+
+#: TC-DCC-24 (c), (d): ``8E F1 7F``, A = 56, D = 0, R = 1: command (52, 1, 0)
+#: with dcc_offset = 0 (turnout = A - 4, D-033).
+P_8EF1 = (0x8E, 0xF1)
+CMD_8EF1 = cmd(52, 1, 0)
+
+
+def test_tc_dcc_24_stimulus():
+    """TC-DCC-24 (stimulus check): bytes and checksum as written in the catalogue."""
+    assert dcc.basic_accessory(56, 0, 1) == P_8EF1
+    assert dcc.checksum(P_8EF1) == 0x7F
+    assert 0x7F & 0x7F == 0x7F, "checksum ends in seven 1 bits"
+    assert dcc.checksum(P_81F879) == 0x79 and dcc.checksum(CHECK) == 0x78
+
+
+@POLARITY
+@pytest.mark.parametrize("case, cut_after, kind, bits", [
+    ("a", 10, FRAMING_ERR, 19),
+    ("b", 19, CHECKSUM_ERR, 28),
+])
+def test_tc_dcc_24ab_aborted_then_check_packet(polarity, case, cut_after, kind, bits):
+    """TC-DCC-24 (a), (b): 81 F8 79 cut after a separator, check packet directly after.
+
+    (a) Cut after bit 10: the receiver reads 8 sync bits of the check packet
+    as a second byte and the 9th as end bit: FRAMING_ERR with 19 bit strobes.
+    (b) Cut after bit 19: 8 sync bits as a third byte, the 9th as end bit:
+    CHECKSUM_ERR with 28 bit strobes. Then the check packet is received.
+
+    The catalogue writes "command (0, 0, 1)" for the check packet in (a); the
+    check packet of the conventions, ``81 F9 78``, gives (0, 1, 1), which is
+    what this test expects (reported to the catalogue owner).
+    """
+    wf = packet_wf(P_81F879)
+    st = Stim()
+    st.gap()
+    st.add(wf.truncated(c2ns(_bit_end_cycle(wf, cut_after))), "test")
+    start = st.packet(CHECK)  # directly, its first half closes the cut bit
+    # The aborted packet ends with the edge that ends sync bit 9 of the check
+    # packet (read as end bit); outputs in that edge's cycle belong to it
+    # (attribution), so the check packet's piece starts there.
+    st.marks.append(("check", start + half_starts(packet_wf(CHECK))[2 * 9]))
+    st.gap()
+    sl = run(st, polarity)
+    expect_silent(sl["lead"], "lead")
+    expect_error(sl["test"], kind, bits, f"TC-DCC-24{case}")
+    expect_packet(sl["check"], 3, CHECK_CMD, f"TC-DCC-24{case} check packet")
+
+
+@POLARITY
+@pytest.mark.parametrize("case, sync_bits, received", [("c", 8, False), ("d", 9, True)])
+def test_tc_dcc_24cd_sync_bits_after_checksum_ones(polarity, case, sync_bits, received):
+    """TC-DCC-24 (c), (d): 8E F1 7F, then 81 F8 79 with 8 or 9 sync bits directly after.
+
+    The "1" bits of the checksum 7F do not count as sync bits; the end bit
+    may. (c) end bit + 8 = 9 < 10: no output at all for the second packet.
+    (d) end bit + 9 = 10: command (0, 0, 1).
+    """
+    st = Stim()
+    st.gap()
+    st.packet(P_8EF1, "first")
+    st.packet(P_81F879, "second", sync_bits=sync_bits)  # directly after the end bit
+    st.gap()
+    sl = run(st, polarity)
+    expect_silent(sl["lead"], "lead")
+    expect_packet(sl["first"], 3, CMD_8EF1, f"TC-DCC-24{case} 8E F1 7F")
+    if received:
+        expect_packet(sl["second"], 3, CMD_81F879, f"TC-DCC-24{case} second packet")
+    else:
+        expect_silent(sl["second"], f"TC-DCC-24{case} second packet")
