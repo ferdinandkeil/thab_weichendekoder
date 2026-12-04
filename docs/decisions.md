@@ -943,3 +943,35 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     affected. Keeping the count costs no extra register.
 - **Participants:** Prof. Keil, Claude Code session (issues #39, #48);
   findings by mDuckLab's sessions (Claude, Gemini)
+
+## D-042 – S2 limits each single pulse; back-to-back pulses of one coil
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - S2 ("no coil output is active longer than `MAX_PULSE_MS`") limits each
+    single pulse, as D-033 already reads it for a long button press. Every
+    pulse ends at the latest after `MAX_PULSE_MS`, counted in clock cycles
+    (D-024), whatever the inputs.
+  - If an activate command for the same coil arrives in the clock cycle
+    right after its pulse has ended, `CoilSequencer` starts a new pulse; the
+    coil is off for only one clock cycle (D-036). `ShiftOut` transfers
+    snapshots (D-023, D-041), so this one-cycle gap may not reach the 595
+    outputs or the direct pins. The output pin can then be active for up to
+    two pulses in a row, i.e. up to about 2 × `MAX_PULSE_MS`.
+  - This is accepted and recorded as a deviation from the literal wording of
+    S2 at the pins. Test cases for S2 at the pins (area SAFE) check S2 per
+    pulse: every pulse that `CoilSequencer` starts ends at the latest after
+    `MAX_PULSE_MS`; two pulses separated only by such a short gap are not a
+    violation.
+- **Rationale:**
+  - The case needs a second command in exactly the cycle after the end of a
+    pulse. It is the same kind of load on the coil as the long press of
+    D-033 (about 90 % on-time over a 2 s press with a large `PULSE_MS`),
+    which was accepted.
+  - A minimum off time of a few tens of microseconds would make the gap
+    visible at the pins and so satisfy the wording, but it would not change
+    the load on the coil. A real cool-down time in milliseconds would be a
+    new function and a new constant in `timing.py`; that is not possible
+    before the feature freeze (ARCHITECTURE.md 9.5).
+- **Participants:** Prof. Keil, Claude Code session; raised by mDuckLab's
+  sessions (issue #47)
