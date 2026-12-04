@@ -3,12 +3,22 @@
 # (requirements.txt, Python 3.12, Node.js 22.23.5, package-lock.json).
 #
 # The full suite takes hours in one process (issue #42). It is therefore split
-# into SHARDS jobs that run in parallel (tests/conftest.py, PYTEST_SHARD), and
-# each job uses all cores of its runner (pytest-xdist, -n auto). Every test runs
-# in exactly one shard. The job named "pytest" at the end is the required check
-# for main: it fails unless the checks and all shards passed.
+# into shards that run in parallel (tests/conftest.py, PYTEST_SHARD), and each
+# shard uses all cores of its runner (pytest-xdist, -n auto). Every test runs in
+# exactly one shard.
+#
+# Tests marked "slow" (e.g. capture replays) run only for pull requests (and
+# on manual start), in their own shards. A push without a pull request runs
+# all other tests and ends with the job "pytest (push, without slow tests)".
+# Only a pull request run ends with the job named "pytest", the required check
+# for main, and that job passes only if the checks, all fast shards and all
+# slow shards passed. So nothing is merged without the full suite.
 name: pytest
-on: [push, workflow_dispatch]
+on: [push, pull_request, workflow_dispatch]
+# A newer push to the same branch cancels the older run of the same kind.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
     runs-on: ubuntu-24.04
@@ -40,13 +50,13 @@ jobs:
         run: python tools/export.py --check
 
   shard:
-    name: pytest shard ${{ matrix.shard }}
+    name: pytest shard ${{ matrix.shard }} (not slow)
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 120
     strategy:
       fail-fast: false  # report the results of every shard
       matrix:
-        shard: [1, 2, 3, 4]  # the shard count follows from this list
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]  # the shard count follows from this list
     env:
       PYTEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
@@ -71,7 +81,41 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Run pytest
-        run: pytest -n auto --junitxml=pytest-results.xml
+        run: pytest -n auto -m "not slow" --junitxml=pytest-results.xml
+
+      - name: Test Summary
+        uses: test-summary/action@v2.4
+        with:
+          paths: "pytest-results.xml"
+        if: always()
+
+  slow:
+    name: pytest shard ${{ matrix.shard }} (slow)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]  # the shard count follows from this list
+    env:
+      PYTEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - name: Setup python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'  # same as the devcontainer (Ubuntu 24.04)
+
+      - name: Install Python packages
+        shell: bash
+        run: pip install -r requirements.txt
+
+      # Exit code 5 means that this shard holds no slow test; that is not an error.
+      - name: Run pytest
+        run: pytest -n auto -m slow --junitxml=pytest-results.xml || test $? -eq 5
 
       - name: Test Summary
         uses: test-summary/action@v2.4
@@ -80,12 +124,17 @@ jobs:
         if: always()
 
   pytest:
-    needs: [checks, shard]
+    # Only pull request and manual runs report the required check "pytest".
+    name: ${{ github.event_name == 'push' && 'pytest (push, without slow tests)' || 'pytest' }}
+    needs: [checks, shard, slow]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: All checks and shards passed
         run: |
-          echo "checks: ${{ needs.checks.result }}, shards: ${{ needs.shard.result }}"
+          echo "checks: ${{ needs.checks.result }}, shards: ${{ needs.shard.result }}, slow: ${{ needs.slow.result }}"
           test "${{ needs.checks.result }}" = success
           test "${{ needs.shard.result }}" = success
+          if [ "${{ github.event_name }}" != push ]; then
+            test "${{ needs.slow.result }}" = success
+          fi
