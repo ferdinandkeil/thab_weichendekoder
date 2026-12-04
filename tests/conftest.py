@@ -32,6 +32,12 @@ def _shard():
     return index, count
 
 
+def pytest_configure(config):
+    # Check the value once at start-up, so that a wrong value gives a clear
+    # usage error instead of a crash inside a pytest-xdist worker.
+    _shard()
+
+
 def pytest_report_header(config):
     shard = _shard()
     if shard is not None:

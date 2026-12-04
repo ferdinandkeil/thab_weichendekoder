@@ -46,9 +46,9 @@ jobs:
     strategy:
       fail-fast: false  # report the results of every shard
       matrix:
-        shard: [1, 2, 3, 4]  # keep in step with PYTEST_SHARD below
+        shard: [1, 2, 3, 4]  # the shard count follows from this list
     env:
-      PYTEST_SHARD: ${{ matrix.shard }}/4
+      PYTEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
@@ -86,5 +86,6 @@ jobs:
     steps:
       - name: All checks and shards passed
         run: |
+          echo "checks: ${{ needs.checks.result }}, shards: ${{ needs.shard.result }}"
           test "${{ needs.checks.result }}" = success
           test "${{ needs.shard.result }}" = success
