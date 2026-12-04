@@ -201,13 +201,171 @@ changes.
 
 ### DCC – `DccReceiver`
 
+`DccReceiver` is tested as a black box through its signature ports only
+(`track`, `tick_1us`, `dcc_offset`, `cmd`, `debug`, `diag`). The following
+conventions apply to TC-DCC-06 onwards; TC-DCC-01 to TC-DCC-05 are read with
+them where they do not say otherwise.
+
+- **Time.** One clock cycle (c) is 0.5 µs (`F_CLK_HZ` = 2 MHz, D-011). The test
+  drives `tick_1us` as `TickGen` does: high for one cycle every
+  `TICK_1US_CYCLES` = 2 cycles (D-031). `track` changes only at clock edges, so
+  a half bit of n c is the time between two changes of `track`. Limits from
+  `timing.py` (TC-TIME-02), derived a second time from µs × 2 c/µs: "1" half
+  104–128 c (52–64 µs), any difference between the two halves of a "1"
+  (D-039), "0" half at least 180 c (90 µs) and at most 10 000 µs. The "0"
+  maximum is measured with `tick_1us` (`timing.DCC_ZERO_HALF_MAX_US`), so its
+  resolution is 1 µs: a half up to 1 µs above the limit may be accepted or
+  rejected depending on the phase of `tick_1us`. "Just outside" is therefore
+  1 c for the limits counted in cycles and 2 µs (4 c) for the "0" maximum.
+- **Packets** are written as bytes in hex including the checksum, e.g.
+  `81 F8 79`. Unless a case says otherwise a packet has 17 sync bits (the
+  generator default, the RCN minimum a command station sends), nominal half bits
+  (58 µs and 100 µs, `docs/protocols.md` 2.1), and packets are separated by a
+  constant level of 2.5 ms. This separator is a free choice of the catalogue,
+  not a measured value: the 2.37–2.49 ms that `docs/protocols.md` 2.6 gives
+  between end bit and next start bit contain the next packet's preamble, and
+  the MS2 sends the copies of a command back to back. Back-to-back packets are
+  covered by TC-DCC-19 and the capture replays of TC-DCC-22. Every packet, gap and
+  other piece of signal starts with the level opposite to the last level before
+  it, so that its first half bit is closed by an edge; consecutive packets
+  therefore alternate their polarity. Every case with a generated signal is
+  run with the signal as
+  described and with the signal inverted (the decoder does not know the
+  polarity, RCN-210 2).
+- **Bit numbers** inside a packet: bit 1 is the packet start bit, bits 2–9 are
+  the first byte (MSB first), bit 10 the separator before the second byte, and
+  so on; the last bit is the end bit. A packet of n bytes including the checksum
+  has 9n + 1 bits: 28 for 3 bytes, 37 for 4 bytes [RCN-211 2]. In `81 F8 79`
+  bits 2 and 15 are "1", bits 3 and 10 are "0".
+- **Attribution.** The outputs follow the edge of `track` that ends a half bit
+  (D-035). An output in the clock cycle of an edge therefore belongs to the
+  half bit that this edge ends. The outputs belonging to a packet are those from
+  its first edge (exclusive) up to and including the first edge of the next
+  piece of signal.
+- **Expected outputs** unless a case says otherwise (ARCHITECTURE.md 5.1, 5.2;
+  `interfaces.ReceiverDebug`, `interfaces.DiagEvent`; D-021, D-033, D-035):
+  - *Correct packet of n bytes, any type:* exactly 9n + 1 `debug.bit` strobes,
+    one `debug.packet_ok`, no `debug.error`, no `diag` error event.
+  - *Basic accessory packet* (first byte `10xx-xxxx`, second byte bit 7 = 1,
+    exactly two bytes before the checksum, `docs/protocols.md` 2.5) *and reset
+    packet* `00 00 00` (D-012): in addition exactly one `cmd` element and one
+    `diag` event `PACKET_OK`, both with `proto` = DCC; `diag.data` = `turnout`
+    + 2048 · `position` + 4096 · `activate` + 8192 · `all_off`. Every other
+    packet type gives no `cmd` element and no `diag` event.
+  - *Started packet with an error* (after at least 10 sync bits and the start
+    bit, D-033): exactly one `debug.error` strobe and one `diag` event of the
+    named kind with `proto` = DCC and `data` = 0; no `debug.packet_ok`, no `cmd`,
+    no `PACKET_OK`. A `debug.bit` strobe for every bit decoded before the fault
+    and none for the faulty bit (`ReceiverDebug.bit`: "a bit was decoded";
+    D-035, D-037). A wrong checksum is known only at the end bit, because a "0" after
+    the checksum byte would start a further byte [RCN-211 2], so all 9n + 1
+    bits are decoded.
+  - *Anything outside a started packet* (gaps, sync bits, a faulty start bit,
+    other formats): no output at all, i.e. no strobe, no `cmd`, no `diag`
+    (D-033, D-035).
+  - *Recovery:* after every faulty packet a correct packet follows, here the
+    *check packet* `81 F9 78` (MS2 turnout 1 green, activate; `turnout` 0,
+    `position` 1, `activate` 1), and is received [RCN-211 6; S-9.2].
+- **Captures** are replayed with level 1 (B positive) as `track` = 1, level 0
+  as `track` = 0, and `Z` (no voltage) as `track` = 0, because without voltage
+  the optocoupler does not conduct (`interfaces.INPUT_SYNC`: `track` = 1 while
+  the optocoupler conducts). Edge times are rounded to the nearest clock edge.
+  Replay of a 5 s capture takes several minutes in the simulator.
+
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
-| TC-DCC-01 | S4: a signal in another format is never taken as DCC | MM solenoid and locomotive packets from the signal generator, alone and between DCC packets | No command and no `packet_ok` from `DccReceiver`; DCC packets before and after are received | `docs/protocols.md` 3.1 (every MM pulse has a 13 µs or 26 µs phase, outside every DCC window, 2.1); D-025 | open: test follows with `DccReceiver` |
-| TC-DCC-02 | Function 3: address conversion with `dcc_offset` = 0 (MS2 numbering) | `dcc_offset` = 0; basic accessory packets as sent by the MS2: `81 F8 79`, `81 F9 78`, `81 F0 71`, `80 E8 68`, `81 E8 69`, `8B EF 64` | Commands (`turnout`, `position`, `activate`): (0, 0, 1), (0, 1, 1), (0, 0, 0), (252, 0, 1), (256, 0, 1), (299, 1, 1), i.e. MS2 turnout n gives `turnout` = n − 1 | `docs/protocols.md` 2.4 (measured: `81 F9 78`, `80 E8 68`, `81 E8 69`, `8B EF 64` in `m1_*`; `81 F8 79` and `81 F0 71` in `m2_dcc_t0001_red_short.csv` and `m3_dcc_t0001_t0002_interleave.csv`); D-033 | open: test follows with `DccReceiver` |
-| TC-DCC-03 | Function 3: wrap-around and `dcc_offset` = 1 | Activate packets for A = 0, 1, 2, 3, 4 and 2047 (A = 0, R = 0: `80 F8 78`), first with `dcc_offset` = 0, then with `dcc_offset` = 1 | `dcc_offset` = 0: `turnout` 2044, 2045, 2046, 2047, 0, 2043; `dcc_offset` = 1: `turnout` 0, 1, 2, 3, 4, 2047 | RCN-213 2.1 (linear numbering, A = 0…3 = user addresses 2045–2048); D-033 | open: test follows with `DccReceiver` |
-| TC-DCC-04 | Functions 7 (debug signals) and 9 (LED mode 3, D-020): `error` only in a started packet (D-033) | (a) signal without any DCC packet: replay of `m4_dcc_idle.csv`, and MM packets from the signal generator; (b) a DCC packet with a correct preamble and start bit but a wrong checksum; (c) the same with a half bit of 75 µs after the start bit; (d) replay of `m2_dcc_t0001_red_long.csv` and `m1_dcc_t0300_red_green.csv`, where MM and mfx follow every correct DCC packet | (a) no `error` strobe and no `diag` error event; (b) exactly one `error` strobe and one `CHECKSUM_ERR`, no command; (c) exactly one `error` strobe and one `TIMING_ERR`, no command; in (b) and (c) the next correct packet is received; (d) no `error` strobe and no `diag` error event, one `packet_ok` for every DCC packet (14 and 12) | D-033; `docs/protocols.md` 5 (no DCC idle stream at the MS2); RCN-211 2, 6 | open: test follows with `DccReceiver` |
-| TC-DCC-05 | S4 and function: short pulses of 3.8 µs | At the `track` input of `DccReceiver`, in both polarities: a segment of 100 µs cells with 50 µs halves, a pulse of 3.8 µs, a constant level of 6.0 ms of the opposite level, then a correct basic accessory packet; the same with the 3.8 µs pulse between two copies of a command. In addition on integration level (`InputSync` with the default glitch filter + `DccReceiver`): replay of `m4_dcc_idle.csv` around 993.954 ms, followed by a correct packet | The packets are received; the 3.8 µs pulse gives no command, no `error` strobe and no `diag` error event | `docs/protocols.md` 4 (measured: 3.80–3.85 µs pulses before a 6 ms level, e.g. `m13_mfx_loco.csv` 626.707 ms); D-033 | open: test follows with `DccReceiver` |
+| TC-DCC-01 | S4: a signal in another format is never taken as DCC | MM solenoid and locomotive packets from the signal generator, alone and between DCC packets ("between": a DCC packet directly followed by MM, MM directly followed by the next DCC packet). Pauses: solenoid commands as measured at the MS2 (4 double packets, `docs/protocols.md` 3.4), locomotive packets with the pauses of TC-GEN-26 (b) | No command and no `packet_ok` from `DccReceiver`; DCC packets before and after are received | `docs/protocols.md` 3.1 (every MM pulse has a 13 µs or 26 µs phase, outside every DCC window, 2.1); D-025 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-02 | Function 3: address conversion with `dcc_offset` = 0 (MS2 numbering) | `dcc_offset` = 0; basic accessory packets as sent by the MS2: `81 F8 79`, `81 F9 78`, `81 F0 71`, `80 E8 68`, `81 E8 69`, `8B EF 64` | Commands (`turnout`, `position`, `activate`): (0, 0, 1), (0, 1, 1), (0, 0, 0), (252, 0, 1), (256, 0, 1), (299, 1, 1), i.e. MS2 turnout n gives `turnout` = n − 1 | `docs/protocols.md` 2.4 (measured: `81 F9 78`, `80 E8 68`, `81 E8 69`, `8B EF 64` in `m1_*`; `81 F8 79` and `81 F0 71` in `m2_dcc_t0001_red_short.csv` and `m3_dcc_t0001_t0002_interleave.csv`); D-033 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-03 | Function 3: wrap-around and `dcc_offset` = 1 | Activate packets with R = 0 for A = 0, 1, 2, 3, 4 and 2047 (A = 0: `80 F8 78`), first with `dcc_offset` = 0, then with `dcc_offset` = 1 | `dcc_offset` = 0: `turnout` 2044, 2045, 2046, 2047, 0, 2043; `dcc_offset` = 1: `turnout` 0, 1, 2, 3, 4, 2047 | RCN-213 2.1 (linear numbering, A = 0…3 = user addresses 2045–2048); D-033 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-04 | Functions 7 (debug signals) and 9 (LED mode 3, D-020): `error` only in a started packet (D-033) | (a) signal without any DCC packet: replay of `m4_dcc_idle.csv`, and MM packets from the signal generator; (b) a DCC packet with a correct preamble and start bit but a wrong checksum; (c) the same with a half bit of 75 µs after the start bit (first half of the first bit after the start bit); (d) replay of `m2_dcc_t0001_red_long.csv` and `m1_dcc_t0300_red_green.csv`, where MM and mfx follow every correct DCC packet | (a) no `error` strobe and no `diag` error event; (b) exactly one `error` strobe and one `CHECKSUM_ERR`, no command; (c) exactly one `error` strobe and one `TIMING_ERR`, no command; in (b) and (c) the next correct packet is received; (d) no `error` strobe and no `diag` error event, one `packet_ok` for every DCC packet (14 and 12) | D-033; `docs/protocols.md` 5 (no DCC idle stream at the MS2); RCN-211 2, 6 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-05 | S4 and function: short pulses of 3.8 µs | At the `track` input of `DccReceiver`, in both polarities: a segment of 100 µs cells with 50 µs halves (any cell pattern), a pulse of 3.8 µs (`track` changes only at clock edges, so the pulse is tested with the whole numbers of cycles just below and above 3.8 µs), a constant level of 6.0 ms of the opposite level, then a correct basic accessory packet; the same with the 3.8 µs pulse between two copies of a command. In addition on integration level (`InputSync` with the default glitch filter + `DccReceiver`): replay of `m4_dcc_idle.csv` around 993.954 ms, followed by a correct packet | The packets are received; the 3.8 µs pulse gives no command, no `error` strobe and no `diag` error event | `docs/protocols.md` 4 (measured: 3.80–3.85 µs pulses before a 6 ms level, e.g. `m13_mfx_loco.csv` 626.707 ms); D-033 | `tests/unit/test_dcc_receiver.py` (unit); integration part open: test follows with `InputSync` |
+| TC-DCC-06 | Functions 1–3: address conversion at block boundaries, both `dcc_offset` settings | Basic accessory packets for the 17 addresses A of table "DCC address cases" below (first, middle and last turnout of blocks 1, 31 and 63 and the turnouts just outside), each with (D, R) = (1, 0), (1, 1), (0, 0), (0, 1); the whole sequence once with `dcc_offset` = 0 and once with `dcc_offset` = 1 | One command per packet, in order: `turnout` as in the table (`dcc_offset` = 0: A − 4; `dcc_offset` = 1: A), `position` = R, `activate` = D, `all_off` = 0; outputs as for every correct basic accessory packet (conventions) | RCN-213 2.1 (address bits, D, R); `docs/protocols.md` 2.4 (measured: MS2 turnout n gives A = n + 3; MS2 turnouts 8, 9, 253, 256, 257 of the table are in `m1_*`); D-033; ARCHITECTURE.md 5.3 (`dcc_offset`), 7.2 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-07 | Function 1, D-021: command fields and diag word | `dcc_offset` = 0; `81 F8 79`, `81 F9 78`, `81 F0 71`, `81 F1 70` (A = 4 with (D, R) = (1, 0), (1, 1), (0, 0), (0, 1)), then `BF 8E 31` (A = 2047, D = 1, R = 0) with `dcc_offset` = 1 | `cmd` (`proto`, `turnout`, `position`, `activate`, `all_off`) = (DCC, 0, 0, 1, 0), (DCC, 0, 1, 1, 0), (DCC, 0, 0, 0, 0), (DCC, 0, 1, 0, 0), (DCC, 2047, 0, 1, 0); `diag` `PACKET_OK` with `data` = 0x1000, 0x1800, 0x0000, 0x0800, 0x17FF; 28 bit strobes and one `packet_ok` each, no `error` | RCN-213 2.1; `docs/protocols.md` 2.4 (`81 F8 79` measured); ARCHITECTURE.md 5.1 (`DiagEvent.data`); D-021; D-035 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-08 | D-012: reset packet gives `all_off` | `00 00 00` alone, and between `81 F8 79` and `81 F0 71`; with `dcc_offset` = 0 and 1 | For the reset packet one command (DCC, `turnout` 0, `position` 0, `activate` 0, `all_off` 1) with either `dcc_offset` (no address conversion: not 2044), `diag` `PACKET_OK` with `data` = 0x2000, 28 bit strobes, one `packet_ok`; the accessory packets around it give their own commands, (0, 0, 1) and (0, 0, 0) with `dcc_offset` = 0 and (4, 0, 1) and (4, 0, 0) with `dcc_offset` = 1 (A = 4) | RCN-211 4.1; RCN-213 1.2; D-012; ARCHITECTURE.md 5.1 (`all_off` = 1: other fields 0) | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-09 | Function 1, S4: packets that must be ignored | Idle `FF 00 FF`; 7-bit locomotive `37 67 50`; 14-bit locomotive `C3 E8 67 4C`; extended accessory `81 71 00 F0` (A = 4) and `95 23 CA 7C` (A = 1365); accessory NOP `81 78 F9` (A = 4, T = 0); basic accessory bytes with one extra data byte `81 F8 00 79` | Each: one `packet_ok`, 28 bit strobes (3 bytes) or 37 (4 bytes), no `error`, no `cmd`, no `diag` event | RCN-211 2 (Bild 1), 3, 4.2; RCN-213 1.2, 2.2, 2.3; S-9.2.1 2.4 footnotes 17–20 (length decides, `docs/protocols.md` 2.5); TC-GEN-10, TC-GEN-19 (bytes); ARCHITECTURE.md 5.1 (`packet_ok` for every correct packet of any type) | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-10 | Preamble length (S4 and function) | `81 F8 79` with 9, 10, 12, 17 and 20 sync bits after a gap | 9: no output at all (fewer than 10 sync bits do not start a packet; no `error`, no bit strobe). 10, 12, 17, 20: command (0, 0, 1) with all outputs of a correct packet | RCN-211 2 item 1; S-9.2 (≥ 12 must be accepted, < 10 must not); `timing.DCC_SYNC_BITS_MIN` = 10, D-022; `docs/protocols.md` 2.2 (measured: MS2 sends 19–21); D-033, D-035 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-11 | "1" half-bit limits | `81 F8 79` with bit 2 (a "1") made of halves (a) 104 + 104 c, (b) 128 + 128 c, (c) 103 + 103 c, (d) 129 + 129 c; (e) the whole packet including the sync bits with every "1" half 104 c and every "0" half 180 c; (f) every "1" half 128 c, "0" halves nominal | (a), (b), (e), (f): command (0, 0, 1), outputs of a correct packet. (c), (d): error `TIMING_ERR` with 1 bit strobe (the start bit), no command | RCN-210 5; S-9.1 Table 2.1 tr1 (52–64 µs); `timing.DCC_ONE_HALF_MIN_CYCLES`, `DCC_ONE_HALF_MAX_CYCLES`; TC-TIME-02; D-033 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-12 | Any difference between the two halves of a "1" (D-039) | `81 F8 79` with bit 2 made of halves (a) 110 + 122 c, (b) 122 + 110 c, (c) 104 + 116 c, (d) 128 + 116 c (each 12 c = 6 µs apart); (e) 110 + 123 c, (f) 123 + 110 c, (g) 104 + 117 c, (h) 128 + 115 c (each 13 c = 6.5 µs apart); (i) 104 + 128 c, (j) 128 + 104 c (12 µs apart, both halves at their limits) | (a)–(j): command (0, 0, 1), outputs of a correct packet; no `error` strobe | RCN-210 2.1 (every half of 52–64 µs is accepted); D-039 (replaces the first point of D-037); TC-GEN-03 (notes on bits 0 and 4) | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-13 | "0" half-bit limits, stretched zeros | `81 F8 79` with (a) bit 3 (a "0") made of 180 + 180 c; (b) 179 + 200 c; (c) 200 + 179 c; (d) separator bit 10 made of 20 000 + 200 c (10 000 µs + 100 µs); (e) 200 + 20 000 c; (f) 20 004 + 200 c (10 002 µs); (g) 200 + 20 004 c. (d)–(g) with both phases of `tick_1us` relative to the edges of `track` (edges on a cycle with and without `tick_1us`) | (a), (d), (e): command (0, 0, 1), outputs of a correct packet. (b), (c): error `TIMING_ERR` with 2 bit strobes (bits 1 and 2). (f), (g): error `TIMING_ERR` with 9 bit strobes (bits 1–9), no command. When the error of (f) and (g) is reported (after 10 000 µs or at the next edge) is not specified | RCN-210 2.2, 5; S-9.1 Table 2.1 tr0 (90–10 000 µs, stretched "0"); `timing.DCC_ZERO_HALF_MIN_CYCLES`, `DCC_ZERO_HALF_MAX_US`; D-022; conventions (1 µs resolution of the maximum) | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-14 | D-033: half bits outside the windows before a packet has started are no error | (a) `81 F8 79` with every sync half 103 c; (b) every sync half 129 c; (c) 17 correct sync bits, start bit made of 179 + 179 c, rest of the packet correct; (d) 17 sync bits in which sync bit 9 is made of 150 + 150 c (75 µs), so that 8 correct sync bits remain before the start bit | No output at all for the faulty packet (no `error`, no bit strobe, no `packet_ok`, no `cmd`, no `diag`); the check packet is received | D-033 (error only after at least 10 sync bits and the start bit); D-035 (no bit strobe for sync bits); RCN-211 2 item 1 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-15 | S4: wrong checksum | (a) `81 F8 78` (last checksum bit wrong); (b) `83 F8 79` (one bit of the first byte wrong, would be A = 12); (c) `81 F9 79` (R wrong); (d) `81 F0 79` (D wrong); (e) `00 00 01` (reset packet with wrong checksum); (f) `81 F8 00 78` (4 bytes) | Each: error `CHECKSUM_ERR` with 28 bit strobes ((f): 37), no `packet_ok`, no command (in (e) no `all_off`); the check packet is received | RCN-211 2 (XOR over all bytes must be 0; on mismatch the decoder must ignore the packet); S-9.2; ARCHITECTURE.md 6.1 S4; D-033 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-16 | S4: aborted packet | `81 F8 79` cut after bit 14 (start bit, first byte, separator and 4 bits of the second byte), then (a) a constant level of 20 ms (beyond 10 000 µs), then the check packet; (b) cut 50 c (25 µs) into the first half of bit 15, directly followed by the check packet (its first half has the opposite level) | (a) and (b): error `TIMING_ERR` with 14 bit strobes, no `packet_ok`, no command; the check packet is received (in (b) its sync bits follow without gap) | ARCHITECTURE.md 6.1 S4, 7.2 (aborted packet); RCN-210 5 (half-bit windows); RCN-211 6; D-033; TC-GEN-14 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-17 | Framing errors (D-035) | (a) `81 F8 79` with bit 2 made of a "1" half and a "0" half, 116 + 200 c; (b) bit 3 made of 200 + 116 c; (c) packet of only two bytes `81 81` (one data byte and its checksum, 19 bits) | (a): error `FRAMING_ERR` with 1 bit strobe; (b): error `FRAMING_ERR` with 2 bit strobes; (c): error `FRAMING_ERR` with 19 bit strobes; no `packet_ok` and no command in all three. The kind in (c) is fixed in D-037 | D-035 (mixed bit); RCN-211 2 (at least 3 bytes), 1.2 (a non-conforming signal must not be interpreted as a packet); TC-GEN-07 (b); `interfaces.DiagKind` | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-18 | S4: interference pulses | A pulse of the opposite level, width 1 c (0.5 µs) and 8 c (4 µs), in `81 F8 79`: (a) in the second half of sync bit 7, 40 c after its start, so that 10 complete sync bits follow; (b) the same in sync bit 8 (9 follow); (c) in the first half of bit 3, 100 c after its start; (d) in the second half of the end bit, 40 c after its start; (e) in the middle of the gap before the packet | (a), (e): command (0, 0, 1), outputs of a correct packet. (b): no output at all for the packet. (c): error `TIMING_ERR` with 2 bit strobes. (d): error `TIMING_ERR` with 27 bit strobes and **no command**, because the packet is incomplete without a correct end bit. The check packet is received in every case | ARCHITECTURE.md 6.1 S4, 7.2 (interference pulses); RCN-210 2 (a bit is two halves); RCN-211 2 items 1 and 6 (end bit); D-037; D-033 ("a glitch inside a preamble resets the preamble without an error"; a wrong end bit is an error); TC-GEN-13 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-19 | Packets at maximum density | (a) 16 basic accessory packets without any gap, each with exactly 10 sync bits, so that every end bit is directly followed by the sync bits of the next packet: A = 4 to 19 with (D, R) = (1, 0), (1, 1), (0, 0), (0, 1), repeating. (b) Without gap, 17 sync bits each: `81 F8 79`, `FF 00 FF`, `00 00 00`, `37 67 50`, `81 F9 78`, `81 71 00 F0`, `C3 E8 67 4C`, `81 F0 71` | (a) 16 commands in order, `turnout` = A − 4 = 0 to 15, `position` = R, `activate` = D; 16 `packet_ok`, 448 bit strobes, no `error`. (b) Commands (0, 0, 1), `all_off`, (0, 1, 1), (0, 0, 0) in this order; 8 `packet_ok`; 242 bit strobes (6 × 28 + 2 × 37); no `error` | RCN-211 2 item 6 (end bit directly followed by the next packet), 6 (packets repeated as often as possible); RCN-211 2 item 1 and D-022 (10 sync bits); RCN-213 2.1 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-20 | Defined safe state after reset | Reset of the `sync` domain as in D-008. (a) Reset held for 10 c, once with `track` = 0, once with `track` = 1 and once while `81 F8 79` is on `track`, where the 10 c of the reset contain an edge of the started packet (e.g. the edge that ends bit 14, and an edge of the end bit). (b) Reset for 1 c in the middle of bit 15 of `81 F8 79`, then the rest of that packet, then the check packet. (c) After the release, `track` = 1 for 1 ms, then `81 F8 79` | (a) No output (`cmd.valid`, `diag.valid`, `debug`) in any cycle while reset is active. (b) Before the reset the bit strobes of bits 1–14 and nothing else; after the release no output for the rest of the interrupted packet (it has no preamble, D-033), so no `error`, no `packet_ok` and no command; the check packet is received. (c) Command (0, 0, 1) | ARCHITECTURE.md 4.1; D-008; CLAUDE.md (defined safe state after reset); S4 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-21 | S4 under random faults | Fixed seed; 60 copies of `81 F8 79`, each with exactly one random fault: an interference pulse (random position in the packet, width 1–30 c), one half bit replaced by a random duration of 1–300 c, or the packet cut at a random point and directly followed by the next copy. Copies separated by the gap; at the end the check packet | Every `cmd` element is (DCC, 0, 0, 1, 0), the command of the undisturbed packet (a fault may leave the packet valid, e.g. a changed half that stays inside its window); at most one command per copy; every `error` strobe comes with exactly one `diag` error event and no `packet_ok` for the same copy; the check packet is received | ARCHITECTURE.md 6.1 S4, 7.1 (random sequences); RCN-211 2 (checksum); D-033 | `tests/unit/test_dcc_receiver.py` (unit) |
+| TC-DCC-22 | Function 1 on the real MS2 signal (capture test) | Replay of every DCC capture with accessory commands: `m1_*` (12 files), `m2_dcc_t0001_red_short.csv`, `m2_dcc_t0001_red_long.csv`, `m3_dcc_t0001_green_repeat.csv`, `m3_dcc_t0001_t0002_interleave.csv`, `m10_mm_loco_dcc_acc.csv`, and `m7_dcc_stop_go.csv`; `dcc_offset` = 0 | Commands as in table "DCC capture cases" below, in this order, no other command; one `packet_ok` and 28 bit strobes per DCC packet (194 packets in total); no `error` and no `diag` error event | `tests/captures/README.md` (actions); `docs/protocols.md` 2.1 (194 packets), 2.4 (A = n + 3, R), 2.6 (4 activate and 2 deactivate copies), 5 (irregular sequence of turnout 257; two idle packets after Go); D-033 | `tests/unit/test_dcc_receiver.py` (unit, long: about 7 min per 5 s of capture) |
+| TC-DCC-23 | S4, D-033: real signal without DCC packets | Replay of `m10_dcc_loco_mm_acc.csv` (MM accessory commands, MM locomotive packets and mfx, no DCC packet) | No output at all: no bit strobe, `packet_ok`, `error`, `cmd` or `diag` event | `tests/captures/README.md` (`m10_dcc_loco_mm_acc.csv`: "contains no DCC packet"); D-033; D-035 | `tests/unit/test_dcc_receiver.py` (unit, long) |
+| TC-DCC-24 | RCN-211 6, D-039 (C3): sync bits after an aborted packet | (a) `81 F8 79` cut after bit 10 (start bit, first byte and the following separator "0"), directly followed by the check packet with 17 sync bits; (b) `81 F8 79` cut after bit 19 (start bit, two bytes and the following separator "0"), directly followed by the check packet with 17 sync bits; (c) the correct packet `8E F1 7F` (its checksum ends in seven "1" bits), followed after its end bit by `81 F8 79` with only 8 sync bits; (d) the same as (c) with 9 sync bits; (e) `81 F8 78` (wrong checksum), directly followed after its end bit by `81 F8 79` with 8 sync bits; (f) the same as (e) with 9 sync bits; (g) TC-DCC-17 (a) (the error is caused by a "0" half), directly followed by `81 F8 79` with 9 sync bits; (h) a packet `81 F8 79` cut after the first half of bit 3 when that half is a "0" half of 200 c, directly followed by exactly 20 "1" halves of 116 c and then the start bit and the rest of `81 F8 79` (the first of the 20 "1" halves causes `FRAMING_ERR` and is a valid "1" half) | (a) The receiver reads 8 sync bits as a second byte and the 9th as end bit: error `FRAMING_ERR` with 19 bit strobes (as TC-DCC-17 (c)); then the check packet is received: command (0, 1, 1). (b) The receiver reads 8 sync bits as a third byte and the 9th as end bit: error `CHECKSUM_ERR` with 28 bit strobes; then the check packet is received. (c) Command (52, 1, 0) for `8E F1 7F`; no output at all for the following packet (end bit + 8 sync bits = 9 < 10; the "1" bits of the checksum do not count). (d) Command (52, 1, 0), then command (0, 0, 1) (end bit + 9 sync bits = 10). (e) Error `CHECKSUM_ERR` with 28 bit strobes, then no output at all (the "0" halves inside the faulty packet set the run to 0; end bit + 8 sync bits = 9 < 10). (f) `CHECKSUM_ERR` with 28 bit strobes, then command (0, 0, 1) (end bit + 9 sync bits = 10). (g) `FRAMING_ERR` with 1 bit strobe, then no output at all (the "0" half that causes the error does not count; 9 sync bits < 10). (h) `FRAMING_ERR`, then command (0, 0, 1) (the "1" half that causes the error counts: 20 "1" halves = 10 sync bits) | RCN-211 6 (after an error the next sync bits are a new packet); RCN-211 2 items 1 and 6 (at least 10 sync bits; the end bit may count); D-033; D-037; D-039; review of PR #43 (M1, m1) | `tests/unit/test_dcc_receiver.py` (unit) |
+
+#### DCC address cases (TC-DCC-06)
+
+Bytes for D = 1, R = 0, derived by hand from RCN-213 2.1 (byte 1 = `10` +
+A7…A2; byte 2 = `1` + A10…A8 inverted + D + A1 A0 + R) and checked a second
+time by decoding them back to A and by the generator (TC-GEN-08). For other
+values of D and R, bit 3 (D) and bit 0 (R) of byte 2 change, and the checksum
+with them. MS2 turnout n = A − 3 (`docs/protocols.md` 2.4).
+
+| Block | Place | A | MS2 turnout | Bytes (D = 1, R = 0) | `turnout`, `dcc_offset` = 0 | `turnout`, `dcc_offset` = 1 |
+|---|---|---|---|---|---|---|
+| 1 | just below | 11 | 8 (measured) | `82 FE 7C` | 7 | 11 |
+| 1 | first | 12 | 9 (measured) | `83 F8 7B` | 8 | 12 |
+| 1 | middle | 15 | 12 | `83 FE 7D` | 11 | 15 |
+| 1 | last | 19 | 16 | `84 FE 7A` | 15 | 19 |
+| 1 | just above | 20 | 17 | `85 F8 7D` | 16 | 20 |
+| 31 | just below | 251 | 248 | `BE FE 40` | 247 | 251 |
+| 31 | first | 252 | 249 | `BF F8 47` | 248 | 252 |
+| 31 | middle, last A with A10…A8 = 0 | 255 | 252 | `BF FE 41` | 251 | 255 |
+| 31 | middle, first A with A8 = 1 | 256 | 253 (measured) | `80 E8 68` | 252 | 256 |
+| 31 | last | 259 | 256 (measured) | `80 EE 6E` | 255 | 259 |
+| 31 | just above | 260 | 257 (measured) | `81 E8 69` | 256 | 260 |
+| 63 | just below | 507 | 504 | `BE EE 50` | 503 | 507 |
+| 63 | first | 508 | 505 | `BF E8 57` | 504 | 508 |
+| 63 | middle, last A with A9 = 0 | 511 | 508 | `BF EE 51` | 507 | 511 |
+| 63 | middle, first A with A9 = 1 | 512 | 509 | `80 D8 58` | 508 | 512 |
+| 63 | last | 515 | 512 | `80 DE 5E` | 511 | 515 |
+| 63 | just above | 516 | 513 | `81 D8 59` | 512 | 516 |
+
+"Measured": the activate packet of this MS2 turnout is in `m1_*`; `80 E8 68`
+and `81 E8 69` are quoted in `docs/protocols.md` 2.4. With `dcc_offset` = 1
+the block boundaries move by 4 turnout numbers; the cases stay the same,
+because `DccReceiver` outputs turnout numbers and the block is checked by
+`AddressFilter`.
+
+#### DCC capture cases (TC-DCC-22)
+
+Commands as (`turnout`, `position`, `activate`), each repeated as often as
+given; `proto` = DCC and `all_off` = 0 throughout. MS2 turnout n gives
+`turnout` n − 1, red R = 0, green R = 1; an activate command has 4 copies and
+the deactivate command 2 (`docs/protocols.md` 2.4, 2.6).
+
+| Capture | Action (`tests/captures/README.md`) | Commands in order | DCC packets |
+|---|---|---|---|
+| `m1_dcc_t0001_red_green.csv` | turnout 1, only green contained | (0, 1, 1) × 4, (0, 1, 0) × 2 | 6 |
+| `m1_dcc_t0002_red_green.csv` | turnout 2, red then green | (1, 0, 1) × 4, (1, 0, 0) × 2, (1, 1, 1) × 4, (1, 1, 0) × 2 | 12 |
+| `m1_dcc_t0004_red_green.csv` | turnout 4 | as above with `turnout` 3 | 12 |
+| `m1_dcc_t0005_red_green.csv` | turnout 5 | as above with `turnout` 4 | 12 |
+| `m1_dcc_t0008_red_green.csv` | turnout 8 | as above with `turnout` 7 | 12 |
+| `m1_dcc_t0009_red_green.csv` | turnout 9 | as above with `turnout` 8 | 12 |
+| `m1_dcc_t0253_red_green.csv` | turnout 253 | as above with `turnout` 252 | 12 |
+| `m1_dcc_t0254_red_green.csv` | turnout 254 | as above with `turnout` 253 | 12 |
+| `m1_dcc_t0255_red_green.csv` | turnout 255 | as above with `turnout` 254 | 12 |
+| `m1_dcc_t0256_red_green.csv` | turnout 256 | as above with `turnout` 255 | 12 |
+| `m1_dcc_t0257_red_green.csv` | turnout 257, irregular green sequence | (256, 0, 1) × 4, (256, 0, 0) × 2, (256, 1, 1) × 4, (256, 1, 0) × 6 | 16 |
+| `m1_dcc_t0300_red_green.csv` | turnout 300 | as `m1_dcc_t0002` with `turnout` 299 | 12 |
+| `m2_dcc_t0001_red_short.csv` | turnout 1 red, short press | (0, 0, 1) × 4, (0, 0, 0) × 2 | 6 |
+| `m2_dcc_t0001_red_long.csv` | turnout 1 red, held about 2 s | (0, 0, 1) × 12, (0, 0, 0) × 2 | 14 |
+| `m3_dcc_t0001_green_repeat.csv` | turnout 1 green, one short press | (0, 1, 1) × 4, (0, 1, 0) × 2 | 6 |
+| `m3_dcc_t0001_t0002_interleave.csv` | turnout 1 red, then turnout 2 red | (0, 0, 1) × 4, (0, 0, 0) × 2, (1, 0, 1) × 4, (1, 0, 0) × 2 | 12 |
+| `m10_mm_loco_dcc_acc.csv` | turnout 1 red, then green | (0, 0, 1) × 4, (0, 0, 0) × 2, (0, 1, 1) × 4, (0, 1, 0) × 2 | 12 |
+| `m7_dcc_stop_go.csv` | Stop, Go; two idle packets after Go | none | 2 |
+
+The packet counts add up to 194, the number of DCC packets measured in these
+files (`docs/protocols.md` 2.1). The table was checked a second time by
+decoding the packets of every capture with a short script independent of the
+HDL sources (half bits 52–64 µs and ≥ 90 µs, at least 10 sync bits, XOR
+checksum); it found exactly these 194 packets and sequences.
 
 ### MM – `MmReceiver` (only if included)
 
@@ -369,6 +527,66 @@ from `interfaces.py`.
 | TC-AF-08 | Defined safe state after reset (S3, S4) | (a) Reset of `sync` held for 10 cycles while `cmd` offers a command for the block in every cycle; (b) a command for the block in the last cycle before the reset is asserted; (c) a command for the block in the first cycle in which reset is no longer active | (a) No `local` element in any cycle while reset is active, and none in the first cycle after it: commands offered during reset are dropped. (b) No element while reset is active. (c) Exactly one element, in the next cycle | ARCHITECTURE.md 4.1; D-008; CLAUDE.md (defined safe state after reset) | `tests/unit/test_address_filter.py` (unit) |
 | TC-AF-09 | S1, S4 over random sequences | Fixed seeds; at least 20 runs of 2 000 cycles each: random `block`, changed at random cycles; in each cycle with probability 1/2 a command with random fields (all 2048 turnouts, all `proto` values, `all_off` with probability 1/16, its other fields then 0) | `local` equals the rule of this area applied cycle by cycle: for every command in cycle *c* that is for the `block` of cycle *c* or has `all_off` = 1, exactly the expected element in cycle *c* + 1; no other element | the rules of TC-AF-01 to TC-AF-07 | `tests/unit/test_address_filter.py` (unit) |
 
+### SR – `ShiftOut`
+
+Conventions for these cases. Cycles are counted and outputs read as in area
+TICK (the value read before the *n*-th `tick()`). M = `SR_TRANSFER_CYCLES_MAX`
+and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
+
+- **Model of the two 74HCT595.** The test evaluates the outputs with a model
+  of two chained 74HCT595, as on the board (ARCHITECTURE.md 5.2): in every
+  cycle *n* with `sr_clk` = 1 and `sr_clk` = 0 in cycle *n* − 1 (a rising
+  edge) the model shifts the value of `sr_data` in cycle *n* − 1 into QA of
+  the first 595; every stage moves one place towards QH of the second 595. In
+  every cycle with a rising edge of `sr_latch` the model copies its shift
+  stages to its 16 outputs. Output *k* (*k* = 0 … 7: QA … QH of the first
+  595, *k* = 8 … 15: QA … QH of the second) belongs to coil *k*. The *latched
+  word* is the word of these 16 outputs; it is 0 after reset (the board's
+  watchdog keeps the 595 off until the first latch pulse, D-023).
+- **Cause of a transfer.** A transfer has a cause in cycle *c* if (a) *c* is
+  the first cycle in which reset is no longer active, (b) `tick_1ms` = 1 in
+  cycle *c*, or (c) `coils` in cycle *c* differs from the latched word.
+  Several causes in the same cycle start one transfer together and get one
+  latch pulse (D-041 item 1 concerns a tick during a running transfer).
+- **Reset.** From the first cycle with reset active until the first latch
+  pulse after its release, the latched word counts as 0 for the `direct`
+  rule (D-041 item 3); during reset `sr_clk` = 0 and `sr_latch` = 0. The
+  release of reset counts like a latch pulse for the 16-edge rule.
+- **Waveform rules** (checked in every case): outside a transfer `sr_clk` = 0
+  and `sr_latch` = 0; every phase of `sr_clk` lasts at least P cycles;
+  `sr_data` in a cycle with a rising edge of `sr_clk` equals `sr_data` of the
+  cycle before, and `sr_data` does not change while `sr_clk` = 1; `sr_latch`
+  is 1 for exactly one cycle, with `sr_clk` = 0 in that cycle; between two
+  latch pulses, and between the release of reset and the first latch pulse,
+  there are exactly 16 rising edges of `sr_clk`.
+- **Observation** (agreed with Prof. Keil on 2026-12-04, issue #52):
+  "outside a transfer `sr_clk` = 0 and `sr_latch` = 0" is checked as: no
+  rising edge of `sr_clk` after the last latch pulse, and both 0 in the last
+  cycle; every trace ends with a quiet tail of at least 2 · M cycles without
+  a cause. A cause "with no transfer running" is placed only after at least
+  2 · M cycles without any cause, rising edge of `sr_clk` or latch pulse.
+  "Exactly one / two latch pulses" are counted from the cause to the end of
+  such a quiet tail. In TC-SR-10 a latch pulse "follows" a tick if it lies
+  strictly after it, and "the M cycles before its latch pulse" at cycle ℓ
+  are ℓ − M … ℓ − 1.
+- **`direct` rule** (checked in every case): `direct` equals bits 3–0 of the
+  latched word in every cycle; so it changes only in a cycle with a rising
+  edge of `sr_latch` (D-023, S1).
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-SR-01 | S3: defined state after reset, first transfer | (a) Reset of `sync` held for 10 cycles with `coils` = 0x0001 and `tick_1ms` = 1 in every cycle; (b) after the release `coils` = 0x0001 and `tick_1ms` = 0 | (a) While reset is active: `sr_data`, `sr_clk`, `sr_latch` = 0 and `direct` = 0. (b) Exactly one latch pulse, at the latest in cycle *r* + M − 1 (*r* = first cycle without reset); latched word 0x0001; `direct` = 0 before that pulse and 0b0001 from it on | D-008; D-023; D-041 (first transfer right after reset); CLAUDE.md (safe state) | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-02 | Bit order and mapping to the 595 outputs | One transfer each for `coils` = 0, every single bit 1 << *k* (*k* = 0 … 15), 0xFFFF, 0xA5C3 and 0x3C5A, each applied in a cycle *c* with no transfer running and held constant until the latch; *c* is the cause (a change of `coils`; for a word equal to the latched word, such as `coils` = 0 right after reset, `tick_1ms` = 1 in cycle *c*) | The latched word equals `coils`: `coils[0]` at QA of the first 595, `coils[15]` at QH of the second; `direct` = `coils[3:0]` | ARCHITECTURE.md 5.2 (`coils[15]` first, `coils[0]` at QA of the first 595); `interfaces.SHIFT_OUT`; D-023 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-03 | Waveform for the 74HCT595 | All transfers of TC-SR-01, -02 and -05 | The waveform rules of this area hold; every transfer ends with its latch pulse at the latest M − 1 cycles after its cause (when no transfer was running) | `timing.SR_CLK_PHASE_CYCLES`, `SR_TRANSFER_CYCLES_MAX`; D-023; D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-04 | S1: direct pins and 595 outputs switch together | Coil 0 on (`coils` = 0x0001), latched; then in one cycle `coils` = 0x0200 (coil 9, D-015); then 0x0002 (coil 1); then 0 | In no cycle is a coil on at a direct pin while another coil is on at a 595 output or at another direct pin: the union of `direct` and the latched word has at most one bit set in every cycle | D-015; D-023 item 1; S1 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-05 | A change of `coils` starts a transfer | With no transfer running and `tick_1ms` = 0: `coils` changes in cycle *c* from 0 to 0x0010, later to 0x8000, later to 0 | For each change exactly one latch pulse, at the latest in cycle *c* + M − 1; latched word = new value | ARCHITECTURE.md 5.2; D-023 item 2 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-06 | Snapshot: no mixed word (D-023 item 2) | A transfer started by a tick with `coils` = 0x0001; in cycle *c* + *d* of that transfer (*c* = cycle of the tick, *d* = 0 … M − 1, one run per *d*) `coils` changes to 0x0100 and stays | Every latched word is 0x0001 or 0x0100, never a mix; at the latest in cycle *c* + 2 · M − 1 the latched word is 0x0100; at most two latch pulses in cycles *c* … *c* + 2 · M − 1 | D-023 item 2; S1 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-07 | Refresh for the watchdog (D-023 item 3) | `coils` constant 0x0004 (latched), `tick_1ms` every 2 000 cycles for 20 ticks | Exactly one latch pulse per tick, at the latest M − 1 cycles after it, and no other latch pulse; latched word and `direct` unchanged | D-023 items 3, 4; `timing.SR_REFRESH_MS`; D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-08 | A tick during a transfer is not lost (D-041) | A transfer started in cycle *c* by a change of `coils` (0 → 0x0040, then constant); `tick_1ms` = 1 in cycle *c* + *d*, *d* = 1 … M − 1 (one run per *d*) | Exactly two latch pulses: the first at the latest in cycle *c* + M − 1, the second after it and at the latest in cycle *c* + *d* + 2 · M − 1; both latch 0x0040 | D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-09 | No transfer without cause (D-041) | After the first transfer: `coils` constant, `tick_1ms` = 0 for 10 000 cycles | No rising edge of `sr_clk` and no latch pulse; `direct` unchanged | D-041 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-10 | S1, D-023 over random sequences | Fixed seeds; at least 20 runs of 5 000 cycles: `coils` changes at random cycles to random 16-bit words (also words with several bits, `ShiftOut` must transfer any word), `tick_1ms` at random cycles (probability 1/500 per cycle) | The waveform and `direct` rules hold; every latched word equals `coils` of one cycle in the M cycles before its latch pulse; after every tick a latch pulse follows at the latest 2 · M − 1 cycles later; whenever `coils` has been constant for 2 · M cycles, the latched word equals `coils` | the rules of TC-SR-01 to -09 | `tests/unit/test_shift_out.py` (unit) |
+| TC-SR-11 | Safe state after reset (S3) | (a) A word with coil 0 on latched, then reset for 3 cycles between transfers, then released with `coils` = 0; (b) the same with the reset in the middle of a transfer (after 8 rising edges of `sr_clk`) and `coils` unchanged after release; (c) TC-SR-10 style random run of 5 000 cycles with reset applied at 20 random cycles for 1–5 cycles each | In every case and every cycle: `direct` = 0 from the first reset cycle until the first latch pulse after the release; `sr_clk` = 0 and `sr_latch` = 0 during reset; after the release all waveform rules and the `direct` rule hold, and the first latch pulse after the release comes at the latest M − 1 cycles after it with the latched word = `coils` of the release cycle | ARCHITECTURE.md 4.1, 6.1 (S3); D-008; D-041 item 3; review of PR #61 (m1) | `tests/unit/test_shift_out.py` (unit) |
+
 ### AREA – Local size estimate
 
 | ID | Requirement | Input | Expected result | Source | Test |
@@ -376,6 +594,7 @@ from `interfaces.py`.
 | TC-AREA-01 | The estimate counts flip-flops, cells and latches correctly | (a) A test module that only stores a 5-bit input in a 5-bit register every clock cycle, alone and as submodule of a module without own logic. (b) A netlist with exactly one latch. (c) Yosys cell type names (Yosys calls its basic gates `$_…_`): flip-flops `$_DFF_P_` (plain), `$_DFF_PN0_` (asynchronous reset, as D-008 produces), `$_SDFFE_PP0P_` (synchronous reset and enable), `$_FF_`; latches `$_DLATCH_P_`, `$_DLATCHSR_PPP_`, `$_SR_PP_`; gate `$_AND_`; bookkeeping cell `$scopeinfo` | (a) 5 flip-flops and 5 cells in both cases (bookkeeping cells are not counted), no latches. (b) 1 latch; the tool ends with an error. (c) each type is classified as named; `$scopeinfo` is not a cell | Issue #22; definition of the test modules; review of PR #23 (m1–m3) | `tests/unit/test_area_estimate.py` (unit) |
 | TC-AREA-02 | The estimate covers the whole design | Run the estimate on all modules of `hdl/weichendekoder` | One entry each for the 12 modules of ARCHITECTURE.md 5.2 and for `Top`; no latches | Issue #22; ARCHITECTURE.md 5.2 | `tests/unit/test_area_estimate.py` (unit) |
 | TC-AREA-03 | Comparison with saved figures | Figures of two modules, compared with a baseline in which one module had 3 flip-flops and 10 cells fewer and the other module is missing | The table shows +3 and +10 for the first module and the full figures as change for the missing one; compared with an empty current set, the baseline module is listed as removed with −5 flip-flops and −20 cells | Issue #22; review of PR #23 (n2) | `tests/unit/test_area_estimate.py` (unit) |
+| TC-AREA-04 | Ports with a struct or enum shape are kept | (a) A test module with a 5-bit input and an output of a `data.StructLayout` with two fields of 2 and 3 bits, which stores input bits 1–0 in the first field and bits 4–2 in the second every clock cycle (5 different stored bits); (b) a test module with an input of a `data.StructLayout` with two fields of 1 and 2 bits and an input of an enum shape of 2 bits, which stores all 5 input bits in a plain 5-bit output register every clock cycle | (a) and (b): the estimate reports 5 flip-flops; input and output ports of a struct or enum shape are ports of the netlist like plain signals | Issue #64 | `tests/unit/test_area_estimate.py` (unit) |
 
 ### CONV – Capture converter
 
