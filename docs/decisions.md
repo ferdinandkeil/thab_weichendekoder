@@ -1040,3 +1040,31 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   (S1, S4). Clearing the other fields with `all_off` follows the
   `LocalCommand` contract.
 - **Participants:** Prof. Keil, Claude Code session (issue #50)
+
+## D-041 – Details of the `ShiftOut` transfers
+
+- **Date:** 2026-12-04
+- **Decision:** In addition to D-023:
+  1. A `tick_1ms` during a running transfer is remembered and starts
+     another transfer right after it, so every tick gets a latch pulse of
+     its own.
+  2. While `coils` stays constant there is exactly one latch pulse per tick
+     and none in between; a transfer needs a cause (reset release, tick, or
+     `coils` different from the latched word).
+  3. The first transfer starts in the first clock cycle after reset; until
+     its latch pulse `direct` = 0.
+  4. `sr_latch` is high for exactly one clock cycle, with `sr_clk` low;
+     `sr_data` changes only while `sr_clk` is low and is stable for at least
+     one cycle before a rising edge of `sr_clk`.
+  5. A transfer ends with its latch pulse at the latest
+     `SR_TRANSFER_CYCLES_MAX` − 1 cycles after its cause, if no transfer was
+     running when the cause occurred.
+- **Rationale:** D-023 and the interface left these points open. Point 1
+  makes the refresh rule "a latch at every tick" literally true, at the cost
+  of one flip-flop. Point 2 keeps the shift register quiet when nothing
+  happens, which makes the waveform easy to check and avoids needless
+  switching noise. Point 3 is the safe state: the direct pins stay off until
+  the first complete word is latched. Point 4 gives the 74HCT595 clean set-up
+  and hold times at the 1 MHz of `SR_CLK_PHASE_CYCLES`. Point 5 is the bound
+  that `SR_TRANSFER_CYCLES_MAX` was defined for (`timing.py`).
+- **Participants:** Prof. Keil, Claude Code session (issue #52)
