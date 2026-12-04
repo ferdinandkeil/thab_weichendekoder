@@ -154,7 +154,10 @@ The testbench drives `tick_1ms` itself; "regular ticks" means one
 cycle *c*, the *j*-th tick is the *j*-th cycle after *c* (not *c* itself)
 in which `tick_1ms` = 1. T = `pulse_len` · `CONFIG_TIME_STEP_MS` is the
 pulse duration in ms for a valid `pulse_len` (5–100, D-016, D-017), and
-T₀ = `PULSE_MS_DEFAULT` = 250 for every invalid value (D-025). Rule for
+T₀ = `PULSE_MS_DEFAULT` = 250 for every invalid value (D-025). `pulse_len`
+is the value present in the command cycle *c* (taken over at the start of
+the pulse, D-016; the clock edge at the end of *c* switches the coil on,
+D-036); later changes do not affect a running pulse. Rule for
 the pulse end (D-036): a coil switched on by a command in cycle *c* is 1 from
 cycle *c* + 1 up to and including the cycle of the (T + 1)-th tick, so with
 regular ticks it is on for more than T ms and at most T + 1 ms. Every change
