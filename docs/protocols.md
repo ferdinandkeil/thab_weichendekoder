@@ -18,6 +18,8 @@ listed in `tests/captures/README.md`. Measured values are marked **(measured)**
 and name the capture files; `m1_*` stands for all `m1_dcc_t*_red_green.csv`,
 `m8_*` for all `m8_mm_t*_red_green.csv`. They describe one MS2 (software 5.6)
 with its track box, measured at the track (B against 0, D-028).
+2026-12-04: decoder limits of 2.1 aligned with RCN-210 (no limit for the
+difference of the halves of a "1"; the whole "0" bit is not checked, D-039).
 
 ## 1. Sources
 
@@ -59,10 +61,10 @@ Durations of one half bit:
 | Quantity | Command station output | At the track | Decoder must accept | Source |
 |---|---|---|---|---|
 | "1" half bit | 56–60 µs (nominal 58) | 55–61 µs | **52–64 µs** | [RCN-210 2.1, 5]; [S-9.1 Table 2.1: t1 55–61, tr1 52–64] |
-| Difference between the two halves of a "1" | ≤ 3 µs (transmitted) | – | **≤ 6 µs** | transmitted: [RCN-210 2.1]; [S-9.1 Table 2.1: t1d]; decoder: [S-9.1 Table 2.1: tr1d] only |
+| Difference between the two halves of a "1" | ≤ 3 µs (transmitted) | – | **≤ 6 µs** in S-9.1 only (a minimum the decoder must accept); RCN-210 sets no decoder limit, every half of 52–64 µs is accepted. Our decoder checks no difference (D-039) | transmitted: [RCN-210 2.1]; [S-9.1 Table 2.1: t1d]; decoder: [S-9.1 Table 2.1: tr1d] only |
 | "0" half bit, normal | 97–114 µs (RCN) / 95–123 µs (NMRA) | 95–116 µs | **90–10000 µs**; for compatibility with other protocols RCN-210 lists 119 µs as decoder maximum | [RCN-210 2.2, 5]; [S-9.1 Table 2.1: t0, tr0, footnote 5] |
 | "0" half bit, stretched (analog loco) | up to 9898 µs | up to 9900 µs | (included above) | [RCN-210 2.2, 5] |
-| Whole "0" bit | ≤ 12000 µs | | | [RCN-210 2.2]; [S-9.1 t0total] |
+| Whole "0" bit | ≤ 12000 µs | | | [RCN-210 2.2]; [S-9.1 t0total]. Our decoder checks each half (≤ 10000 µs), not the sum: recorded deviation (D-039) |
 
 Notes:
 

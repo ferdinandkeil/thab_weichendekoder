@@ -898,6 +898,37 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   which is what `FRAMING_ERR` describes (`interfaces.DiagKind`).
 - **Participants:** Prof. Keil, Claude Code session (issue #39)
 
+## D-036 – Timing details of `CoilSequencer`
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Pulse end.** A coil switched on by a command in cycle *c* stays on up to
+    and including the cycle of the (T + 1)-th `tick_1ms` after *c*, with
+    T = `PULSE_MS` in ms. With regular ticks it is on for more than `PULSE_MS`
+    and at most `PULSE_MS` + 1 ms; the set duration is never undercut.
+  - **Latency.** Every change of `coils` (on, off, change of coil, `all_off`)
+    takes effect one clock cycle after the command, so `coils` depends only
+    on registers (a stored coil number and an on bit, decoded to one bit of
+    `coils`), not on the incoming command.
+  - **Command in the cycle in which a pulse ends** (normal end or hard limit):
+    the state at the start of the cycle decides. An activate command for the
+    running coil is ignored (D-013), so the coil goes off; an activate command
+    for another coil replaces it (D-015). A `COIL_TIMEOUT` is reported
+    whenever the hard limit is reached, also if a command for another coil
+    arrives in the same cycle.
+  - **`COIL_TIMEOUT` event.** It is offered in the last cycle in which the
+    coil is on; `proto` = 0, because the field has no meaning for this kind.
+  - **`all_off`.** A command with `all_off` = 1 only switches off, whatever
+    its other fields hold.
+- **Rationale:** The 1 ms resolution of `tick_1ms` must fall on one side; a
+  solenoid needs at least its set time, and `MAX_PULSE_MS` = 1200 ms stays far
+  above 1001 ms. One cycle (0.5 µs) of latency is irrelevant for a coil and
+  keeps the command path away from the outputs; decoding one stored coil
+  number gives at most one bit of `coils` by construction (S1). The rule for simultaneous
+  commands needs no special case. `interfaces.DiagEvent` leaves `proto` open
+  for `COIL_TIMEOUT`; 0 is the reset value.
+- **Participants:** Prof. Keil, Claude Code session (issue #40)
+
 ## D-037 – DCC error kinds and outputs of faulty packets
 
 - **Date:** 2026-12-04
@@ -939,3 +970,145 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   version 1 is frozen (ARCHITECTURE.md 2), and no extra logic is needed for
   the packet to have no effect.
 - **Participants:** Prof. Keil, Claude Code session (issue #39)
+
+## D-039 – DCC conformance points C1–C3 (half-bit difference, long "0" bits, sync bits after an aborted packet)
+
+- **Date:** 2026-12-04
+- **Decision:** On the three findings that a blind recalculation of the
+  catalogue against RCN-210/211/213 raised in PR #43 (C1–C3):
+  - **C1 – no difference limit for a "1":** `DccReceiver` accepts every "1"
+    whose two halves are each 52–64 µs, whatever their difference. The
+    constants `DCC_ONE_HALF_DIFF_MAX_US` and `DCC_ONE_HALF_DIFF_MAX_CYCLES`
+    are removed from `timing.py`. This replaces the first point of D-037
+    (PR #43: a difference above the limit was a `TIMING_ERR`).
+  - **C2 – whole "0" bit (deviation):** `DccReceiver` checks each half of a
+    "0" (90–10000 µs), not the sum of both halves. A "0" bit of more than
+    12000 µs in total is therefore accepted, although RCN-210 2.2 limits it
+    and RCN-211 1.2 says a signal that does not follow RCN-210 must not be
+    taken as a packet. This is a recorded deviation from RCN-210; PR #43
+    adds a test case that pins it.
+  - **C3 – sync bits after a faulty packet:** the receiver counts, in half
+    bits, the unbroken run of valid "1" halves (each 52–64 µs) that ends at
+    the current half. Any "0" half and any half outside both windows sets
+    the run to 0. The count goes on inside a started packet. A new packet
+    starts, as before, when a "0" half follows at least 20 such halves
+    (10 sync bits) and a second "0" half completes the start bit.
+    - After an **error** in a started packet the run is kept, so "1" halves
+      that the receiver had read as data still count towards the next
+      preamble (RCN-211 6). The half that caused the error counts only if
+      it is itself a valid "1" half.
+    - After a **correct** packet the run is set to the end bit only (2
+      halves), as before (RCN-211 2 item 6). So the "1" bits of a correct
+      packet's checksum never count as sync bits.
+- **Rationale:**
+  - C1: RCN-210 2.1 requires every half of 52–64 µs to be accepted; the
+    6 µs of S-9.1 tr1d are a minimum the decoder must accept, not a rule to
+    reject. The limit gives no S4 benefit: it could only reject a "1"
+    whose two halves were both already inside 52–64 µs, and no MM phase
+    (13, 26, 91, 182 µs, `docs/protocols.md` 3.1) lies in that window.
+    Against other signals S4 rests on the preamble of at least 10 sync
+    bits, the packet structure and the checksum, not on this limit. Dropping the limit also makes
+    the receiver more robust on real hardware: the MS2 already shows up to
+    3 µs difference at the track (`docs/protocols.md` 2.1), and a delay
+    asymmetry of the optocoupler adds about twice that asymmetry, which is
+    not measured yet (M4). It also saves area.
+  - C2: a correct check needs a second counter over both halves (about 14
+    flip-flops). Shortening each half to 6000 µs is not possible, because
+    RCN-210 allows asymmetric stretched halves of up to 9898 µs. S4 is not
+    affected: a long "0" is still a "0", so no decoded bit, no byte and
+    no checksum changes; a command still needs a complete packet with a
+    correct checksum. The MS2 does not stretch "0" bits: all measured "0"
+    halves are 99.5–100.4 µs (`docs/protocols.md` 2.1).
+  - C3: RCN-211 6 requires that after an error (wrong separator, missing
+    end bit, wrong checksum) the next sync bits are recognised as a new
+    packet. Without C3 a packet with 17 sync bits that directly follows an
+    aborted packet is lost. The MS2 sends 19–21 sync bits, which is only
+    just enough in the worst case (19 − 9 = 10). Every half that counts
+    was a valid "1" on the track, so the receiver treats it as it treats
+    any preamble in the search state. One consequence: after a packet
+    with a wrong checksum, its trailing "1" bits and its end bit count, so
+    a following packet can start after fewer than 10 sync bits of its own.
+    Such a packet still needs its own correct checksum, so S4 is not
+    affected. Keeping the count costs no extra register.
+- **Participants:** Prof. Keil, Claude Code session (issues #39, #48);
+  findings by mDuckLab's sessions (Claude, Gemini)
+
+## D-040 – `AddressFilter` with a registered output
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - `AddressFilter` offers the local command for a command in cycle *c* in
+    cycle *c* + 1 (one register stage at the output). After reset no
+    element is offered; a command offered while reset is active is dropped.
+  - The block test uses all 11 bits of `turnout`: a command is for the block
+    if `turnout` // 8 = `block`. Turnouts 512–2047 therefore belong to no
+    block (`block` has 6 bits).
+  - `block` is taken in the cycle of the command.
+  - A command with `all_off` = 1 is forwarded for every block (D-012) with
+    `index`, `position` and `activate` = 0, whatever its other fields hold.
+- **Rationale:** The specification left the latency open. A register keeps
+  the combinational path from the track input through `DccReceiver`,
+  `ProtocolMux` and `StatusLed` short and gives `CoilSequencer` a clean,
+  registered input; the cost is about 7 flip-flops (`valid` and the 6
+  payload bits). Comparing all bits of
+  `turnout` prevents a turnout of 512 or more from aliasing into a block
+  (S1, S4). Clearing the other fields with `all_off` follows the
+  `LocalCommand` contract.
+- **Participants:** Prof. Keil, Claude Code session (issue #50)
+
+## D-042 – S2 limits each single pulse; back-to-back pulses of one coil may merge at the pins
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - S2 ("no coil output is active longer than `MAX_PULSE_MS`") limits each
+    single pulse that `CoilSequencer` starts, as D-033 already reads it for a
+    long button press. Every pulse ends at the latest `MAX_PULSE_MS` after its
+    start, counted in clock cycles (D-024), whatever the inputs.
+  - If an activate command for the same coil reaches `CoilSequencer` shortly
+    after its pulse has ended, a new pulse starts; the coil is then off in
+    `CoilSequencer` only for a short gap (one clock cycle if the command
+    comes in the cycle right after the end, D-036).
+  - **Why the gap can disappear at the pins:** `ShiftOut` does not pass
+    `coils` through continuously. It copies a snapshot of `coils` into the
+    74HCT595 in transfers of up to `SR_TRANSFER_CYCLES_MAX` = 34 clock
+    cycles (17 µs, D-023). A pulse normally ends on a `tick_1ms`, and every
+    tick also starts a refresh transfer. A gap shorter than about one
+    transfer (17 µs) can therefore fall between two snapshots and never
+    reach the 595 outputs or the direct pins.
+  - **Consequence:** at the pins, two or more pulses of the same coil can
+    merge into one longer "on" time. There is no fixed upper limit: each
+    further activate command for that coil that arrives within about 17 µs
+    after the end of the previous pulse extends the "on" time by one more
+    pulse. This also holds in the fault case for which S2 exists (normal
+    switch-off fails and every pulse lasts the full `MAX_PULSE_MS`). This is
+    accepted and recorded as a deviation from the literal wording of S2 at
+    the pins.
+  - **Test cases (area SAFE):** they check S2 in terms that are observable
+    at the pins of `Top`: an "on" time of a coil output that is longer than
+    `MAX_PULSE_MS` (plus the documented latencies from the track to the
+    coil) is allowed only if a further activate command for that coil
+    reached `CoilSequencer` within `SR_TRANSFER_CYCLES_MAX` cycles after the
+    end of the previous pulse, and every such "on" time ends at the latest
+    `MAX_PULSE_MS` (plus latencies) after the last of these commands. A
+    directed case produces the merge on purpose and checks this bound.
+- **Rationale:**
+  - A merge needs an activate command for the same coil within about 17 µs
+    after the end of a pulse. With the MS2 this can only happen during a
+    long press, whose repetitions come every 751–961 ms
+    (`docs/protocols.md` 5), and only if `PULSE_MS` is about as long as that
+    interval; the chance that a repetition hits the 17 µs window is then
+    roughly 17 µs out of a spread of about 200 ms, i.e. about 1 in 10 000
+    per repetition (estimate, not measured).
+  - The load on the coil is of the same kind as the long press of D-033
+    (about 90 % on-time with a large `PULSE_MS`), which was accepted. A
+    command source that times its commands this precisely can drive the
+    coil at almost 100 % on-time also with visible gaps, so a short minimum
+    off time would make the wording of S2 true at the pins without reducing
+    the load. A real cool-down time in milliseconds would be a new function
+    and a new constant in `timing.py`; that is not possible before the
+    feature freeze (ARCHITECTURE.md 9.5).
+  - The bound of about 1205 ms in ARCHITECTURE.md 6.1 concerns a held reset
+    or a stopped clock and is not affected.
+- **Participants:** Prof. Keil, Claude Code session; raised by mDuckLab's
+  sessions (issue #47); wording corrected after the independent review of
+  PR #53
