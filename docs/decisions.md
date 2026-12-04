@@ -1220,3 +1220,33 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     [Meyer digit_1; Scorzoni] (S4) without extra state for the whole command.
 - **Participants:** Prof. Keil, Claude Code session (issue #58); revised
   after the independent review of PR #59
+
+## D-046 – `DiagUart` may start in parallel with `MmReceiver`
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - Work on `DiagUart` (issue #62) may start as soon as the `Top` tests
+    (issue #47) are in the repository. It no longer waits until
+    `MmReceiver` is merged or dropped. This replaces the start condition
+    for the UART in D-043; everything else in D-043 stays: UART ranks after
+    MM, same cut-off (Sun 2026-12-06, 12:00) and the same criteria with
+    `uart=True`, otherwise it is not part of version 1.
+  - "Ranks after MM" now means: where both compete, MM goes first. This
+    applies to the order of merges into `main`, to the GDS and gate-level
+    runs before the cut-off, and to the time of reviewers.
+  - The `Top` tests (#47) and every other part of the DCC path have priority
+    over the UART. No UART work may delay them (as in D-032 and D-043).
+  - Before its catalogue, the text format of a line (text per event kind,
+    number format, line end) is fixed in a decision entry of its own.
+- **Rationale:**
+  - Under D-043 the UART could start only after MM is merged, at the
+    earliest on Sunday morning. Catalogue, implementation, a separate test
+    session and a review would then not fit before the cut-off, so the UART
+    would be dropped by the schedule alone, not by its own state.
+  - A person from the team becomes free once the `Top` tests are done.
+    `DiagUart` touches no other module: its interface (D-021), baud rate
+    (D-022, D-025) and place in `Top` (`uart` parameter, `uio[4]`) are fixed,
+    and it is not safety relevant (D-027).
+  - Ranking MM first where resources compete keeps the intent of D-043:
+    MM matters more for the users, whose turnouts run on MM by default.
+- **Participants:** Prof. Keil, Claude Code session (issue #62)
