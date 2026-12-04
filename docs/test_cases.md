@@ -662,17 +662,18 @@ its own area. The following conventions apply to areas TOP and SAFE.
 - **Delay.** A change caused by a packet appears at the pins, at the rising
   edge of `sr_latch` that shows it, at most L = 200 cycles (100 µs) after the
   end of the packet. L is a test limit, not a specified value. The delays
-  fixed so far add up to at most 86 cycles:
+  fixed so far add up to at most 87 cycles:
   - `InputSync` 2 + `glitch_cycles`, at most 17 cycles (D-030 A2);
   - `DccReceiver` at the edge that ends the end bit (D-035, PR #43);
   - `ProtocolMux` and `StatusLed` in the same cycle (D-034 A1, approved on
     2026-12-04, recorded on branch `35-protocol-mux` for issue #35; D-025);
+  - `AddressFilter` 1 cycle (D-040, PR #51);
   - `CoilSequencer` 1 cycle (D-036, PR #44);
   - `ShiftOut` at most two transfers, 2 · `SR_TRANSFER_CYCLES_MAX` = 68
     cycles, because a change during a running transfer needs the next one
     (D-023 item 2).
 
-  The delay of `AddressFilter` is not fixed yet (open until area ADDR).
+  L leaves room for delays that modules still to come may add.
 - **Pulse duration at the pins.** A pulse of T ms (`pulse_len` · 10 ms at its
   start, D-016) is on at the pins from the rising edge of `sr_latch` that shows
   it to the one that no longer shows it. That is at least
