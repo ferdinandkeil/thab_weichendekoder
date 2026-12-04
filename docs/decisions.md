@@ -998,6 +998,137 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   `LocalCommand` contract.
 - **Participants:** Prof. Keil, Claude Code session (issue #50)
 
+## D-042 – S2 limits each single pulse; back-to-back pulses of one coil may merge at the pins
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - S2 ("no coil output is active longer than `MAX_PULSE_MS`") limits each
+    single pulse that `CoilSequencer` starts, as D-033 already reads it for a
+    long button press. Every pulse ends at the latest `MAX_PULSE_MS` after its
+    start, counted in clock cycles (D-024), whatever the inputs.
+  - If an activate command for the same coil reaches `CoilSequencer` shortly
+    after its pulse has ended, a new pulse starts; the coil is then off in
+    `CoilSequencer` only for a short gap (one clock cycle if the command
+    comes in the cycle right after the end, D-036).
+  - **Why the gap can disappear at the pins:** `ShiftOut` does not pass
+    `coils` through continuously. It copies a snapshot of `coils` into the
+    74HCT595 in transfers of up to `SR_TRANSFER_CYCLES_MAX` = 34 clock
+    cycles (17 µs, D-023). A pulse normally ends on a `tick_1ms`, and every
+    tick also starts a refresh transfer. A gap shorter than about one
+    transfer (17 µs) can therefore fall between two snapshots and never
+    reach the 595 outputs or the direct pins.
+  - **Consequence:** at the pins, two or more pulses of the same coil can
+    merge into one longer "on" time. There is no fixed upper limit: each
+    further activate command for that coil that arrives within about 17 µs
+    after the end of the previous pulse extends the "on" time by one more
+    pulse. This also holds in the fault case for which S2 exists (normal
+    switch-off fails and every pulse lasts the full `MAX_PULSE_MS`). This is
+    accepted and recorded as a deviation from the literal wording of S2 at
+    the pins.
+  - **Test cases (area SAFE):** they check S2 in terms that are observable
+    at the pins of `Top`: an "on" time of a coil output that is longer than
+    `MAX_PULSE_MS` (plus the documented latencies from the track to the
+    coil) is allowed only if a further activate command for that coil
+    reached `CoilSequencer` within `SR_TRANSFER_CYCLES_MAX` cycles after the
+    end of the previous pulse, and every such "on" time ends at the latest
+    `MAX_PULSE_MS` (plus latencies) after the last of these commands. A
+    directed case produces the merge on purpose and checks this bound.
+- **Rationale:**
+  - A merge needs an activate command for the same coil within about 17 µs
+    after the end of a pulse. With the MS2 this can only happen during a
+    long press, whose repetitions come every 751–961 ms
+    (`docs/protocols.md` 5), and only if `PULSE_MS` is about as long as that
+    interval; the chance that a repetition hits the 17 µs window is then
+    roughly 17 µs out of a spread of about 200 ms, i.e. about 1 in 10 000
+    per repetition (estimate, not measured).
+  - The load on the coil is of the same kind as the long press of D-033
+    (about 90 % on-time with a large `PULSE_MS`), which was accepted. A
+    command source that times its commands this precisely can drive the
+    coil at almost 100 % on-time also with visible gaps, so a short minimum
+    off time would make the wording of S2 true at the pins without reducing
+    the load. A real cool-down time in milliseconds would be a new function
+    and a new constant in `timing.py`; that is not possible before the
+    feature freeze (ARCHITECTURE.md 9.5).
+  - The bound of about 1205 ms in ARCHITECTURE.md 6.1 concerns a held reset
+    or a stopped clock and is not affected.
+- **Participants:** Prof. Keil, Claude Code session; raised by mDuckLab's
+  sessions (issue #47); wording corrected after the independent review of
+  PR #53
+
+## D-043 – MM and UART after the D-032 decision point: MM planned with a cut-off, UART after MM
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - **Area (measurement):** CI run 47341975595 (workflow `gds`) of
+    2026-12-04 on branch `54-gds-measure`, commit db365c6, issue #54. That
+    branch is for measurement only and is never merged. It contains `Top`
+    with `DccReceiver`, `InputSync`, `TickGen`, `ProtocolMux`,
+    `AddressFilter`, `CoilSequencer` and `ShiftOut`; `ConfigSpi`,
+    `DebugMux` and the LED logic of `StatusLed` were still skeletons
+    (`StatusLed` only passed the command path through), and neither
+    `MmReceiver` nor `DiagUart` was included. Result of the final cell
+    report: 195 flip-flops; standard cells without tap and endcap cells
+    ("logic": sequential, combinational, buffers, inverters, clock and
+    timing-repair buffers, antenna cells) 42 508 µm², i.e. 19.0 % of the
+    core area of 223 686 µm² (704.48 µm × 317.52 µm, 4 tiles); with tap
+    and endcap cells 49 603 µm², i.e. 22.2 %. The run used the template's
+    clock period of 20 ns instead of 500 ns (2 MHz), so the timing-repair
+    buffers make the figure conservative. The `gl_test` job of the run
+    failed because it still tests the placeholder; this does not affect
+    the area.
+  - **Estimate, not measured:** with about 220 µm² of logic per flip-flop
+    from this run, `ConfigSpi` and `StatusLed` (about 55 flip-flops),
+    `MmReceiver` (about 90) and `DiagUart` (about 40) add roughly
+    40 000 µm²; the total stays below about 40 % of the core area. The
+    area prerequisite of ARCHITECTURE.md 2 ("Die Fläche reicht laut
+    GDS-Bericht") is therefore taken as met for planning; it is confirmed
+    by the GDS run of `Top` as submitted.
+  - **MM** (`MmReceiver`, ARCHITECTURE.md 2, item 10) is planned for
+    version 1. It ranks behind the modules without which nothing can be
+    submitted (`DebugMux`, `StatusLed`, `ConfigSpi`, the D-039 changes of
+    `DccReceiver`, the tests of `Top`).
+  - **Cut-off Sun 2026-12-06, 12:00:** MM is part of version 1 only if by
+    then (a) the pull request of `MmReceiver` with its test cases and tests
+    and (b) `Top` with `mm=True` together with the MM variants of the
+    affected test cases (MUX, DBG, TOP, SAFE) are merged into `main`, each
+    with green CI (tests, GDS, gate-level test) and the report of the
+    independent review. Prof. Keil decides at the cut-off; the outcome is
+    recorded in a new decision entry. Otherwise `Top` is built with
+    `mm=False` (ARCHITECTURE.md 4.4): `uio[0]` (`mm_enable`) then has no
+    effect, and the TOP and gate-level tests cover the configuration that
+    is submitted.
+  - **UART** (`DiagUart`): ranks after MM. Work on it starts only when MM is
+    merged or dropped and the mandatory modules are done; it gets the same
+    cut-off and the same criteria with `uart=True`. Otherwise it is not part
+    of version 1.
+  - **What replaces D-032:** for both MM and the UART, this entry replaces
+    the default of D-032 (neither without a GDS report by 2026-12-04,
+    23:59) and its feasibility condition (finished by the feature freeze on
+    2026-12-05). Still valid from D-032: no MM or UART work may delay the
+    DCC path. The acceptance windows prepared in D-032 are decided
+    separately in D-045 (issue #58).
+  - **Deviations from ARCHITECTURE.md:** the feature freeze of 9.5
+    (Sat 2026-12-05) stays for everything except MM and the UART, for which
+    it moves to the cut-off above; the capture deadline "bis Mi 02.12." of
+    section 2 was missed (captures of 2026-12-02 and 2026-12-03) and is
+    waived. ARCHITECTURE.md itself is not changed.
+- **Rationale:**
+  - The MS2 switches turnouts in MM by default; without MM every layout
+    would have to be switched to DCC.
+  - The capture prerequisite of ARCHITECTURE.md 2 is met: the MM solenoid
+    captures M8 and M9 and the mixed capture M10 are in the repository
+    (`m8_*`, `m9_*`, `m10_*`, plus `m4_mm_idle.csv` and `m13_mfx_loco.csv`
+    for the other signals on the track), and O4 is answered
+    (`docs/protocols.md` 3.4).
+  - The parameter `mm` of `Top` makes dropping MM cheap and leaves the DCC
+    path unchanged. The cut-off keeps the afternoon of Sun 2026-12-06 for
+    the final review (ARCHITECTURE.md 9.5) and Mon 2026-12-07 as buffer.
+  - Claude pointed out the risks: less time for the final review and the
+    gate-level tests, and competition with the mandatory modules. The
+    ranking and the cut-off limit them.
+- **Participants:** Prof. Keil, Claude Code session (issue #55); wording
+  corrected after the independent review of PR #56
+
 ## D-045 – `MmReceiver`: acceptance windows, polarity, decoding and double packets
 
 - **Date:** 2026-12-04
