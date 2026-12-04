@@ -335,9 +335,9 @@ cycle (D-019). Tests take all numbers from `interfaces.py`.
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
-| TC-DBG-01 | DCC selected | `select_mm` = 0; all 8 × 8 combinations of `dcc_debug` and `mm_debug` | `debug` = `dcc_debug` in the same cycle | ARCHITECTURE.md 5.2; D-019 | open |
-| TC-DBG-02 | MM selected | `select_mm` = 1; all 8 × 8 combinations | `debug` = `mm_debug` in the same cycle | ARCHITECTURE.md 5.2; D-019 | open |
-| TC-DBG-03 | No memory | 2 000 cycles with random `select_mm`, `dcc_debug` and `mm_debug` in every cycle, also during 5 cycles of reset | The rule of this area in every cycle | D-019 | open |
+| TC-DBG-01 | DCC selected | `select_mm` = 0; all 8 × 8 combinations of `dcc_debug` and `mm_debug` | `debug` = `dcc_debug` in the same cycle | ARCHITECTURE.md 5.2; D-019 | `tests/unit/test_debug_mux.py` (unit) |
+| TC-DBG-02 | MM selected | `select_mm` = 1; all 8 × 8 combinations | `debug` = `mm_debug` in the same cycle | ARCHITECTURE.md 5.2; D-019 | `tests/unit/test_debug_mux.py` (unit) |
+| TC-DBG-03 | No memory | 2 000 cycles with random `select_mm`, `dcc_debug` and `mm_debug` in every cycle, also during 5 cycles of reset | The rule of this area in every cycle | D-019 | `tests/unit/test_debug_mux.py` (unit) |
 
 ### AF – `AddressFilter`
 
