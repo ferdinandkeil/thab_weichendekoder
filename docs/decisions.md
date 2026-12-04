@@ -998,6 +998,63 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   `LocalCommand` contract.
 - **Participants:** Prof. Keil, Claude Code session (issue #50)
 
+## D-042 – S2 limits each single pulse; back-to-back pulses of one coil may merge at the pins
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - S2 ("no coil output is active longer than `MAX_PULSE_MS`") limits each
+    single pulse that `CoilSequencer` starts, as D-033 already reads it for a
+    long button press. Every pulse ends at the latest `MAX_PULSE_MS` after its
+    start, counted in clock cycles (D-024), whatever the inputs.
+  - If an activate command for the same coil reaches `CoilSequencer` shortly
+    after its pulse has ended, a new pulse starts; the coil is then off in
+    `CoilSequencer` only for a short gap (one clock cycle if the command
+    comes in the cycle right after the end, D-036).
+  - **Why the gap can disappear at the pins:** `ShiftOut` does not pass
+    `coils` through continuously. It copies a snapshot of `coils` into the
+    74HCT595 in transfers of up to `SR_TRANSFER_CYCLES_MAX` = 34 clock
+    cycles (17 µs, D-023). A pulse normally ends on a `tick_1ms`, and every
+    tick also starts a refresh transfer. A gap shorter than about one
+    transfer (17 µs) can therefore fall between two snapshots and never
+    reach the 595 outputs or the direct pins.
+  - **Consequence:** at the pins, two or more pulses of the same coil can
+    merge into one longer "on" time. There is no fixed upper limit: each
+    further activate command for that coil that arrives within about 17 µs
+    after the end of the previous pulse extends the "on" time by one more
+    pulse. This also holds in the fault case for which S2 exists (normal
+    switch-off fails and every pulse lasts the full `MAX_PULSE_MS`). This is
+    accepted and recorded as a deviation from the literal wording of S2 at
+    the pins.
+  - **Test cases (area SAFE):** they check S2 in terms that are observable
+    at the pins of `Top`: an "on" time of a coil output that is longer than
+    `MAX_PULSE_MS` (plus the documented latencies from the track to the
+    coil) is allowed only if a further activate command for that coil
+    reached `CoilSequencer` within `SR_TRANSFER_CYCLES_MAX` cycles after the
+    end of the previous pulse, and every such "on" time ends at the latest
+    `MAX_PULSE_MS` (plus latencies) after the last of these commands. A
+    directed case produces the merge on purpose and checks this bound.
+- **Rationale:**
+  - A merge needs an activate command for the same coil within about 17 µs
+    after the end of a pulse. With the MS2 this can only happen during a
+    long press, whose repetitions come every 751–961 ms
+    (`docs/protocols.md` 5), and only if `PULSE_MS` is about as long as that
+    interval; the chance that a repetition hits the 17 µs window is then
+    roughly 17 µs out of a spread of about 200 ms, i.e. about 1 in 10 000
+    per repetition (estimate, not measured).
+  - The load on the coil is of the same kind as the long press of D-033
+    (about 90 % on-time with a large `PULSE_MS`), which was accepted. A
+    command source that times its commands this precisely can drive the
+    coil at almost 100 % on-time also with visible gaps, so a short minimum
+    off time would make the wording of S2 true at the pins without reducing
+    the load. A real cool-down time in milliseconds would be a new function
+    and a new constant in `timing.py`; that is not possible before the
+    feature freeze (ARCHITECTURE.md 9.5).
+  - The bound of about 1205 ms in ARCHITECTURE.md 6.1 concerns a held reset
+    or a stopped clock and is not affected.
+- **Participants:** Prof. Keil, Claude Code session; raised by mDuckLab's
+  sessions (issue #47); wording corrected after the independent review of
+  PR #53
+
 ## D-045 – `MmReceiver`: acceptance windows, polarity, decoding and double packets
 
 - **Date:** 2026-12-04
