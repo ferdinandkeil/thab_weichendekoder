@@ -24,10 +24,14 @@ How the test works
 * The strobes and the ``cmd``/``diag`` elements last one clock cycle and may
   follow the edge of ``track`` combinationally. The harness therefore records
   every clock cycle in which any output is active (``cmd.valid``,
-  ``diag.valid``, ``debug.bit``, ``debug.packet_ok``, ``debug.error``) into a
-  memory, together with the cycle number and the payloads; the value recorded
-  for a cycle is the value a synchronous consumer sees at the clock edge that
-  ends the cycle. The memory is read after the simulation.
+  ``diag.valid``, ``debug.bit``, ``debug.packet_ok``, ``debug.error``): at the
+  clock edge that ends such a cycle, a register in the harness takes the
+  cycle number and the outputs with their payloads (the values a synchronous
+  consumer sees at that edge), and an event counter counts up. A second
+  testbench wakes up only when the counter changes and copies the register.
+  So the outputs are checked in every clock cycle by the simulated hardware,
+  while Python runs only for cycles with an output and once per piece of
+  constant ``track`` (the driver waits for the end of the piece in one step).
   ``test_recorder_matches_literal_reading`` checks this against reading the
   outputs literally before every ``tick()``.
 * Attribution to packets follows the catalogue conventions: an output in the
@@ -46,14 +50,15 @@ from pathlib import Path
 
 import pytest
 from amaranth.hdl import ClockDomain, Elaboratable, Module, Mux, ResetSignal, Signal
-from amaranth.lib import data
-from amaranth.lib.memory import Memory
+from amaranth.lib import data, wiring
 from amaranth.sim import Simulator
 
 from siggen import Waveform, dcc, mm
 from weichendekoder import timing as T
 from weichendekoder.dcc_receiver import DccReceiver
-from weichendekoder.interfaces import AccessoryCommand, DiagEvent, DiagKind, Protocol
+from weichendekoder.interfaces import (
+    DCC_RECEIVER, AccessoryCommand, DiagEvent, DiagKind, Protocol,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 CAPTURES = REPO / "tests" / "captures"
@@ -64,6 +69,7 @@ CAPTURES = REPO / "tests" / "captures"
 
 P = T.TICK_1US_CYCLES
 NS_PER_CYCLE = 1_000_000_000 // T.F_CLK_HZ
+CLOCK_PERIOD_S = 1 / T.F_CLK_HZ
 assert NS_PER_CYCLE * T.F_CLK_HZ == 1_000_000_000
 
 DCC = Protocol.DCC.value
@@ -83,8 +89,6 @@ SYNC = 17
 
 #: Cycles of reset at the start of every simulation.
 INITIAL_RESET_CYCLES = 10
-#: Recorder depth (cycles with an active output).
-LOG_DEPTH = 1 << 14
 
 #: Data bytes (without checksum) of the packet under test in most cases,
 #: ``81 F8 79``: MS2 turnout 1 red, activate.
@@ -132,24 +136,23 @@ _RECORD = data.StructLayout({
 class _Harness(Elaboratable):
     """``DccReceiver`` with a ``sync`` domain, a ``tick_1us`` source and a recorder."""
 
-    def __init__(self, tick_phase=0):
+    def __init__(self, tick_phase=0, dut=None):
         assert 0 <= tick_phase < P
         self.cd_sync = ClockDomain("sync", async_reset=True)
-        self.dut = DccReceiver()
+        self.dut = DccReceiver() if dut is None else dut
         self.track = Signal()
         self.dcc_offset = Signal()
         self.tick_phase = tick_phase
         # The recorder is not reset with the design, so that it also records
         # outputs during a reset (TC-DCC-20).
         self.cycle = Signal(32, reset_less=True)
-        self.count = Signal(range(LOG_DEPTH + 1), reset_less=True)
-        self.log = Memory(shape=_RECORD, depth=LOG_DEPTH, init=[])
+        self.count = Signal(32, reset_less=True)
+        self.last = Signal(_RECORD, reset_less=True)
 
     def elaborate(self, platform):
         m = Module()
         m.domains.sync = self.cd_sync
         m.submodules.dut = dut = self.dut
-        m.submodules.log = self.log
         rst = ResetSignal("sync")
 
         # tick_1us as TickGen gives it (D-031): with phase 0 the first strobe
@@ -164,23 +167,23 @@ class _Harness(Elaboratable):
 
         active = (dut.cmd.valid | dut.diag.valid | dut.debug.bit
                   | dut.debug.packet_ok | dut.debug.error)
-        wp = self.log.write_port()
-        m.d.comb += [
-            wp.addr.eq(self.count),
-            wp.en.eq(active & (self.count < LOG_DEPTH)),
-            wp.data.cycle.eq(self.cycle),
-            wp.data.rst.eq(rst),
-            wp.data.bit.eq(dut.debug.bit),
-            wp.data.packet_ok.eq(dut.debug.packet_ok),
-            wp.data.error.eq(dut.debug.error),
-            wp.data.cmd_valid.eq(dut.cmd.valid),
-            wp.data.cmd.eq(dut.cmd.payload),
-            wp.data.diag_valid.eq(dut.diag.valid),
-            wp.data.diag.eq(dut.diag.payload),
-        ]
+        # The record is written only in cycles with an active output; no
+        # combinational record that changes in every cycle (simulation time).
+        rec = self.last
         m.d.sync += self.cycle.eq(self.cycle + 1)
-        with m.If(active & (self.count < LOG_DEPTH)):
-            m.d.sync += self.count.eq(self.count + 1)
+        with m.If(active):
+            m.d.sync += [
+                self.count.eq(self.count + 1),
+                rec.cycle.eq(self.cycle),
+                rec.rst.eq(rst),
+                rec.bit.eq(dut.debug.bit),
+                rec.packet_ok.eq(dut.debug.packet_ok),
+                rec.error.eq(dut.debug.error),
+                rec.cmd_valid.eq(dut.cmd.valid),
+                rec.cmd.eq(dut.cmd.payload),
+                rec.diag_valid.eq(dut.diag.valid),
+                rec.diag.eq(dut.diag.payload),
+            ]
         return m
 
 
@@ -335,15 +338,18 @@ def ovr(j, first_c, second_c, sync_bits=SYNC) -> dict:
 # Simulation
 # --------------------------------------------------------------------------
 
-def simulate(stim: Stim, *, dcc_offset=0, tick_phase=0, initial_track=0, literal=False):
+def simulate(stim: Stim, *, dcc_offset=0, tick_phase=0, initial_track=0, literal=False,
+             dut=None):
     """Run ``stim`` and return the list of events (cycles counted from release).
 
     With ``literal=True`` the outputs are also read before every ``tick()``
     and returned as a second list (``test_recorder_matches_literal_reading``).
+    ``dut`` replaces ``DccReceiver`` only in the self-check of the harness
+    (``test_recorder_sees_outputs_while_track_is_constant``).
     """
-    h = _Harness(tick_phase)
+    h = _Harness(tick_phase, dut)
     sim = Simulator(h)
-    sim.add_clock(1 / T.F_CLK_HZ, domain="sync")
+    sim.add_clock(CLOCK_PERIOD_S, domain="sync")
     result = {}
 
     # Split the segments at the reset windows: (level, cycles, rst).
@@ -383,16 +389,39 @@ def simulate(stim: Stim, *, dcc_offset=0, tick_phase=0, initial_track=0, literal
                     await ctx.tick()
                     cycle += 1
             else:
-                await ctx.tick().repeat(n)
+                # Hold the level for n clock edges with one wake-up of the
+                # testbench instead of n: wait to the middle of the n-th
+                # cycle, then for its closing edge. The design is still
+                # simulated in every cycle, and the recorder (HDL) still
+                # checks the outputs in every cycle.
+                if n > 1:
+                    await ctx.delay((n - 1) * CLOCK_PERIOD_S + CLOCK_PERIOD_S / 2)
+                await ctx.tick()
                 cycle += n
         ctx.set(h.cd_sync.rst, 0)
-        count = ctx.get(h.count)
-        assert count < LOG_DEPTH, "recorder full"
-        result["events"] = [_event_from_record(ctx.get(h.log.data[i]), base) for i in range(count)]
+        result["count"] = ctx.get(h.count)
+        result["base"] = base
         result["literal"] = lit
+        # Let the recorder take a record of the last clock edge first.
+        await ctx.delay(CLOCK_PERIOD_S / 4)
 
+    async def recorder(ctx):
+        # Wakes up only at the clock edges where an event was recorded.
+        while True:
+            await ctx.changed(h.count)
+            records.append((ctx.get(h.count), ctx.get(h.last)))
+
+    records = []
+    # The recorder is added first, so that it waits before the testbench
+    # asserts the reset at time 0: in the simulator the rising edge of the
+    # asynchronous reset also updates the reset-less recorder registers.
+    sim.add_testbench(recorder, background=True)
     sim.add_testbench(testbench)
     sim.run()
+    count, base = result["count"], result["base"]
+    records = records[:count]
+    assert [n for n, _ in records] == list(range(1, count + 1)), "recorder missed an event"
+    result["events"] = [_event_from_record(r, base) for _, r in records]
     if literal:
         return result["events"], result["literal"]
     return result["events"]
@@ -519,6 +548,68 @@ def test_recorder_matches_literal_reading():
     recorded, literal = simulate(st, literal=True)
     assert recorded == literal
     assert any(e.cmd for e in recorded) and any(e.error for e in recorded)
+
+
+class _StrobeSource(wiring.Component):
+    """Test-only stand-in with the signature of ``DccReceiver`` (harness self-check).
+
+    It ignores its inputs and activates outputs in fixed clock cycles after
+    the release of the reset, given as ``{cycle: kind}``; it is silent while
+    the reset is active.
+    """
+
+    def __init__(self, strobes: dict):
+        super().__init__(DCC_RECEIVER)
+        self.strobes = strobes
+
+    def elaborate(self, platform):
+        m = Module()
+        n = Signal(32)
+        m.d.sync += n.eq(n + 1)
+        for k, kind in self.strobes.items():
+            with m.If((n == k) & ~ResetSignal("sync")):
+                if kind == "bit":
+                    m.d.comb += self.debug.bit.eq(1)
+                elif kind == "packet_ok":
+                    m.d.comb += self.debug.packet_ok.eq(1)
+                elif kind == "error":
+                    m.d.comb += [self.debug.error.eq(1), self.diag.valid.eq(1),
+                                 self.diag.payload.kind.eq(DiagKind.CHECKSUM_ERR)]
+                elif kind == "cmd":
+                    m.d.comb += [self.cmd.valid.eq(1), self.cmd.payload.turnout.eq(5),
+                                 self.cmd.payload.activate.eq(1)]
+        return m
+
+
+def test_recorder_sees_outputs_while_track_is_constant():
+    """Test method (all TC-DCC): the fast driver cannot hide an output.
+
+    The driver waits for the end of a constant piece of ``track`` in one step.
+    A stand-in module activates each kind of output in cycles where ``track``
+    does not change: inside long constant pieces, in two consecutive cycles,
+    right after the release and in the last cycle of the stimulus. Every one
+    of them must be recorded with its cycle, and the result must equal the
+    literal reading before every ``tick()``. (Cycle 0 is not used: the
+    stand-in's counter is 0 already at time 0, before the reset, and the
+    recorder would rightly record that.)
+    """
+    strobes = {1: "bit", 1000: "packet_ok", 12_345: "error", 12_346: "cmd",
+               15_000: "bit", 29_999: "error"}
+    st = Stim(first_level=1)
+    st.level(10_000)    # cycles 0..9 999
+    st.level(1)         # 10 000
+    st.level(19_999)    # 10 001..29 999
+    expected = [
+        Event(1, 0, 1, 0, 0, None, None),
+        Event(1000, 0, 0, 1, 0, None, None),
+        Event(12_345, 0, 0, 0, 1, None, (CHECKSUM_ERR, DCC, 0)),
+        Event(12_346, 0, 0, 0, 0, (DCC, 5, 0, 1, 0), None),
+        Event(15_000, 0, 1, 0, 0, None, None),
+        Event(29_999, 0, 0, 0, 1, None, (CHECKSUM_ERR, DCC, 0)),
+    ]
+    assert simulate(st, initial_track=1, dut=_StrobeSource(strobes)) == expected
+    recorded, literal = simulate(st, initial_track=1, dut=_StrobeSource(strobes), literal=True)
+    assert recorded == literal == expected
 
 
 # --------------------------------------------------------------------------
