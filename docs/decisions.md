@@ -882,6 +882,37 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
 
+## D-036 – Timing details of `CoilSequencer`
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Pulse end.** A coil switched on by a command in cycle *c* stays on up to
+    and including the cycle of the (T + 1)-th `tick_1ms` after *c*, with
+    T = `PULSE_MS` in ms. With regular ticks it is on for more than `PULSE_MS`
+    and at most `PULSE_MS` + 1 ms; the set duration is never undercut.
+  - **Latency.** Every change of `coils` (on, off, change of coil, `all_off`)
+    takes effect one clock cycle after the command, so `coils` depends only
+    on registers (a stored coil number and an on bit, decoded to one bit of
+    `coils`), not on the incoming command.
+  - **Command in the cycle in which a pulse ends** (normal end or hard limit):
+    the state at the start of the cycle decides. An activate command for the
+    running coil is ignored (D-013), so the coil goes off; an activate command
+    for another coil replaces it (D-015). A `COIL_TIMEOUT` is reported
+    whenever the hard limit is reached, also if a command for another coil
+    arrives in the same cycle.
+  - **`COIL_TIMEOUT` event.** It is offered in the last cycle in which the
+    coil is on; `proto` = 0, because the field has no meaning for this kind.
+  - **`all_off`.** A command with `all_off` = 1 only switches off, whatever
+    its other fields hold.
+- **Rationale:** The 1 ms resolution of `tick_1ms` must fall on one side; a
+  solenoid needs at least its set time, and `MAX_PULSE_MS` = 1200 ms stays far
+  above 1001 ms. One cycle (0.5 µs) of latency is irrelevant for a coil and
+  keeps the command path away from the outputs; decoding one stored coil
+  number gives at most one bit of `coils` by construction (S1). The rule for simultaneous
+  commands needs no special case. `interfaces.DiagEvent` leaves `proto` open
+  for `COIL_TIMEOUT`; 0 is the reset value.
+- **Participants:** Prof. Keil, Claude Code session (issue #40)
+
 ## D-039 – DCC conformance points C1–C3 (half-bit difference, long "0" bits, sync bits after an aborted packet)
 
 - **Date:** 2026-12-04
