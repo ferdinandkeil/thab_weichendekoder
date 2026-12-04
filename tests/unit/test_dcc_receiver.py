@@ -1361,7 +1361,14 @@ def test_tc_dcc_21_random_faults(polarity):
     st.gap()
     st.packet(CHECK, "check")
     st.gap()
-    sl = run(st, polarity)
+    s = st.inverted() if polarity else st
+    events = simulate(s)
+    sl = slots(s, events)
+    for ev in events:
+        diag_error = ev.diag is not None and ev.diag[0] in ERROR_KINDS
+        assert bool(ev.error) == diag_error, (
+            f"TC-DCC-21 cycle {ev.cycle}: error strobe and diag error event not in the same cycle "
+            f"(error={ev.error}, diag={ev.diag})")
     for i in range(60):
         s = sl[f"copy{i}"]
         assert all(c == CMD_81F879 for c in s.cmds), f"TC-DCC-21 copy {i}: foreign command {s.cmds}"
