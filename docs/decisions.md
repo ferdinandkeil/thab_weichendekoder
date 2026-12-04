@@ -1186,3 +1186,148 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     ranking and the cut-off limit them.
 - **Participants:** Prof. Keil, Claude Code session (issue #55); wording
   corrected after the independent review of PR #56
+
+## D-045 – `MmReceiver`: acceptance windows, polarity, decoding and double packets
+
+- **Date:** 2026-12-04
+- **Decision:**
+  1. **Acceptance windows** (constants in `timing.py`, TC-TIME-12):
+     - pulse period of pulses 1–17 (start to start): 94–114 µs;
+     - shorter part of pulses 1–17 (away part of a short pulse, back part of
+       a long one): 8–39 µs;
+     - pulse 18 is judged by its away part only, because its back part runs
+       into the pause: 8–39 µs is a short, 55–106 µs a long pulse (the
+       period window minus the shorter-part window);
+     - pause: at least 300 µs at rest before the first pulse of a packet,
+       and no pulse may start within 300 µs after the start of pulse 18;
+     - copy gap: the copy must start at most 2000 µs after the start of
+       pulse 18 of the packet it is compared with, measured with `tick_1us`
+       (ARCHITECTURE.md 4.2).
+  2. **Polarity and rest level:** `MmReceiver` does not depend on the
+     polarity of `track`. Before every packet the level held for at least
+     300 µs is taken as the rest level of that packet; a pulse starts when
+     `track` leaves it. The rest level is not kept from one packet to the
+     next, so a stretch held at the other level (the captures contain 6 ms
+     stretches at B positive) cannot lock the receiver to the wrong
+     polarity. Decoding in the wrong polarity gives no valid packet.
+  3. **Decoding** (`docs/protocols.md` 3.1, 3.2, 3.4): 18 pulses form 9
+     positions. Positions 1–4 are trits: short-short = 0, long-long = 1,
+     long-short = open (2); short-long is a framing error. Positions 5–9 are
+     binary: short-short = 0, long-long = 1; a mixed position is a framing
+     error (**choice**: the sources define no mixed binary position). The
+     trit value *v* = Σ trit(*i*) · 3^(*i*−1) gives the decoder address
+     *a* = *v* for *v* = 1–79 and *a* = 80 for *v* = 0 (measured). Command:
+     `turnout` = 4 (*a* − 1) + position 7 + 2 · position 8, `position` =
+     position 6, `activate` = position 9, `all_off` = 0, `proto` = MM. An off
+     packet (position 9 = 0) names the first turnout of the address,
+     `turnout` = 4 (*a* − 1), whatever positions 7 and 8 hold (D-014).
+     **Choices** without a command (no element on `cmd`, but `packet_ok`):
+     *v* = 80 (all four trits open; not covered by a capture) and position
+     5 = 1 (a function decoder packet, `docs/protocols.md` 3.2).
+  4. **Double packets:** two packets are equal if all 18 pulses have the
+     same type (short or long). A valid packet is compared with the
+     preceding valid packet only if that one gave no command yet and the new
+     packet started within the copy gap after it. Equal: one command (one
+     `cmd` element and one `PACKET_OK` diagnostic event), and the pair is
+     used up. Different: `CHECKSUM_ERR` (**choice**: `DiagKind` names
+     "two different copies (MM)" as a checksum error), and the new packet
+     becomes the unpaired one. In every other case the new packet becomes
+     the unpaired one without an error. A packet with an error in between
+     does not count. The 8 packets of an MS2 command give 4 commands;
+     `ProtocolMux` discards the repetitions (D-018). The last packet of a
+     command is always paired, so the next command never gives an error.
+  5. **Debug and errors** (D-019, D-021, D-033): `bit` for every valid
+     position, `packet_ok` for every valid packet. A packet has started when
+     pulse 1 is valid (its period and shorter part inside the windows);
+     faults before that give no output. After the start:
+     - a period or part outside its window, including a missing next pulse
+       in a packet of fewer than 18 pulses, is a `TIMING_ERR`;
+     - an invalid position or a pulse start within 300 µs after the start
+       of pulse 18 (a 19th pulse) is a `FRAMING_ERR`;
+     - each error gives one `error` strobe and one diagnostic event of its
+       kind in the same cycle, no `packet_ok` (except with `CHECKSUM_ERR`,
+       where the packet itself is valid) and no command; the positions
+       decoded before the fault keep their `bit` strobes.
+  6. **`mm_enable` = 0 and reset:** no command, no debug strobe, no
+     diagnostic event; a partial packet and the unpaired packet are
+     discarded.
+- **Rationale:**
+  - The windows contain all measured MS2 values with at least 4 µs margin
+    and exclude, with at least 4 µs margin, the other signals on the track:
+    MM locomotive pulses (period 204 µs and more), mfx and DCC (no part below
+    48.6 µs), and the 3.8 µs pulses (`docs/protocols.md` 3.4, 4). The
+    independent review of PR #59 replayed the windows over all MM captures:
+    only the 472 solenoid packets give valid pulses, each exactly 18. The
+    lower limit of the shorter part is about midway between the 3.8 µs
+    pulses and the shortest measured part (12.78 µs); with 6 µs a 3.8 µs
+    pulse at rest B positive would need only 2.2 µs of distortion to start a
+    packet. This is the proposal prepared in D-032, with the lower limit
+    added and the copy gap reduced.
+  - **Optocoupler:** the windows tolerate a distortion of a pulse part of
+    about 4 µs; the requirement for a fast optocoupler prepared in D-032
+    therefore stays open and is checked with measurements M4 and M11
+    (D-028).
+  - Copy gap 2000 µs: above the measured t2 (1598.8 µs) and below the
+    start of the next command (3093.5 µs, `m9_mm_t0001_t0002.csv`).
+  - The polarity of the optocoupler output is not yet measured (M11), and
+    there is no hardware test before the submission; a receiver that works
+    in both polarities removes this risk at the cost of a little logic.
+  - Leaving *v* = 80 without a command is the safe choice (S4) where no
+    capture shows what the MS2 means by it.
+  - Outputting a command once per pair keeps the double-packet check of
+    [Meyer digit_1; Scorzoni] (S4) without extra state for the whole command.
+- **Participants:** Prof. Keil, Claude Code session (issue #58); revised
+  after the independent review of PR #59
+
+## D-046 – `DiagUart` may start in parallel with `MmReceiver`
+
+- **Date:** 2026-12-04
+- **Decision:** This replaces the start condition for the UART in D-043
+  ("only when MM is merged or dropped and the mandatory modules are done").
+  Everything else in D-043 stays: same cut-off (Sun 2026-12-06, 12:00) and
+  the same criteria with `uart=True`.
+  - **Start.** The decision on the text format of a line (text per event
+    kind, number format, line end; an entry of its own) and the catalogue
+    area UART are documentation only and may be prepared at once. The
+    implementation of `DiagUart` (issue #62) may start as soon as the
+    `Top` tests (issue #47) are committed on the `Top` branch; they reach
+    `main` only with the `Top` pull request. The `Top` tests and every
+    other part of the DCC path, including open fixes of the mandatory
+    modules, have priority over the UART; no UART work may delay them (as
+    in D-032 and D-043).
+  - **Order of merges.** Whichever of `MmReceiver` and `DiagUart` is ready
+    first is merged first. The pull request merged second must pass CI,
+    the TOP tests and the GDS and gate-level run with the configuration
+    then on `main` (with `mm=True` and `uart=True` if both are included).
+  - **Other competing resources.** Where both compete for GDS and
+    gate-level runs or for review time (of the review sessions and of the
+    human approver), MM goes first. Prof. Keil decides any conflict of
+    priority before the cut-off.
+  - **TOP tests with the UART.** The variants of the TOP test cases with
+    `uart=True` belong to the UART pull request; whoever works on #62 writes
+    them in a test session of their own.
+  - **At the cut-off.** If `DiagUart` is not merged with all criteria met by
+    12:00, it is not part of version 1: `Top` stays at `uart=False`,
+    `uio[4]` stays at the idle level 1 (D-022), an open UART pull request is
+    not merged after the cut-off, and the TOP and gate-level tests cover only
+    `uart=False`. A `diag_uart.py` that is already on `main` stays there
+    unused, like the other Soll-stage modules left out (ARCHITECTURE.md 4.4).
+  - **Accepted risk.** Including the UART changes `Top` and the submitted
+    netlist even though it reaches no coil; a late merge can force reruns of
+    the TOP, SAFE, GDS and gate-level checks shortly before the final review.
+    This is accepted; the cut-off limits it.
+- **Rationale:**
+  - Under D-043 the UART could start only after MM is merged, expected on
+    Sunday morning at the earliest. Catalogue, implementation, a separate test
+    session and a review would then probably not fit before the cut-off, so
+    the UART would be dropped by the schedule alone, not by its own state.
+  - A team member is expected to become free once the `Top` tests are done.
+    `DiagUart` touches no other module: its interface (D-021), baud rate
+    (D-022, D-025) and place in `Top` (`uart` parameter, `uio[4]`,
+    ARCHITECTURE.md 4.4) are fixed, and it is not safety relevant (D-027).
+  - Merging whichever is ready first avoids that the UART misses the cut-off
+    only because MM is late; the second pull request carries the cost of the
+    combined checks. Ranking MM first for scarce runs and review time keeps
+    the intent of D-043: the users' turnouts run on MM by default.
+- **Participants:** Prof. Keil, Claude Code session (issue #62); revised
+  after the independent review of PR #63

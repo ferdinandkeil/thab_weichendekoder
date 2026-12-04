@@ -552,7 +552,7 @@ accordingly with the interface pull request (issue #11).
 | Q6 | Does a DCC deactivate command (D = 0) for one output of a pair end a running pulse on the other output of the same pair? | `CoilSequencer`, Q4 | **Decided 2026-12-01 (D-014):** yes; any off command for a turnout of the decoder's block ends the running pulse |
 | Q7 | RCN-213 2.1 reserves A = 2047 for an emergency-stop (Notaus) command that RCN-213 does not define. `DccReceiver` treats `BF 8x` packets as an ordinary basic accessory command for A = 2047, i.e. `turnout` 2043 (`dcc_offset` = 0) or 2047 (`dcc_offset` = 1), which lies outside every block, so no coil reacts | S4, scope of version 1 | **Decided 2026-12-04 (D-038):** no reaction; the packet maps to a turnout outside every block. The reset packet switches all coils off (D-012) |
 | O3 | MS2 turnout numbering for DCC (offset, linear or non-linear) | `dcc_offset`, address tests | **Answered 2026-12-03 (measured):** linear, A = n + 3, the standard's user address (2.4). `dcc_offset` decided in D-033 |
-| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | **Answered 2026-12-03 (measured):** 3.4. The acceptance windows of `MmReceiver` are not decided here |
+| O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | **Answered 2026-12-03 (measured):** 3.4. The acceptance windows of `MmReceiver` are decided in D-045 (`timing.py`, TC-TIME-12) |
 
 ## 7. Required captures
 
