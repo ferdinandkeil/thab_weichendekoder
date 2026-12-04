@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the local size estimate ``tools/area_estimate.py`` (issue #22).
 
-Test cases: TC-AREA-01, TC-AREA-02, TC-AREA-03 (docs/test_cases.md).
+Test cases: TC-AREA-01 to TC-AREA-04 (docs/test_cases.md).
 """
 
 import importlib.util
 from pathlib import Path
 
 from amaranth import Module
-from amaranth.lib import wiring
+from amaranth.lib import data, wiring
 from amaranth.lib.wiring import In, Out
 
 TOOL = Path(__file__).resolve().parents[2] / "tools" / "area_estimate.py"
@@ -118,3 +118,21 @@ def test_tc_area_03_compare():
     assert row_b.split()[-2:] == ["+2", "+4"]
     removed = area_estimate.format_table({}, baseline)
     assert "removed: A (-5 flip-flops, -20 cells)" in removed
+
+
+class StructRegister(wiring.Component):
+    """Test module: a 3-bit input stored in both fields of a struct output."""
+
+    d: In(3)
+    q: Out(data.StructLayout({"a": 2, "b": 3}))
+
+    def elaborate(self, platform):
+        m = Module()
+        m.d.sync += [self.q.a.eq(self.d), self.q.b.eq(self.d)]
+        return m
+
+
+def test_tc_area_04_struct_ports_kept():
+    """TC-AREA-04: an output with a struct shape stays a port (issue #64)."""
+    figures = area_estimate.synthesise(area_estimate.to_rtlil(StructRegister()))
+    assert figures["flip_flops"] == 5
