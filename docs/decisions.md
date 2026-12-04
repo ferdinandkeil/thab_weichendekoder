@@ -997,3 +997,47 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   (S1, S4). Clearing the other fields with `all_off` follows the
   `LocalCommand` contract.
 - **Participants:** Prof. Keil, Claude Code session (issue #50)
+
+## D-043 – MM is planned for version 1 with a cut-off; UART only if time is left (follow-up to D-032)
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - **Area:** the GDS run of the integrated DCC path (branch
+    `54-gds-measure`, issue #54, 2026-12-04) measured 195 flip-flops and
+    about 42 500 µm² of logic, about 19 % of the 4-tile core area
+    (223 700 µm²); with tap and decap cells about 22 %. Missing in that run:
+    `ConfigSpi`, the LED logic of `StatusLed` and `DebugMux` (still
+    skeletons; `StatusLed` only passed the command path through). An
+    estimate including these and `MmReceiver` and `DiagUart` stays below
+    about 40 %. The area condition of ARCHITECTURE.md 2 is met for MM and
+    the UART.
+  - **MM** (`MmReceiver`, ARCHITECTURE.md 2, item 10) is planned for
+    version 1. It ranks behind the modules without which nothing can be
+    submitted (`DebugMux`, `StatusLed`, `ConfigSpi`, the D-039 changes of
+    `DccReceiver`, the tests of `Top`).
+  - **Cut-off:** MM is part of version 1 only if `MmReceiver`, its test
+    cases and tests, the MM variants of the affected test cases and the
+    independent review are finished by **Sun 2026-12-06, 12:00**.
+    Otherwise `Top` is built with `mm=False` (ARCHITECTURE.md 4.4) and MM is
+    not part of version 1.
+  - **Feature freeze:** for the DCC path as planned on Sat 2026-12-05
+    (ARCHITECTURE.md 9.5); for MM at the cut-off above.
+  - **UART** (`DiagUart`): not part of version 1 unless time is left on
+    Sat 2026-12-05 after the mandatory modules; it then gets the same
+    cut-off.
+  - This replaces the default of D-032 (neither MM nor UART without a GDS
+    report by 2026-12-04, 23:59) and its feasibility condition (finished by
+    the feature freeze on 2026-12-05) for MM.
+- **Rationale:**
+  - The MS2 switches turnouts in MM by default; without MM every layout
+    would have to be switched to DCC.
+  - The prerequisites are met: the MM captures M4, M8, M9 and M10 are in
+    the repository and O4 is answered (protocols.md 3.4); the area is
+    sufficient.
+  - The parameter `mm` of `Top` makes dropping MM cheap and leaves the DCC
+    path unchanged. The cut-off keeps the afternoon of Sun 2026-12-06 for
+    the final review (ARCHITECTURE.md 9.5) and Mon 2026-12-07 as buffer.
+  - Claude pointed out the risks: less time for the final review and the
+    gate-level tests, and competition with the mandatory modules. The
+    ranking and the cut-off limit them.
+- **Participants:** Prof. Keil, Claude Code session
