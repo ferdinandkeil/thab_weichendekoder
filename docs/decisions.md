@@ -649,3 +649,235 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     therefore cannot be detected by TC-CONV-06. The sample interval and all
     values are checked exactly.
 - **Participants:** Prof. Keil, Claude Code session (issue #25)
+
+## D-030 – Counting rule of the `InputSync` glitch filter
+
+- **Date:** 2026-12-03
+- **Decision:** ARCHITECTURE.md 5.2 and `interfaces.INPUT_SYNC` say that a
+  change is passed on only after it has been stable for `glitch_cycles`
+  clock cycles. The exact counting is fixed as follows. N = `glitch_cycles`;
+  clock edges are rising edges, counted from a change of `raw` (edge 1 is
+  the first edge after it); N(k) is the value of `glitch_cycles` at edge k.
+  - **A1 – Filter limit.** A new input level passes if it is present for
+    at least N consecutive edges (">= N", not "> N"). A shorter pulse does
+    not appear on `track`. If the level returns before, the count starts
+    again with the next change.
+  - **A2 – Delay.** With N constant, `track` follows `raw` exactly 2 + N
+    clock cycles later, for rising and falling edges alike. A pulse that
+    passes keeps its length in cycles if the stretches before and after it
+    pass as well.
+  - **A3 – Change of `glitch_cycles`.** `glitch_cycles` is read at every
+    edge; nothing is kept for a running count. `track` after edge k depends
+    only on `raw` and `glitch_cycles` at the edges up to k, never directly
+    on the current value of the port: whether N = 0 is stored in a
+    flip-flop at every edge, and this stored bit selects between the
+    synchronised and the filtered level. A change of `raw` appears on
+    `track` after the first edge k with k >= 2 + N(k), unless the input
+    level changes back before.
+  - **A4 – Reset.** After reset `track` = 0, and both synchroniser stages
+    hold 1, the pin level of an optocoupler that does not conduct. The
+    release of reset produces no spurious edge, also with N = 0. Afterwards
+    `track` behaves as if the input level had been 0 before the release:
+    with `raw` = 0 it becomes 1 after 2 + N clock cycles.
+- **Consequences:**
+  - N = 1 does not filter; compared with N = 0 it only adds one cycle of
+    delay. Every setting from 2 to 15 filters differently.
+  - At the default N = 4, pulses of 1.5 µs or shorter are always removed
+    and pulses of 2.0 µs or longer always pass. Pulses of 1.6 to 1.9 µs
+    pass or not depending on their position relative to the clock
+    (TC-SYNC-09).
+  - According to D-033, the default filter lets the pulses of 3.8 µs at
+    the end of mfx packets pass (`docs/protocols.md` 4). The receivers
+    handle them (TC-DCC-05).
+  - A change of `glitch_cycles` while a change of `raw` is being counted can
+    shorten, lengthen or lose that pulse, but never produces an edge on
+    `track` that the input did not have (TC-SYNC-10, TC-SYNC-12).
+- **Rationale:**
+  - A1 follows the wording "stable for `glitch_cycles` clock cycles". The
+    alternative "longer than N" would make every setting different but
+    would also remove a pulse of exactly 2 µs at the default.
+  - A2: equal delay for both edges keeps the half-bit durations that
+    `DccReceiver` measures (`docs/protocols.md` 2.1); TC-SYNC-13 and
+    TC-SYNC-14 check this with DCC and MM reference packets.
+  - A3: the configuration is a standing signal that changes only during
+    commissioning (ARCHITECTURE.md 4.3, D-017). Keeping N for a running
+    count would cost four more flip-flops without a visible benefit. The
+    stored N = 0 bit (one flip-flop) was chosen after TC-SYNC-10 failed in
+    51 of 1216 cases: without it, a change of `glitch_cycles` to or from 0
+    reached `track` one cycle early, between two edges (independent
+    review, option A).
+  - A4: the same rule as for `cs_n` in `ConfigSpi` (D-025); S4 (D-027).
+  - Size (generic Yosys estimate, `tools/area_estimate.py`): 8 flip-flops,
+    56 cells.
+- **Participants:** Prof. Keil, Claude Code sessions (issue #27:
+  implementation, test cases and independent review)
+
+## D-031 – Phase of the TickGen strobes after reset
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - After the release of reset, the first `tick_1us` comes after one full
+    period: in clock cycle `TICK_1US_CYCLES` (cycle 2 at 2 MHz). After
+    that it comes every `TICK_1US_CYCLES` cycles.
+  - The first `tick_1ms` coincides with the `TICK_1MS_TICKS_1US`-th
+    `tick_1us`, i.e. one full millisecond after the release (cycle 2000).
+    After that it coincides with every `TICK_1MS_TICKS_1US`-th `tick_1us`.
+  - While reset is active, both strobes are 0. A reset during operation
+    restarts both periods.
+  - Counting convention and test cases: TC-TICK-01 to TC-TICK-05.
+- **Rationale:**
+  - ARCHITECTURE.md 5.2 fixes the width of the strobes (one clock cycle) and
+    that every `tick_1ms` coincides with a `tick_1us`. It does not fix the
+    phase after reset.
+  - With a full first period, every interval that a module measures from
+    the strobes is at least as long as nominal, including the first one
+    after reset. A strobe in the first cycle would shorten the first
+    interval by up to one period. A shortened first interval could, for
+    example, shorten the first coil pulse or LED time by up to 1 ms.
+- **Number:** D-029 is used by PR #28 and D-030 is left for the decision on
+  `InputSync` (issue #27). If the numbers collide on merge, the later pull
+  request renumbers.
+- **Participants:** Prof. Keil, Claude Code session (issue #30)
+
+## D-032 – MM and UART decision point deferred to 2026-12-04
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - The decision whether MM reception (`MmReceiver`, ARCHITECTURE.md 2,
+    item 10) and the diagnostic UART (`DiagUart`) are part of version 1
+    is not taken on 2026-12-03 as planned. It is taken as soon as the DCC
+    path is implemented and its area has been measured in the GDS run, at
+    the latest on 2026-12-04.
+  - **Default:** if by 2026-12-04, 23:59, there is no GDS report of the
+    complete DCC path, neither MM nor the UART is part of version 1.
+  - The outcome, whichever it is, is agreed in a vote with Prof. Keil
+    and recorded in a new decision entry.
+  - **Feasibility:** the feature freeze on 2026-12-05 (ARCHITECTURE.md 9.5)
+    stays, also for MM and the UART. Even with an area report in time, MM
+    or the UART is included only if its module can be finished by the
+    feature freeze, including test cases, tests and the independent review;
+    otherwise it is not part of version 1.
+  - Until then both stay "Soll" items. No MM or UART work may delay the
+    DCC path.
+  - This is a deviation from ARCHITECTURE.md 9.5 (decision point on
+    2026-12-03). ARCHITECTURE.md itself is not changed; the outcome is
+    recorded in the follow-up entry.
+- **Rationale:**
+  - ARCHITECTURE.md 2 makes MM depend on two prerequisites:
+    - **Captures:** captures of MM solenoid packets that settle bit order
+      and pause times. This is expected to be met once issue #29 is merged:
+      - the captures of 2026-12-02 cover one decoder address (turnouts 1
+        and 2);
+      - their edge lists and the measured values are not yet in the
+        repository;
+      - O4 and M8 remain open until then, and M8 is incomplete (turnouts
+        4–320 missing).
+    - **Area:** "Die Fläche reicht laut GDS-Bericht". This cannot be
+      checked yet: on 2026-12-03 all modules on `main` were still
+      placeholders, and the last GDS run measured only the placeholder top
+      module.
+  - The DCC path is two days behind the plan in ARCHITECTURE.md 9.5:
+    - due on 2026-12-01: `InputSync`, `TickGen`, `DccReceiver`;
+    - due on 2026-12-02: complete path and area.
+
+    It is the mandatory part of version 1 and carries S1–S5, so it has
+    priority.
+  - **Deadline of the default:** Prof. Keil can work on the topic on
+    2026-12-04 only after 21:00, so the default takes effect at 23:59
+    instead of earlier in the day.
+  - **Cost of a late inclusion:** an inclusion on 2026-12-04 or later
+    competes with the safety, RTL and gate-level tests planned for
+    2026-12-04 and with the long capture tests and the feature freeze on
+    2026-12-05. The feasibility condition keeps the feature freeze intact
+    instead of moving it.
+  - Claude recommended dropping MM from version 1 now. Prof. Keil chose
+    to defer the decision by one day instead, to see the progress of the
+    DCC path first, and to apply the same rule to the UART.
+  - **Prepared, not decided:** the following proposal is not part of this
+    decision. It is not yet backed by sources in the repository; the
+    sources follow with issue #29 and, for the optocoupler, with M4/M11
+    (D-028).
+    - Acceptance windows for MM solenoid packets: pulse period 94–114 µs,
+      the shorter part of a pulse at most 39 µs, a pause of at least
+      300 µs ends a packet, the two copies of a double packet at most
+      3000 µs apart.
+    - A requirement for a fast optocoupler, because a large edge skew
+      could make mfx or DCC look like MM.
+
+    If MM is included, the proposal goes through the usual pull requests.
+- **Participants:** Prof. Keil, Claude Code session (issue #31)
+
+## D-033 – Consequences of the MS2 captures
+
+- **Date:** 2026-12-03
+- **Decision:**
+  1. **`dcc_offset`** (open point O3): with `dcc_offset` = 0, `DccReceiver`
+     sets `turnout` = (A − 4) mod 2048 from the 11-bit packet address A, so
+     MS2 turnout n (A = n + 3) gives `turnout` = n − 1, and A = 0…3 give
+     turnouts 2044–2047. With `dcc_offset` = 1, `turnout` = A, i.e. the
+     numbering shifted by 4 turnout numbers. The pin stays as specified
+     (ARCHITECTURE.md 2, item 3).
+  2. **Long press:** while a button is held, the MS2 sends the activate
+     command again about every 0.75–0.96 s. Each repetition arrives after
+     the repetition window has expired. If the previous pulse has ended,
+     it gives a new pulse; if the coil is still on (`PULSE_MS` above the
+     repetition interval), it is ignored (D-013) and does not extend the
+     pulse.
+     This is accepted; `REPEAT_WINDOW_MS` and its limits stay unchanged. The
+     open point of D-018 is closed: the MS2 does not interleave the
+     repetitions of two commands.
+  3. **Receive error:** `ReceiverDebug.error` (and with it LED mode 3) marks
+     only a packet that has started and then breaks off. For `DccReceiver`
+     a packet has started once a preamble of at least `DCC_SYNC_BITS_MIN`
+     sync bits and the packet start bit have been received; after that a
+     half bit outside the windows, a wrong separator or end bit, or a wrong
+     checksum is an error. A signal in another format, or any other signal
+     without a preamble, is not an error. The error events of the `diag`
+     stream (`CHECKSUM_ERR`, `FRAMING_ERR`, `TIMING_ERR`, D-021) follow the
+     same rule: a receiver emits one only together with an `error` strobe.
+     `MmReceiver`, if included, follows the same principle; its exact start
+     condition is defined with its test cases.
+  4. **Short pulses of 3.8 µs:** the glitch filter default `GLITCH_US_DEFAULT`
+     = 2 µs stays. These pulses pass the filter, so the receivers must
+     handle them; test cases TC-DCC-05 and TC-MM-01 cover this.
+- **Rationale:**
+  1. Measured: the MS2 numbers DCC turnouts as the user address of RCN-213
+     2.1 with linear numbering, A = n + 3 for turnouts 1–300 including
+     253–257 (`docs/protocols.md` 2.4, `m1_*`). Modulo arithmetic continues
+     the linear numbering of RCN-213 2.1, where A = 0…3 are user addresses
+     2045–2048. Which command stations count shifted by 4 is still not
+     documented in a source; the pin stays because the scope is frozen.
+  2. Measured: `m2_dcc_t0001_red_long.csv`, `m9_mm_t0001_red_long.csv`
+     (`docs/protocols.md` 5). S2 holds for every pulse. A window above 1 s
+     would change `timing.py` and the SPI field and would swallow an
+     intended second press within 1 s. A Märklin keyboard keeps the coil on
+     for as long as the button is held [Meyer digit_5]; a pulse every
+     second is gentler. With a large `PULSE_MS` the difference shrinks: at
+     about 750 ms the coil is on for roughly 90 % of a 2 s press; S2 limits
+     each single pulse only. The largest settable window (630 ms) is below
+     the shortest measured repetition interval (751 ms), so the behaviour
+     does not depend on the SPI setting. The gaps between the copies of one
+     command are at most 2.49 ms (DCC, end bit to start bit) and about
+     1.6 ms (MM); the interval between two receiver outputs is a few
+     milliseconds longer, still far inside the default window of 100 ms.
+     Two turnouts pressed in quick succession were sent one after the other
+     (`m3_dcc_t0001_t0002_interleave.csv`, `m9_mm_t0001_t0002.csv`).
+  3. Measured: in DCC mode the track carries no DCC idle stream, only MM
+     locomotive packets and an mfx signal; DCC packets appear only for
+     accessory commands (`docs/protocols.md` 5, `m4_dcc_idle.csv`). If every
+     half bit outside the windows counted as an error, the error strobe
+     would fire all the time and LED mode 3, meant for setting the glitch
+     filter (D-020), would be useless at the MS2; the `diag` stream would
+     carry thousands of timing errors per second. S4 is not affected: the
+     definition only changes what is reported, not what is accepted. For
+     commissioning: at the MS2, LED mode 3 can light up only while DCC
+     accessory commands are sent; a glitch inside a preamble resets the
+     preamble without an error.
+  4. Measured: 37 pulses of 3.80–3.85 µs with B positive in 19 captures,
+     always at the end of the mfx signal before a constant level of about
+     6 ms, never inside a DCC or MM packet (`docs/protocols.md` 4). The
+     shortest useful phase is the high part of a short MM pulse, 12.8 µs at
+     the track; how the optocoupler distorts pulses is not known yet
+     (D-028). A higher default would be a guess; via SPI the filter can be
+     set up to 7.5 µs (D-017).
+- **Participants:** Prof. Keil, Claude Code session (issue #37)

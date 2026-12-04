@@ -102,11 +102,123 @@ the expected values from `interfaces.py` itself.
 | TC-TIME-10 | Derived values are exact | Import `timing.py` with `F_CLK_HZ` = 1.5 MHz, where 1 µs is not a whole number of clock cycles | The import fails with an error instead of rounding | ARCHITECTURE.md 4.2 | `tests/unit/test_timing.py` (unit) |
 | TC-TIME-11 | Shift register timing (S1, S2, S3) | `SR_CLK_PHASE_CYCLES`, `SR_TRANSFER_CYCLES_MAX`, `SR_REFRESH_MS` | 1 cycle per `sr_clk` phase (1 MHz shift clock); one transfer takes at most 34 cycles (17 µs): 16 bits × 2 phases + latch + snapshot; refresh every 1 ms, shorter than the 5 ms watchdog timeout | D-023 | `tests/unit/test_timing.py` (unit) |
 
+### SYNC – `InputSync`
+
+`InputSync` sits between the track input pin and the receivers. ARCHITECTURE.md
+5.2 and `interfaces.INPUT_SYNC` define its behaviour: `track` is the inverted
+`raw` (1 = optocoupler conducting), synchronised through two flip-flops; a
+change is passed on only after it has been stable for `glitch_cycles` clock
+cycles (0–15, default 4 = 2 µs, D-017). Its safe state after reset is `track` =
+0 (issue #27; reset value of `track` in TC-IF-06). It carries S4 (D-027): it
+must not add edges that are not on the track. The default of 4 cycles stays
+(D-033 item 4); the test cases cover every setting.
+
+ARCHITECTURE.md does not fix the exact counting. It is fixed in D-030
+(A1 filter limit, A2 delay, A3 change of `glitch_cycles`, A4 reset); the Source
+column names the part of D-030 a test case rests on. If a test case and D-030
+disagree, D-030 applies and the test case and its test are changed; the
+implementation is never the reference.
+
+Conventions used in this section:
+
+- N is the value at `glitch_cycles`. One clock cycle is 0.5 µs (`F_CLK` =
+  2 MHz, TC-TIME-01).
+- The **input level** is the inverted `raw` (1 = optocoupler conducting), the
+  level that `track` follows.
+- **Edges** are rising clock edges. In the tests `raw` and `glitch_cycles`
+  change between two edges, never at the same moment as an edge. Edges are
+  counted from a change of `raw`: edge 1 is the first edge after it.
+- The tests look at `track` once per cycle, just before each edge, after `raw`
+  and `glitch_cycles` have taken their values for that edge. This is the value
+  the receivers see. "`track` after edge k" is this value just before edge
+  k + 1, so a change of `track` caused directly by `raw` or `glitch_cycles`
+  between two edges also counts. A **delay of d cycles** means that `track` has
+  the old level after edge d − 1 and the new level after edge d.
+- A **pulse of M cycles** on `raw` has the pulse level at exactly M consecutive
+  edges.
+- **Run rule** (D-030 A1, A2, constant N). Split the input levels at successive edges
+  into runs of equal level. A run of at least N edges passes: `track` takes its
+  level after the (2 + N)-th edge, counted from the first edge of the run. A
+  shorter run does not pass. `track` keeps its level until a run of the other
+  level passes. For N = 0 and N = 1 every run passes. A pulse that passes, with
+  runs before and after it that pass as well, keeps its length in cycles.
+- **Reset** is asserted asynchronously and released right after an edge
+  (D-008); the tests build the `sync` domain this way. After the release, edges
+  are counted from the release (edge 1 is the first edge after it), and for the
+  run rule the input level before edge 1 counts as 0 (D-030 A4).
+- **Signals given in time** (generator waveforms, pulses in µs). The module
+  sees `raw` only at the edges, so the tests apply such a signal cycle by cycle:
+  before each edge, `raw` is set to the level the signal has at the time of
+  that edge. The edges are placed so that they never coincide with a level
+  change of the signal. A pulse of duration t then contains ⌊t / 0.5 µs⌋ edges
+  or one more, depending on its position relative to the clock, and exactly
+  t / 0.5 µs edges if t is a whole number of cycles. So at N = 4 a pulse of
+  2.0 µs or longer always passes and one of 1.5 µs or shorter never does; in
+  between, the result depends on the position.
+- **Pin level.** Generator waveforms are mapped to `raw` with "active low"
+  (TC-GEN-16), so `track` shows the generator level. Whether the real
+  optocoupler output is active low is capture M11, and the delay and asymmetry
+  of the optocoupler (M4) act before `raw`. Neither changes these test cases,
+  which are stated at `raw`.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-SYNC-01 | Safe state during reset (ARCHITECTURE.md 4.1) | For N = 0, 1, 4 and 15: `raw` = 0 until `track` = 1, then `raw` = 1 for N + 1 edges, one edge before the change would reach `track` (for N ≥ 2 the filter has then counted N − 1 of N cycles); reset asserted between two edges and held for 20 edges, with `raw` = 0 for the first 10 and `raw` = 1 for the last 10 | `track` = 0 right after the reset is asserted, before the next edge, and after every edge while the reset is held | D-008 (asynchronous reset); issue #27 (safe state `track` = 0); TC-IF-06 (reset value 0) | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-02 | S4: no spurious edge when the reset is released | For each N = 0–15: `raw` = 0 until `track` = 1, then `raw` = 1 for N + 1 edges as in TC-SYNC-01; reset asserted with `raw` staying 1, held for 5 edges and released; `raw` stays 1 for 2 + N + 20 edges | `track` = 0 after every edge, during the reset and after the release; in particular no pulse for N = 0 | ARCHITECTURE.md 5.2 (`track` follows only `raw`; `raw` = 1 means `track` = 0); issue #27 (safe state); S4 (D-027). D-030 A4 says the same and is not needed | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-03 | Reception starts after reset with the optocoupler conducting | For each N = 0–15, reset held for 5 edges and released with `raw` = 0: (a) `raw` = 0 throughout, `track` = 1 before the reset; (b) `raw` = 1 until `track` = 0, then `raw` = 0 for N + 1 edges as in TC-SYNC-01 (a change being counted) and from then on | In (a) and (b): `track` = 0 during the reset and after the release up to and including edge 1 + N; `track` = 1 after edge 2 + N and every later edge. In (b) nothing counted before the reset shortens this | ARCHITECTURE.md 5.2; D-030 A2, A4 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-04 | Synchronisation and delay (ARCHITECTURE.md 5.2) | For each N = 0–15: `raw` = 1 until `track` = 0 is settled; one change to `raw` = 0, held for 2 + N + 10 edges; one change back to `raw` = 1, held for 2 + N + 10 edges | Both changes reach `track` with a delay of 2 + N cycles; afterwards `track` equals the input level. In no case does `track` change before edge 2 | ARCHITECTURE.md 5.2 (inversion; two flip-flops, hence not before edge 2); D-030 A2 (exactly 2 + N) | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-05 | Glitch filter limit (ARCHITECTURE.md 5.2) | For each N = 2–15 and both polarities (a pulse to `raw` = 0 while `raw` = 1, and to `raw` = 1 while `raw` = 0), with `track` settled: (a) a pulse of N cycles; (b) a pulse of N − 1 cycles; each followed by 2N + 10 edges without change. N = 4 is the default, 15 the largest setting | (a) Exactly one pulse on `track`, of exactly N cycles, after edge 2 + N counted from the start of the pulse on `raw`. (b) `track` does not change | ARCHITECTURE.md 5.2; D-017; D-030 A1, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-06 | Glitch filter settings 0 and 1 (D-017: 0–15 valid) | N = 0 and N = 1, both polarities: (a) a pulse of 1 cycle; (b) `raw` changing at every edge for 20 edges. For comparison, (b) also with N = 2 | (a) One pulse on `track` of exactly 1 cycle, after edge 2 (N = 0) or edge 3 (N = 1). (b) N = 0 and 1: `track` changes after every edge, following the input level with a delay of 2 or 3 cycles. N = 2: `track` does not change | D-017; D-030 A1, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-07 | An interrupted change starts again (ARCHITECTURE.md 5.2: "stable") | For each N = 2–15, both directions: (a) the new level for N − 1 cycles, the old level for 1 cycle, then the new level held. (b) For N = 4 and 15, bouncing before a real edge: runs of the new level of 1, 2, …, N − 1 cycles, separated alternately by 1 and 2 cycles of the old level, then the new level held | `track` changes exactly once, with a delay of 2 + N cycles counted from the last change of `raw` | ARCHITECTURE.md 5.2; D-030 A1, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-08 | Glitch filter rule for any input | For each N = 0–15: after a release of reset with `raw` = 1, a random sequence of 1500 edges whose runs last 1 to 2N + 2 cycles (fixed seed) | After every edge `track` equals the run rule | ARCHITECTURE.md 5.2; D-030 A1, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-09 | Glitch filter limit in µs (D-017: N cycles = N · 0.5 µs) | N = 4: single pulses of 0.1–3.0 µs; N = 15: single pulses of 6.0–8.5 µs; in steps of 0.1 µs, both polarities, each at 10 positions relative to the clock, starting 10, 60, 110, …, 460 ns after an edge | Let M be the number of edges during the pulse. If M ≥ N: one pulse on `track` of M cycles, after edge 2 + N counted from the start of the pulse; otherwise `track` does not change. Hence N = 4: 2.0 µs and longer pass at every position, 1.5 µs and shorter at none, each of 1.6–1.9 µs at some positions only. N = 15: 7.5 µs and longer at every position, 7.0 µs and shorter at none, each of 7.1–7.4 µs at some positions only | D-017; TC-TIME-01; D-030 A1, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-10 | `glitch_cycles` changed while a change is being counted (D-017: the configuration can change at any time) | One change of `raw` (both directions), `track` settled before it; `glitch_cycles` changed once from N1 to N2 between edges j and j + 1, for all N1, N2 in {0, 1, 2, 3, 4, 5, 14, 15} and j = 0–18 (j = 0: in the same interval as the change of `raw`). Named cases, N1 → N2 after edge j: 15 → 4 after 10; 15 → 4 after 3; 4 → 15 after 3; 0 → 4 after 1; 0 → 4 after 2; 4 → 0 after 3 | `track` changes exactly once and then keeps its level. It changes after the first edge k (counted from the change of `raw`) for which k ≥ 2 + N(k), where N(k) is the value of `glitch_cycles` at edge k. Named cases: after edge 11 (lowered below the count: at once); 6 (lowered early: as with N = 4 throughout); 17 (raised: counts on to the new N); 6 (raised early: as with N = 4 throughout); 2 (passed before the change); 4 (lowered to 0: at once) | D-030 A3, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-11 | S4: a change of `glitch_cycles` alone never changes `track` | `raw` constant (0, and separately 1), `track` settled: (a) every change from N1 to N2 for N1, N2 = 0–15, each value held for 10 edges; (b) `glitch_cycles` alternating after every edge between 0 and 4, and between 0 and 15, for 40 edges each; (c) a random value after every edge for 500 edges | `track` = input level after every edge | ARCHITECTURE.md 5.2 (`track` follows only `raw`); D-017 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-12 | S4: no extra edge while `glitch_cycles` changes | After a reset with `raw` = 1: `raw` random with runs of 1 to 20 cycles; `glitch_cycles` set to a random value 0–15 after every 1 to 8 edges; 3000 edges with each of five seeds; then `raw` and `glitch_cycles` held for 20 edges | Pulses may be lost, shortened or lengthened (accepted, A3). Every change of `track` is paired with an earlier change of the input level to the same level: if `track` changes after edge k, that change of the input level happened before edge k − 1, so it has passed both flip-flops. Each change of the input level is paired at most once and the pairs keep their order, so `track` never shows an edge that the input did not have. At the end `track` = input level | ARCHITECTURE.md 5.2 (two flip-flops; `track` follows only `raw`); S4 (D-027). The pairing holds however D-030 A3 is read; D-030 A3 only explains why lost, shortened or lengthened pulses are accepted. The input level 0 before edge 1 is the real one (`raw` = 1 during the reset) | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-13 | Function 1: DCC half bits pass unchanged, interference pulses are removed (ARCHITECTURE.md 7.2) | (a) Reference packet V1 (TC-GEN-17) with 50 µs of level 0 before and 58 µs of level 1 after it, at N = 0, 4 and 15, with the clock edges at 0.25 µs + k · 0.5 µs of the waveform's time; at N = 4 also at 0.1 µs + k · 0.5 µs and 0.4 µs + k · 0.5 µs. (b) N = 4, clock edges at 0.25 µs + k · 0.5 µs: the waveform of (a) with an interference pulse (TC-GEN-13) 20 µs after the start of every half bit, of 0.5, 1.0, 1.5 or 2.0 µs. (c) N = 15: the same with 7.0 and 7.5 µs | (a) `track` shows the generator levels. Every half bit of V1 lasts exactly its duration in cycles (58 µs = 116 cycles, 100 µs = 200 cycles); the first change comes after edge 2 + N counted from the first edge of V1. (b) 0.5–1.5 µs: `track` as in (a). 2.0 µs: `track` shows the waveform with the interference pulses, each lasting 4 cycles. (c) 7.0 µs: as in (a). 7.5 µs: with the interference pulses, each lasting 15 cycles | TC-GEN-01, TC-GEN-13, TC-GEN-16, TC-GEN-17 (V1); `docs/protocols.md` 2.1 (the shortest half bit a decoder must accept is 52 µs, far above 7.5 µs); D-017; D-030 A1, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-14 | Function 10: MM pulses pass at every filter setting | Reference packet V3 (TC-GEN-28) with 100 µs of rest level (0) before and after it, at every N = 0–15 | `track` shows the generator levels. Every phase between the first and the last edge lasts exactly its duration in cycles (13 µs = 26 cycles, 91 µs = 182 cycles); the first change comes after edge 2 + N counted from the first edge of V3 | TC-GEN-28 (V3); TC-TIME-06 (15 cycles < 26 cycles); D-017; D-030 A1, A2 | `tests/unit/test_input_sync.py` (unit) |
+| TC-SYNC-15 | The filter can count to every value of `glitch_cycles` (D-017: all of 0–15 are valid) | Build `InputSync` (a) with `timing.py` as it is (`GLITCH_CYCLES_MAX` = 15); (b) with `GLITCH_CYCLES_MAX` temporarily set to 14, below the largest value of the 4-bit port | (a) It builds. (b) Building stops with a `ValueError`, because the port can carry 15 and the constant says 14; `timing.py` stops in the same way when values do not fit (ARCHITECTURE.md 4.2) | D-017; issue #27 (counter width from `GLITCH_CYCLES_MAX`); `interfaces.INPUT_SYNC` (4-bit port); independent review of issue #27 (m2) | `tests/unit/test_input_sync.py` (unit) |
+
+### TICK – `TickGen`
+
+Counting convention for these cases: cycle 1 is the first clock cycle after
+the release of reset, cycle *n* the *n*-th. An output "is 1 in cycle *n*" if
+a synchronous consumer sees it as 1 at the clock edge that ends cycle *n*
+(in an Amaranth testbench: the value read before the *n*-th `tick()` after
+reset). P = `TICK_1US_CYCLES` (2), K = `TICK_1MS_TICKS_1US` (1000). Tests
+take P and K from `timing.py`, so that the cases still hold if `F_CLK_HZ`
+changes.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-TICK-01 | `tick_1us`: period, phase and width | Free run for 3 · P · K cycles after reset (6000 cycles) | `tick_1us` is 1 exactly in the cycles that are a multiple of P (2, 4, 6, …) and 0 in all others. The first `tick_1us` is in cycle P, one full period after reset. It is never 1 in two consecutive cycles. | ARCHITECTURE.md 4.2, 5.2; `interfaces.TICK_GEN`; D-031 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-02 | `tick_1ms`: period, phase and width | As TC-TICK-01 | `tick_1ms` is 1 exactly in the cycles that are a multiple of P · K (2000, 4000, 6000) and 0 in all others. The first `tick_1ms` is in cycle P · K, one full millisecond after reset. | ARCHITECTURE.md 4.2, 5.2; D-031 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-03 | Every `tick_1ms` coincides with a `tick_1us` | As TC-TICK-01 | In every cycle in which `tick_1ms` is 1, `tick_1us` is 1 too. Between two `tick_1ms` there are exactly K `tick_1us`, counting the one that coincides with the later `tick_1ms`. | ARCHITECTURE.md 5.2 ("jeder `tick_1ms` fällt auf einen `tick_1us`"); `interfaces.TICK_GEN` | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-04 | Defined safe state after reset; a reset never shortens the next interval | Reset as in D-008 (asynchronously asserted, synchronously released). (a) Reset held for 10 cycles, both right after power-on and during operation, including a reset that starts in a cycle in which a strobe would be 1. (b) Free run, then reset for 1 cycle at a point in the middle of a period, in cycle 617 · P + 1 after reset (cycle 1235 at P = 2), 1 cycle after a `tick_1us`; then free run. Reset points are chosen so that a reset without effect would give a visibly different phase | (a) Both outputs 0 in every cycle while reset is active. (b) After the release, the outputs behave exactly as in TC-TICK-01 and TC-TICK-02, counted from the new release: first `tick_1us` in cycle P, first `tick_1ms` in cycle P · K. No `tick_1ms` occurs before that. | ARCHITECTURE.md 5.2, 6.1; D-008; D-031 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-05 | No drift over a long run | Free run for 100 ms (100 · P · K cycles) | Exactly 100 · K `tick_1us` and exactly 100 `tick_1ms`; the last `tick_1ms` is in cycle 100 · P · K | ARCHITECTURE.md 4.2 | `tests/unit/test_tick_gen.py` (unit) |
+| TC-TICK-06 | A clock too slow for one-cycle strobes is rejected | Build `TickGen` with `TICK_1US_CYCLES` replaced by 1 (fewer than 2 clock cycles per microsecond); for comparison with the real value P | With 1: building fails with an error that names `TICK_1US_CYCLES`, so `tick_1us` can never be 1 in every cycle. With P: building succeeds | ARCHITECTURE.md 5.2 (strobes one clock cycle wide); `interfaces.TICK_GEN`; review of PR #32 (m1) | `tests/unit/test_tick_gen.py` (unit) |
+
 ### DCC – `DccReceiver`
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
 | TC-DCC-01 | S4: a signal in another format is never taken as DCC | MM solenoid and locomotive packets from the signal generator, alone and between DCC packets | No command and no `packet_ok` from `DccReceiver`; DCC packets before and after are received | `docs/protocols.md` 3.1 (every MM pulse has a 13 µs or 26 µs phase, outside every DCC window, 2.1); D-025 | open: test follows with `DccReceiver` |
+| TC-DCC-02 | Function 3: address conversion with `dcc_offset` = 0 (MS2 numbering) | `dcc_offset` = 0; basic accessory packets as sent by the MS2: `81 F8 79`, `81 F9 78`, `81 F0 71`, `80 E8 68`, `81 E8 69`, `8B EF 64` | Commands (`turnout`, `position`, `activate`): (0, 0, 1), (0, 1, 1), (0, 0, 0), (252, 0, 1), (256, 0, 1), (299, 1, 1), i.e. MS2 turnout n gives `turnout` = n − 1 | `docs/protocols.md` 2.4 (measured: `81 F9 78`, `80 E8 68`, `81 E8 69`, `8B EF 64` in `m1_*`; `81 F8 79` and `81 F0 71` in `m2_dcc_t0001_red_short.csv` and `m3_dcc_t0001_t0002_interleave.csv`); D-033 | open: test follows with `DccReceiver` |
+| TC-DCC-03 | Function 3: wrap-around and `dcc_offset` = 1 | Activate packets for A = 0, 1, 2, 3, 4 and 2047 (A = 0, R = 0: `80 F8 78`), first with `dcc_offset` = 0, then with `dcc_offset` = 1 | `dcc_offset` = 0: `turnout` 2044, 2045, 2046, 2047, 0, 2043; `dcc_offset` = 1: `turnout` 0, 1, 2, 3, 4, 2047 | RCN-213 2.1 (linear numbering, A = 0…3 = user addresses 2045–2048); D-033 | open: test follows with `DccReceiver` |
+| TC-DCC-04 | Functions 7 (debug signals) and 9 (LED mode 3, D-020): `error` only in a started packet (D-033) | (a) signal without any DCC packet: replay of `m4_dcc_idle.csv`, and MM packets from the signal generator; (b) a DCC packet with a correct preamble and start bit but a wrong checksum; (c) the same with a half bit of 75 µs after the start bit; (d) replay of `m2_dcc_t0001_red_long.csv` and `m1_dcc_t0300_red_green.csv`, where MM and mfx follow every correct DCC packet | (a) no `error` strobe and no `diag` error event; (b) exactly one `error` strobe and one `CHECKSUM_ERR`, no command; (c) exactly one `error` strobe and one `TIMING_ERR`, no command; in (b) and (c) the next correct packet is received; (d) no `error` strobe and no `diag` error event, one `packet_ok` for every DCC packet (14 and 12) | D-033; `docs/protocols.md` 5 (no DCC idle stream at the MS2); RCN-211 2, 6 | open: test follows with `DccReceiver` |
+| TC-DCC-05 | S4 and function: short pulses of 3.8 µs | At the `track` input of `DccReceiver`, in both polarities: a segment of 100 µs cells with 50 µs halves, a pulse of 3.8 µs, a constant level of 6.0 ms of the opposite level, then a correct basic accessory packet; the same with the 3.8 µs pulse between two copies of a command. In addition on integration level (`InputSync` with the default glitch filter + `DccReceiver`): replay of `m4_dcc_idle.csv` around 993.954 ms, followed by a correct packet | The packets are received; the 3.8 µs pulse gives no command, no `error` strobe and no `diag` error event | `docs/protocols.md` 4 (measured: 3.80–3.85 µs pulses before a 6 ms level, e.g. `m13_mfx_loco.csv` 626.707 ms); D-033 | open: test follows with `DccReceiver` |
+
+### MM – `MmReceiver` (only if included)
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-MM-01 | S4 and function: short pulses of 3.8 µs | As TC-DCC-05 (both polarities, both test levels), with an MM solenoid command (8 packets) instead of the DCC packet | The command is received; the 3.8 µs pulse gives no command and no `error` strobe | `docs/protocols.md` 4 (measured); D-033 | open: test follows with `MmReceiver` |
+
+### MUX – `ProtocolMux`
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-MUX-01 | D-018, D-033: repetitions and long press | Default `REPEAT_WINDOW_MS` (100 ms). Identical activate commands at the `ProtocolMux` input at the times of a long press: three bursts starting at 0, 778 and 1739 ms, each of 4 copies a few milliseconds apart, as a receiver outputs them (measured gaps of 2.37, 2.49 and 2.37 ms between the packets plus the packet duration, well under `REPEAT_WINDOW_MS`); then the deactivate command twice, the same way, at 2236 ms | Exactly four commands passed on: activate at 0, 778 and 1739 ms (each with its first copy) and deactivate at 2236 ms | `docs/protocols.md` 2.6 and 5 (measured, `m2_dcc_t0001_red_long.csv`); D-018; D-033 | open: test follows with `ProtocolMux` |
 
 ### COIL – `CoilSequencer`
 
