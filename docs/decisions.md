@@ -1217,6 +1217,40 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 - **Participants:** Prof. Keil, Claude Code session (issue #55); wording
   corrected after the independent review of PR #56
 
+## D-044 – Details of `StatusLed` and `ConfigSpi`
+
+- **Date:** 2026-12-04
+- **Decision:**
+  1. **`StatusLed` light time.** An event (mode `COMMAND`: an element on
+     `cmd_in`; `PACKET`: `debug.packet_ok`; `ERROR`: `debug.error`) switches
+     the LED on in the next cycle. It stays on until and including the
+     (`LED_BLINK_MS` + 1)-th `tick_1ms` strictly after the event and goes off
+     in the cycle after it. Every event restarts the light time. With
+     `tick_1ms` every millisecond the LED is on for at least `LED_BLINK_MS`
+     and at most `LED_BLINK_MS` + 1 ms.
+  2. **`StatusLed` output and mode change.** `led` is a register. In mode
+     `COIL` it shows `coil_active` of the previous cycle. Events are judged by
+     `led_mode` in their own cycle; a change of mode does not stop a started
+     light time, which keeps counting ticks also while mode `COIL` is shown.
+  3. **`ConfigSpi`.** `sck`, `mosi` and `cs_n` pass two synchroniser
+     flip-flops each (`cs_n` initialised to 1, D-025). A bit is taken at
+     every rising edge of `sck` while `cs_n` is low, MSB first; the bit
+     counter saturates above `CONFIG_WORD_BITS`. At the rising edge of `cs_n`
+     the word is accepted or discarded as in D-017. `config` is a register; it
+     changes only for an accepted word, once, at most 4 cycles after `cs_n`
+     is high at the pin. A reset discards a partial word.
+- **Rationale:**
+  - D-020 asks for "at least `LED_BLINK_MS`" and says that events less than
+    200 ms apart merge: counting one tick more than `LED_BLINK_MS` guarantees
+    the minimum whatever the phase of `tick_1ms`, and retriggering merges
+    events. The counter needs 8 bits.
+  - A registered LED output avoids glitches at the pin. Keeping the light time
+    across a mode change needs no extra logic; the mode is changed only by
+    the RP2350 during commissioning.
+  - The `ConfigSpi` timing follows from D-025 (m7, N4); a bound instead of an
+    exact cycle keeps the test independent of the internal pipeline.
+- **Participants:** Prof. Keil, Claude Code session (issue #57)
+
 ## D-045 – `MmReceiver`: acceptance windows, polarity, decoding and double packets
 
 - **Date:** 2026-12-04
