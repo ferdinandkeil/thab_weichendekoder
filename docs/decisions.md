@@ -1002,56 +1002,90 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 
 - **Date:** 2026-12-04
 - **Decision:**
-  1. **Acceptance windows** (constants in `timing.py`): pulse period
-     94–114 µs; shorter part of a pulse 6–39 µs; longer part of the last
-     pulse of a packet 55–108 µs (derived); a packet ends when no pulse
-     starts within 300 µs after the start of its 18th pulse; the copy of a
-     packet must start at most 3000 µs after the start of the 18th pulse.
-  2. **Polarity:** `MmReceiver` does not depend on the polarity of `track`.
-     The level held during a pause of at least `MM_PAUSE_MIN_US` is the rest
-     level; a pulse starts when `track` leaves it. A "short" pulse is a short
-     time away from rest, a "long" one a long time away.
+  1. **Acceptance windows** (constants in `timing.py`, TC-TIME-12):
+     - pulse period of pulses 1–17 (start to start): 94–114 µs;
+     - shorter part of pulses 1–17 (away part of a short pulse, back part of
+       a long one): 8–39 µs;
+     - pulse 18 is judged by its away part only, because its back part runs
+       into the pause: 8–39 µs is a short, 55–106 µs a long pulse (the
+       period window minus the shorter-part window);
+     - pause: at least 300 µs at rest before the first pulse of a packet,
+       and no pulse may start within 300 µs after the start of pulse 18;
+     - copy gap: the copy must start at most 2000 µs after the start of
+       pulse 18 of the packet it is compared with, measured with `tick_1us`
+       (ARCHITECTURE.md 4.2).
+  2. **Polarity and rest level:** `MmReceiver` does not depend on the
+     polarity of `track`. Before every packet the level held for at least
+     300 µs is taken as the rest level of that packet; a pulse starts when
+     `track` leaves it. The rest level is not kept from one packet to the
+     next, so a stretch held at the other level (the captures contain 6 ms
+     stretches at B positive) cannot lock the receiver to the wrong
+     polarity. Decoding in the wrong polarity gives no valid packet.
   3. **Decoding** (`docs/protocols.md` 3.1, 3.2, 3.4): 18 pulses form 9
      positions. Positions 1–4 are trits: short-short = 0, long-long = 1,
      long-short = open (2); short-long is a framing error. Positions 5–9 are
-     binary: short-short = 0, long-long = 1, otherwise a framing error. The
-     trit value *v* = Σ trit(i) · 3^(i−1) gives the decoder address *a* = *v*
-     for *v* = 1–79 and *a* = 80 for *v* = 0 (measured); *v* = 80 (all four
-     trits open, not measured) has no effect, like D-038. With position 5 =
-     1 (function decoder) the packet is valid but gives no command. Command:
+     binary: short-short = 0, long-long = 1; a mixed position is a framing
+     error (**choice**: the sources define no mixed binary position). The
+     trit value *v* = Σ trit(*i*) · 3^(*i*−1) gives the decoder address
+     *a* = *v* for *v* = 1–79 and *a* = 80 for *v* = 0 (measured). Command:
      `turnout` = 4 (*a* − 1) + position 7 + 2 · position 8, `position` =
      position 6, `activate` = position 9, `all_off` = 0, `proto` = MM. An off
      packet (position 9 = 0) names the first turnout of the address,
      `turnout` = 4 (*a* − 1), whatever positions 7 and 8 hold (D-014).
-  4. **Double packets:** a command is output when a valid packet is equal to
-     the directly preceding valid packet within the copy gap and that packet
-     was not itself used for an output. The 8 packets of an MS2 command give
-     4 outputs; `ProtocolMux` discards the repetitions (D-018). A valid packet
-     followed within the copy gap by a different valid packet is a
-     `CHECKSUM_ERR` (`DiagKind`).
-  5. **Debug and errors** (D-019, D-033): `bit` for every decoded position,
-     `packet_ok` for every valid packet (also function decoder packets and
-     *v* = 80). A packet has started after its first pulse with a valid period
-     (two pulse starts 94–114 µs apart with a valid shorter part); only then
-     a pulse outside the windows (`TIMING_ERR`), a wrong position or pulse
-     count (`FRAMING_ERR`) or two different copies (`CHECKSUM_ERR`) give
-     `error` and a diagnostic event. MM locomotive packets, mfx, DCC and the
-     3.8 µs pulses never start a packet.
-  6. **`mm_enable` = 0:** no command, no debug strobe, no diagnostic event,
-     and the receiver discards any partial packet.
+     **Choices** without a command (no element on `cmd`, but `packet_ok`):
+     *v* = 80 (all four trits open; not covered by a capture) and position
+     5 = 1 (a function decoder packet, `docs/protocols.md` 3.2).
+  4. **Double packets:** two packets are equal if all 18 pulses have the
+     same type (short or long). A valid packet is compared with the
+     preceding valid packet only if that one gave no command yet and the new
+     packet started within the copy gap after it. Equal: one command (one
+     `cmd` element and one `PACKET_OK` diagnostic event), and the pair is
+     used up. Different: `CHECKSUM_ERR` (**choice**: `DiagKind` names
+     "two different copies (MM)" as a checksum error), and the new packet
+     becomes the unpaired one. In every other case the new packet becomes
+     the unpaired one without an error. A packet with an error in between
+     does not count. The 8 packets of an MS2 command give 4 commands;
+     `ProtocolMux` discards the repetitions (D-018). The last packet of a
+     command is always paired, so the next command never gives an error.
+  5. **Debug and errors** (D-019, D-021, D-033): `bit` for every valid
+     position, `packet_ok` for every valid packet. A packet has started when
+     pulse 1 is valid (its period and shorter part inside the windows);
+     faults before that give no output. After the start:
+     - a period or part outside its window, including a missing next pulse
+       in a packet of fewer than 18 pulses, is a `TIMING_ERR`;
+     - an invalid position or a pulse start within 300 µs after the start
+       of pulse 18 (a 19th pulse) is a `FRAMING_ERR`;
+     - each error gives one `error` strobe and one diagnostic event of its
+       kind in the same cycle, no `packet_ok` (except with `CHECKSUM_ERR`,
+       where the packet itself is valid) and no command; the positions
+       decoded before the fault keep their `bit` strobes.
+  6. **`mm_enable` = 0 and reset:** no command, no debug strobe, no
+     diagnostic event; a partial packet and the unpaired packet are
+     discarded.
 - **Rationale:**
-  - The windows contain all measured MS2 values with margin and exclude the
-    other signals on the track: MM locomotive pulses (period about 208 µs),
-    mfx and DCC (no part below 48.6 µs), and the 3.8 µs pulses
-    (`docs/protocols.md` 3.4, 4). The glitch filter delays both edges of a
-    pulse alike and does not shorten the measured parts (TC-TIME-06). This
-    is the proposal prepared
-    in D-032, with the lower limit of 6 µs added.
+  - The windows contain all measured MS2 values with at least 4 µs margin
+    and exclude, with at least 4 µs margin, the other signals on the track:
+    MM locomotive pulses (period 204 µs and more), mfx and DCC (no part below
+    48.6 µs), and the 3.8 µs pulses (`docs/protocols.md` 3.4, 4). The
+    independent review of PR #59 replayed the windows over all MM captures:
+    only the 472 solenoid packets give valid pulses, each exactly 18. The
+    lower limit of the shorter part is about midway between the 3.8 µs
+    pulses and the shortest measured part (12.78 µs); with 6 µs a 3.8 µs
+    pulse at rest B positive would need only 2.2 µs of distortion to start a
+    packet. This is the proposal prepared in D-032, with the lower limit
+    added and the copy gap reduced.
+  - **Optocoupler:** the windows tolerate a distortion of a pulse part of
+    about 4 µs; the requirement for a fast optocoupler prepared in D-032
+    therefore stays open and is checked with measurements M4 and M11
+    (D-028).
+  - Copy gap 2000 µs: above the measured t2 (1598.8 µs) and below the
+    start of the next command (3093.5 µs, `m9_mm_t0001_t0002.csv`).
   - The polarity of the optocoupler output is not yet measured (M11), and
     there is no hardware test before the submission; a receiver that works
     in both polarities removes this risk at the cost of a little logic.
-  - Address *v* = 80 is not covered by a capture; leaving it without effect
-    is the safe choice (S4), as for DCC address 2047 in D-038.
+  - Leaving *v* = 80 without a command is the safe choice (S4) where no
+    capture shows what the MS2 means by it.
   - Outputting a command once per pair keeps the double-packet check of
     [Meyer digit_1; Scorzoni] (S4) without extra state for the whole command.
-- **Participants:** Prof. Keil, Claude Code session (issue #58)
+- **Participants:** Prof. Keil, Claude Code session (issue #58); revised
+  after the independent review of PR #59
