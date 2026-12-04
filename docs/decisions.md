@@ -924,3 +924,18 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   (issue #34); they are recorded here so that the derived expected values of
   TC-DCC-12, -17 and -18 have a source.
 - **Participants:** Prof. Keil, Claude Code sessions (issues #34, #39)
+
+## D-038 – DCC accessory address 2047 (emergency stop) has no effect
+
+- **Date:** 2026-12-04
+- **Decision:** `DccReceiver` treats a basic accessory packet for A = 2047
+  like any other basic accessory packet. It gives `turnout` 2043
+  (`dcc_offset` = 0) or 2047 (`dcc_offset` = 1), which lies outside every
+  block (`block` ≤ 63, i.e. turnouts ≤ 511), so no coil reacts. Version 1 does
+  not implement an emergency-stop function for this address.
+- **Rationale:** RCN-213 2.1 reserves A = 2047 for an emergency-stop command
+  ("Notaus-Befehl") but does not define that command (`docs/protocols.md` 2.4,
+  Q7). The reset packet already switches every coil off (D-012). The scope of
+  version 1 is frozen (ARCHITECTURE.md 2), and no extra logic is needed for
+  the packet to have no effect.
+- **Participants:** Prof. Keil, Claude Code session (issue #39)
