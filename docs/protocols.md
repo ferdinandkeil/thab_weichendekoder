@@ -194,6 +194,13 @@ In linear numbering the first four addresses A = 0…3 are reached at the end of
 range, as user addresses 2045–2048 ("Die vier ersten Adressen (0 bis 3) können am
 Ende des Adressbereichs angesprochen werden"; table rows 2045–2048) [RCN-213 2.1].
 
+**A = 2047 is reserved.** In linear numbering the user addresses run up to
+2044 (A = 2047) and then wrap to A = 0…3, "wobei die Adresse 2047 als Adresse
+für den Notaus-Befehl übersprungen wird" (address 2047 is skipped because it
+is the address of the emergency-stop command) [RCN-213 2.1, Ausgabe
+01.09.2023]. RCN-213 does not define that command itself. How `DccReceiver`
+treats A = 2047 is open question Q7.
+
 New designs must use linear addressing; the decoder itself only knows A10…A0
 [RCN-213 2.1; S-9.2.1 2.4.1]. **The two conventions only differ for user addresses
 253–256, 509–512, … and 2045–2048.** A capture of a turnout number like 300 cannot
@@ -541,6 +548,7 @@ accordingly with the interface pull request (issue #11).
 | Q4 | In MM, the command station decides how long a coil stays on (on/off commands, [Meyer digit_5]); in our design `CoilSequencer` uses `PULSE_MS`. | `CoilSequencer`, S2 | **Decided 2026-11-29 (D-014):** an off command (DCC D = 0, MM enable = 0) ends a running pulse early; without one the pulse ends after `PULSE_MS`. M2/M9 show how long the MS2 keeps a coil on |
 | Q5 | An MM off packet (enable = 0) switches off **all** outputs of the decoder address, i.e. 4 turnouts, and its coil bits have no meaning [Meyer digit_5; Scorzoni "About the trits"]. A command for a different coil of the same address also switches the running coil off [Meyer digit_5]. How is this mapped to `AccessoryCommand`, which addresses a single turnout? | `MmReceiver` interface, Q4 | **Decided 2026-12-01 (D-014):** any off command for a turnout of the decoder's block ends the running pulse; `MmReceiver` reports an MM off packet as an off command for the first turnout of the MM address. A command for another coil replaces the running pulse (D-015) |
 | Q6 | Does a DCC deactivate command (D = 0) for one output of a pair end a running pulse on the other output of the same pair? | `CoilSequencer`, Q4 | **Decided 2026-12-01 (D-014):** yes; any off command for a turnout of the decoder's block ends the running pulse |
+| Q7 | RCN-213 2.1 reserves A = 2047 for an emergency-stop (Notaus) command that RCN-213 does not define. `DccReceiver` treats `BF 8x` packets as an ordinary basic accessory command for A = 2047, i.e. `turnout` 2043 (`dcc_offset` = 0) or 2047 (`dcc_offset` = 1), which lies outside every block, so no coil reacts | S4, scope of version 1 | **Open:** confirm that no reaction is intended (the reset packet already switches all coils off, D-012) |
 | O3 | MS2 turnout numbering for DCC (offset, linear or non-linear) | `dcc_offset`, address tests | **Answered 2026-12-03 (measured):** linear, A = n + 3, the standard's user address (2.4). `dcc_offset` decided in D-033 |
 | O4 | MM bit order, timing and pauses for solenoid packets on the MS2 | `MmReceiver` | **Answered 2026-12-03 (measured):** 3.4. The acceptance windows of `MmReceiver` are not decided here |
 
