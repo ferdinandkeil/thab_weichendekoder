@@ -1307,13 +1307,19 @@ def test_tc_dcc_20b_reset_in_packet(polarity):
     expect_packet(sl["check"], 3, CHECK_CMD, "TC-DCC-20b check packet")
 
 
-def test_tc_dcc_20c_track_high_after_release():
-    """TC-DCC-20 (c): track = 1 for 1 ms after the release, then 81 F8 79 is received."""
+@POLARITY
+def test_tc_dcc_20c_track_high_after_release(polarity):
+    """TC-DCC-20 (c): track = 1 for 1 ms after the release, then 81 F8 79 is received.
+
+    Inverted (conventions): track = 0 during the reset and for 1 ms after it.
+    """
     st = Stim(first_level=1)
     st.level(T.us_to_cycles(1000))
     st.packet(P_81F879, "test")
     st.gap()
-    sl = slots(st, simulate(st, initial_track=1))
+    if polarity:
+        st = st.inverted()
+    sl = slots(st, simulate(st, initial_track=st.first_level))
     expect_silent(sl["lead"], "TC-DCC-20c lead")
     expect_packet(sl["test"], 3, CMD_81F879, "TC-DCC-20c")
 
