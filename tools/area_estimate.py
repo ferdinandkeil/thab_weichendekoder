@@ -35,8 +35,8 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "hdl"))
 
 from amaranth.back import rtlil  # noqa: E402
-from amaranth.hdl import Signal  # noqa: E402
-from amaranth.lib import wiring  # noqa: E402
+from amaranth.hdl import Signal, Value  # noqa: E402
+from amaranth.lib import data, wiring  # noqa: E402
 
 import weichendekoder  # noqa: E402
 
@@ -63,13 +63,16 @@ def to_rtlil(component):
     """Convert one component instance to RTLIL text.
 
     Only real signals become ports; the constant ``ready`` of
-    ``always_ready`` streams cannot be a port of a stand-alone netlist.
+    ``always_ready`` streams cannot be a port of a stand-alone netlist. A
+    port with a struct shape (a ``data.View``) is the signal it wraps; it is
+    a port too, or the logic that drives it would be removed (issue #64).
     """
-    ports = [
-        value
-        for _, _, value in component.signature.flatten(component)
-        if isinstance(value, Signal)
-    ]
+    ports = []
+    for _, _, value in component.signature.flatten(component):
+        if isinstance(value, data.View):
+            value = Value.cast(value)
+        if isinstance(value, Signal):
+            ports.append(value)
     return rtlil.convert(component, name="top", ports=ports)
 
 
