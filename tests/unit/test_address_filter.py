@@ -285,10 +285,9 @@ def test_tc_af_04_proto_does_not_matter():
 def test_tc_af_05_commands_in_consecutive_cycles():
     """TC-AF-05: commands in consecutive cycles, each gives its own element in c + 1.
 
-    The catalogue asks for 8 consecutive cycles and for turnouts 40-47; the
-    sequence below has commands in 16 consecutive cycles, so it covers all of
-    40-47, and its first 8 cycles are the catalogue's example 40, 48, 41,
-    all_off, 42 ...
+    As in the catalogue: commands in 16 consecutive cycles, turnouts 40-47
+    of the block alternating with turnout 48 and ``all_off``:
+    40, 48, 41, all_off, 42, 48, ..., 47, all_off.
     """
     block = 5
     other = N * (block + 1)  # turnout 48, next block
@@ -309,7 +308,7 @@ def test_tc_af_05_commands_in_consecutive_cycles():
         if cmd.all_off:
             expected[c + 1] = LOCAL_ALL_OFF
         elif cmd.turnout != other:
-            expected[c + 1] = Local(cmd.turnout - 40, cmd.position, cmd.activate, 0)
+            expected[c + 1] = Local(cmd.turnout % N, cmd.position, cmd.activate, 0)
     check("TC-AF-05", simulate(steps), expected)
 
 
@@ -471,10 +470,13 @@ def random_run(seed):
 
 def test_tc_af_09_random_sequences():
     """TC-AF-09 (S1, S4): random commands and blocks, checked against the reference model."""
-    forwarded_total = 0
+    for_block = for_all_off = 0
     for seed in SEEDS:
         steps, expected = random_run(seed)
-        forwarded_total += len(expected)
+        for_all_off += sum(e.all_off for e in expected.values())
+        for_block += sum(1 - e.all_off for e in expected.values())
         check(f"TC-AF-09 seed {seed}", simulate(steps), expected)
-    # The runs must exercise forwarding, not only silence.
-    assert forwarded_total > 0
+    # The runs must exercise both kinds of forwarding, not only silence:
+    # commands for the block and all_off commands, counted separately.
+    assert for_block > 0, "TC-AF-09: no command for the block in any run"
+    assert for_all_off > 0, "TC-AF-09: no all_off command in any run"
