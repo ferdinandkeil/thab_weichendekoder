@@ -1227,20 +1227,61 @@ def test_tc_dcc_20a_no_output_during_reset_constant(initial_track):
     assert [e for e in events if e.rst] == [], "TC-DCC-20a output during reset"
 
 
+def _reset_points_in_packet() -> list:
+    """Reset starts (cycles from the packet start) for TC-DCC-20 (a), packet variant.
+
+    Returns ``(name, start, bits_before)``. The first three windows of 10 c
+    contain an edge of the started packet: the edge that ends bit 14, the
+    edge between the halves of the end bit (bit 28) and the edge that ends the
+    end bit. Each window starts 5 c before its edge. ``bits_before`` is the
+    number of bit strobes before the window: the strobe of bit j comes with
+    the edge that ends bit j (conventions, attribution), so bits 1–13 and
+    1–27 are complete before these windows. The further points sweep the
+    whole packet, 970 c apart from 50 c on (the preamble included); for them
+    only the outputs during the reset are checked.
+    """
+    wf = packet_wf(P_81F879)
+    hs = half_starts(wf)
+    wf_len = wf.duration_ns // NS_PER_CYCLE
+    edges = [
+        ("edge after bit 14", hs[2 * bit_index(15)], 13),
+        ("end bit middle edge", hs[2 * bit_index(28) + 1], 27),
+        ("edge after end bit", wf_len, 27),
+    ]
+    points = [(name, e - 5, bits) for name, e, bits in edges]
+    points += [(f"sweep {t} c", t, None) for t in range(50, wf_len, 970)]
+    return points
+
+
 @POLARITY
 def test_tc_dcc_20a_no_output_during_reset_packet(polarity):
-    """TC-DCC-20 (a): reset held for 10 c at several points while 81 F8 79 is on track."""
+    """TC-DCC-20 (a): reset held for 10 c while 81 F8 79 is on track.
+
+    Each reset hits its own copy of the packet, so that the packet is started
+    when the reset comes; the copies are separated by the gap.
+    """
+    points = _reset_points_in_packet()
     st = Stim()
     st.gap()
-    start = st.packet(P_81F879, "test")
-    st.gap()
-    wf_len = packet_wf(P_81F879).duration_ns // NS_PER_CYCLE
-    # every 97 cycles through the whole packet, so every kind of half bit is hit
-    for t in range(start + 50, start + wf_len, 97 * 10):
-        st.reset(t, 10)
+    for i, (_, r, _) in enumerate(points):
+        start = st.packet(P_81F879, f"copy{i}")
+        st.reset(start + r, 10)
+        st.marks.append((f"reset{i}", start + r))
+        st.gap()
+    st.marks.sort(key=lambda m: m[1])
     s = st.inverted() if polarity else st
     events = simulate(s)
-    assert [e for e in events if e.rst] == [], "TC-DCC-20a output during reset"
+    assert [e for e in events if e.rst] == [], (
+        f"TC-DCC-20a output during reset: {[e for e in events if e.rst][:5]}")
+    sl = slots(s, events)
+    expect_silent(sl["lead"], "lead")
+    for i, (name, _, bits) in enumerate(points):
+        if bits is None:
+            continue
+        c = sl[f"copy{i}"]
+        assert (c.bits, c.ok, c.err, c.cmds, c.diags) == (bits, 0, 0, [], []), (
+            f"TC-DCC-20a {name}: before the reset bits={c.bits} ok={c.ok} err={c.err} "
+            f"cmds={c.cmds} diags={c.diags}, expected {bits} bit strobes only")
 
 
 @POLARITY
