@@ -1603,9 +1603,10 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   - `Top` generates the reset of the `sync` domain from `rst_n` with a reset
     synchronizer of two stages (`amaranth.lib.cdc.ResetSynchronizer`, default
     `stages` = 2): the reset is asserted asynchronously as soon as `rst_n`
-    goes to 0, and released synchronously two clock cycles after the first
-    cycle with `rst_n` = 1 (D-008). Cycle 1 of the conventions of area TOP is
-    therefore the second cycle after the first cycle with `rst_n` = 1.
+    goes to 0, and released synchronously (D-008): if `rst_n` is 1 for the
+    first time in cycle *r*, the reset is still active in cycle *r* + 1 and
+    released from cycle *r* + 2 on. Cycle *r* + 2 is cycle 1 of the
+    conventions of area TOP (not *r* + 3).
   - Apart from this synchronizer, `Top` contains no logic of its own: it only
     connects the modules and assigns the pins (ARCHITECTURE.md 4.4, 5.3).
 - **Rationale:**
