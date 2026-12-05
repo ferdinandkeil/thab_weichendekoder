@@ -1395,3 +1395,26 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     the intent of D-043: the users' turnouts run on MM by default.
 - **Participants:** Prof. Keil, Claude Code session (issue #62); revised
   after the independent review of PR #63
+
+## D-047 – M14 as 18 records of 10 s
+
+- **Date:** 2026-12-05
+- **Decision:** The capture of normal operation (M14, ARCHITECTURE.md 7.1
+  and 8: "several minutes" of operation, DCC and MM) is taken as 18 records
+  of 10 s each, 10 with DCC and 8 with MM accessory commands, together
+  3 minutes (100 s DCC, 80 s MM), with locomotives running throughout. Each
+  record is replayed as a whole in both polarities (TC-CAP-01). This
+  replaces the plan of records of about 100 s in `docs/measurement_plan.md`.
+- **Rationale:** A 100-s record at 5 MSa/s is 500 Mpts, about 2 GB as
+  `.bin`; the internal memory of the oscilloscope holds only a few such
+  files and each takes minutes to fetch. 10 s at 5 MSa/s is 50 Mpts, the
+  setting used and checked for M1–M13. The replay of 10 s through
+  `InputSync` and both receivers takes several minutes per polarity; pieces
+  of 10 s spread over the CI shards, one record of 100 s would not. Together
+  the records cover 3 minutes of operation, which is read as "several
+  minutes" of ARCHITECTURE.md 8, though no single record and neither format
+  alone is that long. What is lost: behaviour that only shows over more
+  than 10 s without a break in the replay (for example slow drift); the
+  receivers keep no state over such times apart from the current packet.
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #68),
+  independent review of PR #74.

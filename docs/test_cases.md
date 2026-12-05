@@ -702,19 +702,36 @@ Conventions for these cases:
 - **Expected commands of a record.** The table *CAP capture cases* lists for
   every record and each receiver the commands in order with their count. It
   is written when the captures are added, before any replay of the design,
-  from two independent sources that must agree: the actions noted while
-  recording (`tests/captures/README.md`) and the decode of the record
-  documented in `docs/protocols.md` (packets with their times, by the method
-  of `docs/protocols.md` 2.1 and 3.4). If the two disagree, the record is not
-  used until the difference is explained. The counts follow the rules of the
-  single-receiver cases: `DccReceiver` gives one command per correct DCC
-  basic accessory packet (activate 4 copies, deactivate 2, except where the
-  decode shows otherwise, e.g. turnout 257, `docs/protocols.md` 2.6, 5) and
-  one with `all_off` = 1 per DCC reset packet (D-012); `MmReceiver` gives
-  4 commands per MM command whose 8 packets lie inside the record and at
-  least 1 for one cut by the start or end of the record, the off command for
-  the first turnout of the MM address (D-014; TC-MM-13). A command cut at
-  the start or end is marked in the table.
+  from two sources. The notes taken while recording
+  (`tests/captures/README.md`) fix the set and order of the *actions*
+  (turnout, button, short or long press, Stop/Go). The *independent decode*
+  fixes the packets, their times and the counts. A command in the decode
+  that no noted action explains, or a noted action without packets, is a
+  disagreement: the record is not used until it is explained. A different
+  number of copies of a noted command (as for turnout 257,
+  `docs/protocols.md` 2.6, 5) is no disagreement; it is noted in the README.
+- **Independent decode.** A script independent of `hdl/` and `tools/siggen/`,
+  not written by a session that develops or tests the receivers, decodes
+  every record:
+  - DCC as for TC-DCC-22: half bits 52–64 µs ("1") and ≥ 90 µs ("0"), at
+    least 10 sync bits, start bit, bytes with separator bits, end bit, XOR
+    checksum.
+  - MM: 18 pulses with a period of about 104 µs (accessory) whose short and
+    long parts follow `docs/protocols.md` 3.1 and 3.4, positions and trits as
+    in the MM conventions (*Decoding*), and the pair rule of D-045 item 4 for
+    the count.
+- **Counting.** `DccReceiver` gives one command per correct DCC basic
+  accessory packet and one with `all_off` = 1 per DCC reset packet (D-012).
+  `MmReceiver` gives one command per pair of equal consecutive packets
+  (D-045 item 4): 4 for an MM command whose 8 packets lie inside the record;
+  for a command cut by the start or end of the record with *k* complete
+  packets inside, ⌊*k*/2⌋. An MM off packet gives an off command (`activate`
+  = 0) for the first turnout of its MM address (D-014).
+- **Inside the record.** A packet counts as inside only if the record goes on
+  for at least 400 µs after the last edge of the packet; otherwise it is cut.
+  (A receiver gives its command only some time after the last edge: DCC at
+  the edge that ends the end bit, D-035; MM `MM_PAUSE_MIN_CYCLES` = 300 µs
+  after the last pulse.) Cut commands are marked in the table.
 - **Allowed errors.** None, unless the table lists the record, the receiver,
   a time window of at most 10 ms around the time given by the decode, the
   reason from the decode (for example a packet the decode shows as damaged)
@@ -724,7 +741,7 @@ Conventions for these cases:
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
-| TC-CAP-01 | Functions 1 and 2 and S4 over real traffic (ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running and accessory commands as listed in the README; 18 records, together 3 minutes), replayed in full, once as captured and once inverted; one test per record and polarity | In both runs, for each receiver: (a) exactly the commands of the table *CAP capture cases* for this record, in this order and number, no other element on `cmd`; for a record whose list is empty (no accessory command) no element at all; (b) no `error` strobe and no `diag` error event outside the windows the table allows, and inside them at most the number given | ARCHITECTURE.md 8 (several minutes of operation, run against both receivers); `docs/measurement_plan.md` M14; `docs/protocols.md` 2.4, 2.6, 3.4, 5; D-012; D-014; D-033 (items 2 and 3: cut commands, other formats); D-045 | open: `tests/integration/test_capture_replay.py` (integration, slow) follows with the M14 captures (issue #68) |
+| TC-CAP-01 | Functions 1 and 10 and S4 over real traffic (ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running and accessory commands as listed in the README; 18 records, together 3 minutes, D-047), replayed in full, once as captured and once inverted; one test per record and polarity | In both runs, for each receiver: (a) exactly the commands of the table *CAP capture cases* for this record, in this order and number, no other element on `cmd`; for a record whose list is empty (no accessory command) no element at all; (b) `DccReceiver`: one `packet_ok` per correct DCC packet of the decode inside the record, also locomotive packets if there are any; (c) no `error` strobe and no `diag` error event outside the windows the table allows, and inside them at most the number given | ARCHITECTURE.md 8 (several minutes of operation, run against both receivers); `docs/measurement_plan.md` M14; `docs/protocols.md` 2.4, 2.6, 3.4, 5; D-012; D-014; D-033 (items 2 and 3: long press; error only in a started packet, other formats); D-035; D-045 | open: `tests/integration/test_capture_replay.py` (integration, slow) follows with the M14 captures (issue #68) |
 
 #### CAP capture cases (TC-CAP-01)
 

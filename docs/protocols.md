@@ -584,7 +584,7 @@ on `uio[3:1]` are not missed (D-025).
 | M11 | Levels and polarity at the optocoupler output with the actual circuit | `InputSync`, active-low assumption |
 | M12 | Track signal on MS2 stop, emergency stop and power-off of the track box | S5 |
 | M13 | mfx locomotive running: half-bit durations of mfx "1" bits at the track, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
-| M14 | Several minutes of normal operation with locomotives and switching commands (DCC and MM) | long capture tests (ARCHITECTURE.md 8) |
+| M14 | Normal operation with locomotives and switching commands: 18 records of 10 s (10 DCC, 8 MM), together 3 minutes (D-047) | long capture tests (ARCHITECTURE.md 8) |
 
 Status 2026-12-03: M1–M5, M7–M9 (with M9b), M12 and M13 captured and evaluated
 above; M6 contained in the captures (only the `Z` of Stop and power-off, no

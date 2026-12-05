@@ -133,8 +133,8 @@ The track signal changes all the time, so the trigger fires immediately after
 2. Immediately afterwards, carry out the action at the MS2.
 3. The oscilloscope stops at the end of the record.
 
-With 50 Mpts, a record of 4–6 s gives 8–12 MSa/s. With 500 Mpts, a record of
-about 100 s gives 5 MSa/s (with 250 Mpts about 50 s). Never go below 4 MSa/s. Record the sample rate
+With 50 Mpts, a record of 4–6 s gives 8–12 MSa/s, and a record of 10 s (M14)
+gives 5 MSa/s. Never go below 4 MSa/s. Record the sample rate
 actually used.
 
 ### 2.4 Export and conversion
