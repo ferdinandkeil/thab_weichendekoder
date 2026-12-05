@@ -1417,3 +1417,64 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   than 10 s without a break in the replay (for example slow drift).
 - **Participants:** Prof. Keil (decision), Claude Code session (issue #68),
   independent review of PR #74.
+
+## D-049 – `DiagUart`: text format of a line and when an event is taken
+
+- **Date:** 2026-12-05
+- **Decision:**
+  - **Line format.** Every line has exactly 9 characters in ASCII: the
+    source, the kind, a space, the 16 bits of `DiagEvent.data` as four hex
+    digits (most significant digit first), then CR and LF:
+
+    | Character | Content |
+    |---|---|
+    | 1 | Source of the event: `C` = `coil_diag`, `D` = `dcc_diag`, `M` = `mm_diag` |
+    | 2 | `DiagEvent.kind` as one hex digit (`0`–`F`, all 16 values, reserved ones included) |
+    | 3 | Space |
+    | 4–7 | `data[15:12]`, `data[11:8]`, `data[7:4]`, `data[3:0]`, each as one hex digit |
+    | 8–9 | CR (0x0D), LF (0x0A) |
+
+    Hex digits are `0`–`9` and upper-case `A`–`F`. The field `proto` is not
+    printed; the source letter takes its place. The turnout number is
+    printed as it is in `data` (0-based; turnout 1 on the MS2 is `000`).
+    Examples: `D0 18A3` (DCC, turnout 0x0A3, straight, activate),
+    `D0 2000` (DCC reset packet, `all_off`), `M0 0004` (MM off command for
+    turnout 4), `D1 0000` (DCC checksum error), `C4 000F` (`COIL_TIMEOUT`
+    of coil 15), each followed by CR LF.
+  - **Frame.** 8N1 at `UART_BAUD`: start bit 0, 8 data bits with the least
+    significant bit first, one stop bit 1. Every bit lasts exactly
+    `UART_BIT_CYCLES` clock cycles. The characters of a line follow each
+    other without a gap. A line lasts 9 × 10 × `UART_BIT_CYCLES` cycles
+    (9 360 cycles, 4.68 ms at 2 MHz).
+  - **When an event is taken.** `DiagUart` is idle after reset. In a cycle
+    *k* in which it is idle and at least one input has `valid` = 1, it takes
+    the event of the input with the highest priority (`coil_diag`, then
+    `dcc_diag`, then `mm_diag`); the events of the other inputs in cycle *k*
+    are discarded. `tx` is registered: the start bit of the first character
+    is on `tx` in cycles *k* + 1 to *k* + `UART_BIT_CYCLES`.
+  - **"While a line is being sent"** (D-021, ARCHITECTURE.md 4.3) means the
+    cycles *k* + 1 up to and including the last cycle of the stop bit of LF,
+    *k* + 90 × `UART_BIT_CYCLES`. Every event offered in these cycles is
+    discarded. From cycle *k* + 90 × `UART_BIT_CYCLES` + 1 the module is
+    idle again and takes the next event; so at least one extra idle cycle
+    lies between two lines.
+  - **Reset.** While reset is active `tx` = 1 and no event is taken; a line
+    that is cut by a reset is not resumed.
+- **Rationale:**
+  - A fixed format that prints the raw fields needs only a character
+    counter and a multiplexer of nibbles, no conversion to decimal and no
+    distinction by kind; this keeps the area and the test cases small before
+    the cut-off of D-043 and D-046. A readable format with mnemonics and
+    decoded flags (15 characters) and decimal numbers (about 30 more
+    flip-flops for a binary-to-BCD conversion) were offered and rejected.
+    The reader decodes the bits with `interfaces.DiagEvent`.
+  - The source letter instead of `proto`: `CoilSequencer` sends
+    `COIL_TIMEOUT` with `proto` = 0, which would read as DCC; for the
+    receivers the source and `proto` agree.
+  - 0-based turnout numbers match `DiagEvent` directly and need no adder.
+  - 9 characters instead of the "about 30" assumed in D-022 shorten a line
+    to 4.68 ms, so fewer events are lost while a line is sent.
+  - Estimated size: about 38 flip-flops (event register 22: source 2, kind
+    4, data 16; character counter 4; bit counter 4; baud counter 7; `tx` 1),
+    in line with the 40 assumed in D-043.
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #62)
