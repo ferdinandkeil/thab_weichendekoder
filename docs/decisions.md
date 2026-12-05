@@ -1414,7 +1414,6 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   the records cover 3 minutes of operation, which is read as "several
   minutes" of ARCHITECTURE.md 8, though no single record and neither format
   alone is that long. What is lost: behaviour that only shows over more
-  than 10 s without a break in the replay (for example slow drift); the
-  receivers keep no state over such times apart from the current packet.
+  than 10 s without a break in the replay (for example slow drift).
 - **Participants:** Prof. Keil (decision), Claude Code session (issue #68),
   independent review of PR #74.
