@@ -6,6 +6,8 @@
 # issue #47), which replaces TC-PH-01 to TC-PH-03 of the placeholder top module.
 # Modified again (issue #62): with tools/export_config.py UART = True, the pin
 # check P5 runs in every case and TC-TOP-15 (a) and (f) are added.
+# Modified again (issue #47, review of PR #90): with tools/export_config.py
+# MM = True, TC-TOP-14 (b) is added (MM command with mm_enable = 1).
 
 """TC-TOP-16: core scenarios on the RTL of ``src/`` and on the gate-level netlist.
 
@@ -17,8 +19,10 @@ If the Verilog under test includes ``DiagUart`` (``tools/export_config.py``,
 ``UART`` = True), the pin check P5 runs in every case as well, and TC-TOP-15
 (a) and (f) run (``tests/integration/top_uart.py``); otherwise these two are
 reported as skipped, because the exported design has no UART to test.
-That code is plain Python (``siggen`` and ``timing.py``), because the
-gate-level action installs only ``test/requirements.txt``.
+Likewise, if it includes ``MmReceiver`` (``MM`` = True), TC-TOP-14 (b) runs
+with ``mm_enable`` = 1 (``tests/integration/top_mm.py``); all other cases keep
+``mm_enable`` = 0. That code is plain Python (``siggen`` and ``timing.py``),
+because the gate-level action installs only ``test/requirements.txt``.
 
 The inputs and outputs are timed as in ``tests/integration/top_bench.py``:
 clock period 500 ns with rising edge c at c · 500 ns; the inputs for cycle c
@@ -39,6 +43,7 @@ from cocotb.utils import get_sim_time  # noqa: E402
 
 import export_config  # noqa: E402
 import top_cases as C  # noqa: E402
+import top_mm as M  # noqa: E402
 import top_uart as U  # noqa: E402
 from top_pins import Pins  # noqa: E402
 
@@ -192,3 +197,11 @@ async def test_tc_top_15f(dut):
     await start(dut)
     for inverted in TRACK:
         await run_case(dut, U.tc_top_15f(inverted))
+
+
+@cocotb.test(skip=not export_config.MM)
+async def test_tc_top_14b(dut):
+    """TC-TOP-16 / TC-TOP-14 (b): ``mm_on(4, 1)``, pulse of coil 9 (only with MM)."""
+    await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, M.tc_top_14b(inverted))
