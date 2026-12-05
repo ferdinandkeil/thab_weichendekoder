@@ -5,8 +5,8 @@ P5 (docs/test_cases.md, area TOP, conventions "UART lines at ``uio_out[4]``"
 and "P5") is run here on ``uio_out[4]`` waveforms written in this test,
 without simulating the design: a correct line and lines cut by a reset, a
 clock stop or the end of the run must pass; a one-cycle low pulse after the
-last line and a character without CR LF that is not cut must fail (finding
-"minor 1" of the review of PR #88).
+last line, a character without CR LF that is not cut and a pin stuck at 0
+must fail (finding "minor 1" of the review of PR #88).
 
 The waveforms follow D-049: 8N1, every bit ``UART_BIT_CYCLES`` long, the 9
 characters of a line without a gap. Only ``top_uart.check_p5`` and
@@ -146,4 +146,16 @@ def test_p5_fails_a_character_without_cr_lf_that_is_not_cut():
     stray = line_end(START) + 20_000
     pins = pins_of(levels((START, LINE), (stray, "D")), stray + 3 * U.LINE_CYCLES)
     with pytest.raises(AssertionError, match="P5"):
+        U.check_p5(pins)
+
+
+def test_p5_fails_a_pin_stuck_at_0_after_the_last_line():
+    """P5 self-check: ``uio_out[4]`` goes to 0 20 000 cycles after the only line
+    and stays 0 up to the end of the run. Besides the framing error of the
+    character that starts there, P5 reports the level 0 after the middle of its
+    stop bit, outside any character."""
+    stuck = line_end(START) + 20_000
+    length = stuck + 3 * U.LINE_CYCLES
+    pins = pins_of(levels((START, LINE), (stuck, length - stuck + 1)), length)
+    with pytest.raises(AssertionError, match="outside a character"):
         U.check_p5(pins)

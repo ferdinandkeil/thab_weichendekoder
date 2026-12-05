@@ -1020,8 +1020,8 @@ its own area. The following conventions apply to areas TOP and SAFE.
   checked against pin waveforms written in the test, without the design
   (`tests/integration/test_top_uart_p5.py`, issue #89): a correct line and
   lines cut by a reset, a clock stop or the end of the run pass; a one-cycle
-  low pulse after the last line and a character without CR LF that is not
-  cut fail.
+  low pulse after the last line, a character without CR LF that is not cut
+  and a pin stuck at 0 after the last line fail.
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
