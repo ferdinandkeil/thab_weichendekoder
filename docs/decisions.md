@@ -1417,3 +1417,22 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   than 10 s without a break in the replay (for example slow drift).
 - **Participants:** Prof. Keil (decision), Claude Code session (issue #68),
   independent review of PR #74.
+
+## D-048 – Tests stay allowed after the feature freeze
+
+- **Date:** 2026-12-05
+- **Decision:** After the feature freeze (Sat 2026-12-05) and until the
+  submission, besides bug fixes with a reproducing test, also new or
+  extended tests and their catalogue cases are allowed, as long as they
+  change no module in `hdl/`, no interface in `interfaces.py` and no
+  constant in `timing.py`, and nothing in `src/`. They follow the normal
+  rules: catalogue first, separate test session, independent review. If
+  such a test finds a fault, the fix follows the normal path for bug fixes
+  (failing test first, then the fix, CLAUDE.md "Tests").
+- **Rationale:** CLAUDE.md allows only bug fixes with a reproducing test
+  after the feature freeze. Tests do not change the design that goes into
+  the silicon, and before the submission they are the only safeguard
+  (no FPGA prototype). Open test work: the capture replay of normal
+  operation TC-CAP-01 (#68, after the M14 recording) and the follow-up of
+  the review of PR #77 (#78).
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #79).
