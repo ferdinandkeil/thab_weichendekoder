@@ -4,8 +4,8 @@
 Test cases: TC-MUX-01 to TC-MUX-14 (docs/test_cases.md, section MUX).
 
 Expected values come from the catalogue, which takes them from ARCHITECTURE.md
-4.3 and 5.2, ``interfaces.PROTOCOL_MUX``, D-018, D-025, D-033 and the
-assumptions A1-A4 of section MUX (to be recorded as D-034). They are never
+4.3 and 5.2, ``interfaces.PROTOCOL_MUX``, D-018, D-025, D-033 and D-034 (A1-A3
+of section MUX and the system rule on reset, which replaces A4). They are never
 taken from the implementation. Every test case below writes its expected
 result by hand, as the catalogue states it. Where the catalogue states a rule
 instead of a list of results (TC-MUX-06 (a) and TC-MUX-14), the helper
@@ -16,7 +16,9 @@ How the tests drive the module (conventions of section MUX):
 
 - The ``sync`` domain has an asynchronous reset (D-008), asserted between two
   edges and released right after an edge. TC-MUX-12 also uses a synchronous
-  reset.
+  reset. During a reset ``cmd`` is checked only in cycles without an element
+  on the inputs; a reset cycle with one has the expected value ``ANY``,
+  because no sender emits an element during reset (D-034, system rule).
 - A script is a list of cycles. For each cycle the test sets ``dcc_cmd``,
   ``mm_cmd``, ``tick_1ms`` and ``repeat_window`` and then reads ``cmd`` just
   before the edge that ends the cycle.
@@ -55,6 +57,10 @@ MM = Protocol.MM.value
 X = (0, 0, 1, 0)
 Z = (1, 1, 1, 0)
 Y = (0, 0, 0, 0)
+
+#: Expected value of a cycle in which ``cmd`` is not checked: a reset cycle with
+#: an element on an input, which no sender emits (D-034, system rule).
+ANY = "not checked"
 
 #: ``AccessoryCommand`` fields in the order used in the catalogue.
 FIELDS = ("proto", "turnout", "position", "activate", "all_off")
@@ -140,7 +146,10 @@ class Script:
         self._append(cycle, payload if passed else None)
 
     def reset(self, n, dcc=None, mm=None):
-        """Reset held for n edges; elements on the inputs in every cycle."""
+        """Reset held for n edges; ``dcc``, ``mm``: an element on that input in
+        every cycle of the reset. ``cmd`` is expected to carry nothing in a
+        reset cycle without an element and is not checked in one with an
+        element (D-034, system rule)."""
         for _ in range(n):
             self._append(
                 Cycle(
@@ -148,7 +157,8 @@ class Script:
                     rst=1,
                     dcc=None if dcc is None else full(dcc, DCC),
                     mm=None if mm is None else full(mm, MM),
-                )
+                ),
+                None if dcc is None and mm is None else ANY,
             )
 
 
@@ -168,7 +178,11 @@ def rule(cycles, reasons=None):
     from the cycle of the new element (A3). A repetition gives nothing, every
     other received element is passed on unchanged in its own cycle (A1).
     Every received element becomes the last one. During reset nothing is
-    passed on and nothing is remembered (A4).
+    remembered, because the registers are held at their reset values (D-034).
+    A reset cycle without an element on the inputs gives nothing; in one with
+    an element ``cmd`` is not checked (``ANY``): no sender emits an element
+    during reset, so ``ProtocolMux`` has no reset gating (D-034, system rule,
+    which replaces A4).
 
     ``reasons``, if given, receives per cycle one of "reset", "none", "new"
     (fields differ or nothing remembered), "expired" (identical, window over)
@@ -182,7 +196,7 @@ def rule(cycles, reasons=None):
     for cycle in cycles:
         if cycle.rst:
             last, n = None, 0
-            out.append(None)
+            out.append(None if cycle.dcc is None and cycle.mm is None else ANY)
             reasons.append("reset")
             continue
         received = cycle.dcc if cycle.dcc is not None else cycle.mm
@@ -292,10 +306,18 @@ def simulate(cycles, async_reset=True):
     return result[0]
 
 
-def check(got, expected, what):
-    """Compare ``cmd`` per cycle; report the first differences with their cycles."""
+def check(got, expected, what, strict=False):
+    """Compare ``cmd`` per cycle; report the first differences with their cycles.
+
+    ``ANY`` in ``expected`` matches every value, unless ``strict`` (used to
+    compare two lists of expected values).
+    """
     assert len(got) == len(expected)
-    wrong = [(c, e, g) for c, (e, g) in enumerate(zip(expected, got)) if e != g]
+    wrong = [
+        (c, e, g)
+        for c, (e, g) in enumerate(zip(expected, got))
+        if e != g and (strict or e is not ANY)
+    ]
     assert not wrong, f"{what}: {len(wrong)} cycles differ, first (cycle, expected, got): {wrong[:5]}"
 
 
@@ -700,9 +722,10 @@ def test_pack_round_trip():
 
 
 def test_rule_agrees_with_catalogue():
-    """The rule helper gives every hand-written expected result of the catalogue."""
+    """The rule helper gives every hand-written expected result of the catalogue,
+    including the reset cycles that are not checked."""
     for name, s in hand_scripts().items():
-        check(rule(s.cycles), s.expected, f"rule vs. TC-MUX-{name}")
+        check(rule(s.cycles), s.expected, f"rule vs. TC-MUX-{name}", strict=True)
 
 
 def test_rule_bounds_tc_mux_06a():
@@ -728,7 +751,7 @@ def test_rule_bounds_tc_mux_06a():
 
 
 def test_rule_named_cases():
-    """Examples worked out by hand from A2 and A4."""
+    """Examples worked out by hand from D-034 (A2 and the system rule on reset)."""
     x = (DCC, *X)
     # A2: a strobe in the cycle of either element does not count (TC-MUX-05).
     between = [Cycle(w=1, tick=k % 2) for k in range(21)]
@@ -738,9 +761,12 @@ def test_rule_named_cases():
     # One more strobe between: passed on.
     cycles = [Cycle(w=1, dcc=x, tick=1), *between, Cycle(w=1, tick=1), Cycle(w=1), Cycle(w=1, dcc=x)]
     assert rule(cycles)[-1] == x
-    # A4: an element during reset is not remembered (TC-MUX-12 (a)).
+    # D-034: an element during reset is not remembered, and ``cmd`` is not
+    # checked in its cycle (system rule, TC-MUX-12 (a)).
     cycles = [Cycle(rst=1, dcc=x), Cycle(dcc=x), Cycle(dcc=x)]
-    assert rule(cycles) == [None, x, None]
+    assert rule(cycles) == [ANY, x, None]
+    # A reset cycle without an element gives nothing (TC-MUX-12 (b), (c)).
+    assert rule([Cycle(rst=1), Cycle(dcc=x)]) == [None, x]
     # DCC before MM; the MM element is not received (TC-MUX-08 (a)).
     cycles = [Cycle(dcc=x, mm=(MM, *Z)), Cycle(mm=(MM, *Z))]
     assert rule(cycles) == [x, (MM, *Z)]
@@ -837,7 +863,8 @@ def test_tc_mux_11_long_press_windows(part):
 @pytest.mark.parametrize("async_reset", [True, False], ids=["async", "sync"])
 @pytest.mark.parametrize("part", ["a-dcc", "a-mm", "a-both", "b", "c"])
 def test_tc_mux_12_reset(part, async_reset):
-    """TC-MUX-12: no element during reset, nothing remembered from before or during it."""
+    """TC-MUX-12: nothing remembered from before or during a reset; nothing passed
+    on in a reset cycle without an element (D-034, system rule)."""
     s = scripts_mux_12()[part]
     check(simulate(s.cycles, async_reset), s.expected, f"TC-MUX-12 ({part})")
 
@@ -860,5 +887,6 @@ def test_tc_mux_14_random():
     assert reasons.count("expired") > 20
     assert sum(1 for c in cycles if c.dcc and c.mm and not c.rst) > 100
     assert sum(1 for c in cycles if c.rst and (c.dcc or c.mm)) > 5
+    assert sum(1 for c in cycles if c.rst and not (c.dcc or c.mm)) > 5
     assert len({c.w for c in cycles}) > 5
     check(simulate(cycles), expected, "TC-MUX-14")
