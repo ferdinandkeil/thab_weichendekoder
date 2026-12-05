@@ -55,8 +55,9 @@ with a capture, the capture wins.
 - **DCC only: in addition turnouts 253, 254, 255, 256 and 257**: only these distinguish the
   linear from the non-linear DCC address convention; 300 gives the same packet in
   both (`docs/protocols.md` 2.4)
-- DCC and MM, each one capture of several minutes of operation with running
-  locomotives and switching commands
+- Normal operation with running locomotives and switching commands (M14):
+  18 records of 10 s, 10 with DCC and 8 with MM accessory commands, together
+  3 minutes (D-047)
 
 The full list of measurements and the question each one answers is in
 `docs/protocols.md`, section 7 (M1–M14).

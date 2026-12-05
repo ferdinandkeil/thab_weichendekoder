@@ -369,9 +369,101 @@ checksum); it found exactly these 194 packets and sequences.
 
 ### MM – `MmReceiver` (only if included)
 
+`MmReceiver` is tested as a black box through its signature ports only
+(`track`, `tick_1us`, `mm_enable`, `cmd`, `debug`, `diag`). The following
+conventions apply to all cases of this area (D-045).
+
+- **Time.** One clock cycle (c) is 0.5 µs (D-011). The test drives `tick_1us`
+  as `TickGen` does (high for one cycle every `TICK_1US_CYCLES` cycles, D-031)
+  and `mm_enable` = 1 unless a case says otherwise. `track` changes only at
+  clock edges. Windows from `timing.py` (TC-TIME-12): period 188–228 c, shorter
+  part 16–78 c, away part of a long 18th pulse 110–212 c (pulse 18 is judged
+  by its away part only), pause 600 c. The copy gap of 2000 µs is measured
+  with `tick_1us` (D-045), so its resolution is 1 µs: a copy up to 1 µs
+  beyond the limit may be accepted or rejected depending on the phase of
+  `tick_1us`. "Just outside" is 1 c for the windows counted in cycles and
+  2 µs (4 c) for the copy gap.
+- **Rest level and pulses.** The rest level is the level `track` has held
+  without change for at least `MM_PAUSE_MIN_CYCLES` cycles. A pulse starts
+  when `track` leaves the rest level and consists of the part away from rest
+  followed by the part back at rest; the next pulse starts when `track` leaves
+  rest again. *s*ₖ is the cycle in which pulse *k* of a packet starts. A
+  **short** pulse has its away part in the shorter-part window, a **long**
+  pulse its back part. Nothing is assumed about which level is high: every
+  case with a generated signal is run as described and inverted.
+- **Signals.** Unless a case says otherwise, packets use the measured MS2
+  values of `docs/protocols.md` 3.4 rounded to cycles: period 207 c
+  (103.5 µs), short away part 26 c, long away part 181 c; a command is 8
+  packets with *s*₁ of each copy 1 700 c (850 µs, t1) after *s*₁₈ of the
+  packet before it within a double packet and 3 196 c (1 598 µs, t2) between
+  double packets; every signal starts after at least 2 000 c at rest.
+  Packets are written as 9 positions, e.g. `1 open 0 0 | 0 1 1 0 1` (trits of
+  positions 1–4, then binary positions 5–9). The test signal generator
+  (`tools/siggen/mm.py`) may be used for the pulse coding; its default
+  timing (secondary values) is replaced by the values above.
+- **Decoding** (D-045 item 3): address value *v* = Σ trit(*i*) · 3^(*i*−1)
+  with open = 2; *a* = *v* for *v* = 1–79, *a* = 80 for *v* = 0; *v* = 80 has
+  no effect. Expected command: `turnout` = 4 (*a* − 1) + pos7 + 2 · pos8 if
+  pos9 = 1, `turnout` = 4 (*a* − 1) if pos9 = 0; `position` = pos6;
+  `activate` = pos9; `all_off` = 0; `proto` = MM. Position 5 = 1 gives no
+  command. These rules are the measured MS2 mapping of `docs/protocols.md`
+  3.4 (MS2 turnout *n* gives `turnout` = *n* − 1).
+- **Pairs** (D-045 item 4): a valid packet whose *s*₁ is at most
+  `MM_COPY_GAP_MAX_US` after *s*₁₈ of the directly preceding valid packet
+  and that is equal to it gives one command, if the preceding packet did not
+  itself give a command. A valid packet that differs from such an unused
+  preceding packet within the copy gap is a checksum error; it then counts
+  as the unused preceding packet for the next one.
+- **Expected outputs** (ARCHITECTURE.md 5.2; `interfaces.ReceiverDebug`,
+  `interfaces.DiagEvent`; D-021, D-033, D-045):
+  - *Valid packet* (18 pulses inside the windows, no pulse start in
+    *s*₁₈ … *s*₁₈ + `MM_PAUSE_MIN_CYCLES` − 1, coding valid): exactly 9
+    `debug.bit` strobes and one `debug.packet_ok` strobe, the latter in
+    *s*₁₈ + `MM_PAUSE_MIN_CYCLES` … *s*₁₈ + `MM_PAUSE_MIN_CYCLES` + 4.
+  - *Command* (pair rule): in addition exactly one `cmd` element and one
+    `diag` event `PACKET_OK`, both in the window of the `packet_ok` strobe of
+    the second packet, with `proto` = MM and `diag.data` = `turnout` + 2048 ·
+    `position` + 4096 · `activate` + 8192 · `all_off`.
+  - *Started packet with an error*: a packet has started when *s*₂ − *s*₁ is
+    inside the period window and the shorter part of pulse 1 inside its
+    window. From then on, any pulse outside the windows is a `TIMING_ERR`, a position
+    with an invalid pulse combination or a pulse start in *s*₁₈ + 1 …
+    *s*₁₈ + `MM_PAUSE_MIN_CYCLES` − 1 is a `FRAMING_ERR`, and the pair rule
+    gives `CHECKSUM_ERR`. Each gives exactly one `debug.error` strobe and one
+    `diag` event of that kind with `proto` = MM and `data` = 0 in the same
+    cycle, at most 4 cycles after the cycle in which the pulse that shows
+    the fault is judged, no `packet_ok` (except for `CHECKSUM_ERR`, where
+    the packet itself is valid), no `cmd`. A pulse *k* < 18 is judged when it
+    is complete: at *s*ₖ₊₁, or at *s*ₖ + `MM_PERIOD_MAX_CYCLES` + 1 if no
+    pulse has started by then; pulse 18 is judged when its away part ends,
+    or at *s*₁₈ + `MM_LONG_PART_MAX_CYCLES` + 1 if it has not ended by then.
+    So a fault of the away part of pulse *k* < 18 is reported at *s*ₖ₊₁, not
+    when the track returns (decided by Prof. Keil on 2026-12-04, MM test
+    session F1). A `debug.bit` strobe for every position whose second pulse
+    was judged valid before the fault.
+  - *Anything else* (signals before a rest level is established, pulses
+    that do not start a packet, MM locomotive packets, mfx, DCC, the 3.8 µs
+    pulses): no output at all.
+  - After an error, after `mm_enable` = 0 and after reset, a packet starts only
+    after a new rest period of `MM_PAUSE_MIN_CYCLES`.
+- Tests take all numbers from `interfaces.py` and `timing.py`.
+
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
-| TC-MM-01 | S4 and function: short pulses of 3.8 µs | As TC-DCC-05 (both polarities, both test levels), with an MM solenoid command (8 packets) instead of the DCC packet | The command is received; the 3.8 µs pulse gives no command and no `error` strobe | `docs/protocols.md` 4 (measured); D-033 | open: test follows with `MmReceiver` |
+| TC-MM-01 | S4 and function: short pulses of 3.8 µs | As TC-DCC-05 (both polarities, both test levels), with an MM solenoid command (8 packets) instead of the DCC packet | The command is received; the 3.8 µs pulse gives no command and no `error` strobe | `docs/protocols.md` 4 (measured); D-033 | `tests/unit/test_mm_receiver.py` (unit; capture part: integration with `InputSync`) |
+| TC-MM-02 | Function: addresses and coils | Commands (8 packets each) with pos9 = 1 for (a) every address value *v* = 0–79 with coil (pos6, pos7, pos8) = (0, 0, 0) and (1, 1, 1); (b) *v* = 1, 2, 3, 64, 65, 0 with all 8 coils. (a) may be marked slow and also run for a subset of 10 values | Per command 4 `cmd` elements with the expected command of the decoding rule, 8 `packet_ok`, 72 `bit`, no `error` | D-045; `docs/protocols.md` 3.2, 3.4 (measured examples: turnout 1 → *v* 1, 5 → 2, 9 → 3, 256 → 64, 257 → 65, 320 → 0) | `tests/unit/test_mm_receiver.py` (unit; (a) slow except 10 values) |
+| TC-MM-03 | Off packet names the first turnout of the address (D-014) | Commands with pos9 = 0 for *v* = 1, 2, 64, 0 and all 8 combinations of pos6–pos8; among them the measured off packet of turnout 4 green `1 0 0 0 \| 0 1 0 0 0` | `turnout` = 4 (*a* − 1), `position` = pos6, `activate` = 0, 4 elements per command | D-014, D-045; `docs/protocols.md` 3.4 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-04 | Pairs and copy gap | (a) One command of 8 packets; (b) a single valid packet; (c) two equal packets with the copy *s*₁ at `MM_COPY_GAP_MAX_US` − 1 µs and at `MM_COPY_GAP_MAX_US` + 2 µs after *s*₁₈; (d) 3 equal packets; (e) two commands for different turnouts, the second starting 1 700 c after the last packet of the first | (a) 4 commands; (b) 1 `packet_ok`, no command, no error; (c) command inside the limit, none just outside (and no error); (d) 1 command; (e) 4 + 4 commands, no error (the last packet of the first command was used) | D-045 item 4 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-05 | Different copies | (a) Packet A then packet B ≠ A within the copy gap, then B again; (b) A, B, A, B, … for 8 packets, A and B differing in one position each time (every position 1–9 once over the runs); (c) A, then B differing from A in exactly one pulse, then B again, with A and B both giving a command: (i) pulse 1 differs (position 1: short-short ↔ long-short, trit 0 ↔ open), (ii) pulse 2 differs (position 1: long-long ↔ long-short, trit 1 ↔ open), (iii) the same at position 4 (pulses 7 and 8) | (a) `CHECKSUM_ERR` at the second packet (with its `packet_ok`), then one command B; (b) no command; a `CHECKSUM_ERR` for each packet from the second on; (c) as (a) in each case: `CHECKSUM_ERR` at the second packet, then one command B, never a command A | D-045 items 4, 5; [Meyer digit_1]; review of PR #67 (m3) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-06 | Valid packets without effect | Commands with (a) position 5 = 1, (b) *v* = 80 (`open open open open`) | 8 `packet_ok`, 72 `bit`, no command, no error | D-045 item 3; D-038 (analogy) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-07 | Polarity and rest level | (a) Every command of TC-MM-02 (b) inverted; (b) a command whose first packet follows a rest period of only `MM_PAUSE_MIN_CYCLES` − 1 cycles after reset or after other signal; (c) the same with exactly `MM_PAUSE_MIN_CYCLES`; (d) a command, then 10 ms of the opposite level, then a command in the opposite polarity | (a) as not inverted; (b) no output for the first packet; packets 2–8 give 3 commands; (c) all 4 commands; (d) both commands received | D-045 item 2 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-08 | Window limits | In packet 1 of a command, at pulse *k* = 5 (and separately *k* = 1 and *k* = 17): (a) period 188 c and 228 c; (b) 187 c and 229 c; (c) short away part 16 c and 78 c, long back part 16 c and 78 c; (d) 15 c and 79 c; pulse 18: (e) long away part 110 c and 212 c, short away part 16 c and 78 c; (f) 109 c and 213 c, 15 c and 79 c; (g) at *k* = 5, 1 and 17: the away part of pulse *k* ends exactly 229 c after *s*ₖ (= `MM_PERIOD_MAX_CYCLES` + 1) and no further pulse starts before the rest | (a), (c), (e): all 4 commands. (b), (d), (f), (g): for *k* ≥ 2 and pulse 18 a `TIMING_ERR` in packet 1 with the `bit` strobes of the positions complete before the fault; for *k* = 1 no output for packet 1. In (g) the `TIMING_ERR` comes at most 4 cycles after *s*ₖ + 229 (the pulse is judged at its timeout). In both cases packets 2–8 give 3 commands (pairs 2–3, 4–5, 6–7), no further error | D-045 items 1, 5; review of PR #67 (m1) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-09 | Faulty packets | In packet 1 of a command: (a) position 2 short-long; (b) position 6 long-short; (c) packet cut after 10 pulses (rest follows); (d) a 19th pulse 300 c after *s*₁₈; (e) the same 600 c after *s*₁₈; (f) the same 599 c after *s*₁₈; (g) position 5 long-short | (a) `FRAMING_ERR`, 1 `bit`; (b) `FRAMING_ERR`, 5 `bit`; (c) `TIMING_ERR`, 4 `bit` (pulse 10 is never complete); (d) `FRAMING_ERR`, 9 `bit`, no `packet_ok`; (e) packet 1 valid (the extra pulse does not start a packet, no output for it); (f) as (d); (g) `FRAMING_ERR`, 4 `bit` (a mixed binary position, D-045 item 3). Outputs of the following packets per the pair rule | D-045 items 3, 5; D-033; review of PR #67 (m4) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-10 | Other signals are ignored (S4) | (a) An MM locomotive command (period 416 c, same coding, 4 double packets); (b) 100 ms of mfx-like biphase cells (100 µs cells, 50 µs halves, random bits, sync pattern) ; (c) DCC basic accessory packets (generator, 17 sync bits); (d) `m4_mm_idle.csv` and `m13_mfx_loco.csv` replayed through `InputSync` with the default filter (slow) | No output at all (no strobe, no `cmd`, no `diag`) | D-045 items 1, 5; `docs/protocols.md` 3.4, 4 | `tests/unit/test_mm_receiver.py` (unit; (d) integration with `InputSync`, slow) |
+| TC-MM-11 | `mm_enable` | (a) `mm_enable` = 0 during a whole command; (b) `mm_enable` set to 0 during packet 3 for 100 c, then 1 again; (c) `mm_enable` set to 0 for 100 c after packet 1 is complete and stored (between *s*₁₈ + 700 of packet 1 and *s*₁ of packet 2), then 1 again; (d) for each cycle *c* from *s*₁₈ + 599 to *s*₁₈ + 605 of packet 2: `mm_enable` set to 0 from *c* on until after the command (the cycles in which the command of packets 1–2 may appear) | (a) no output at all; (b) one command from packets 1–2; for packet 3 only the `debug.bit` strobes of the positions judged before `mm_enable` goes to 0, and no output from then on while 0 and for the rest of packet 3; packets 4–8 give 2 commands (pairs 4–5, 6–7); (c) packet 1 is discarded: packets 2–8 give 3 commands (pairs 2–3, 4–5, 6–7), no error; (d) no output at all in any cycle in which `mm_enable` = 0, in particular no `cmd`, `packet_ok` or `diag` in cycle *c* | D-045 item 6; ARCHITECTURE.md 5.2; review of PR #67 (m2, m4) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-12 | Safe state after reset | (a) Reset for 5 cycles in the middle of packet 2 of a command, then the rest of the command; (b) `track` toggling during reset | (a) for packet 2 only the `debug.bit` strobes of the positions judged before the reset, no output during reset and none for the rest of packet 2 (packet 1 is forgotten); packets 3–8 give 3 commands; (b) no output during reset | ARCHITECTURE.md 4.1; D-045 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-13 | MS2 captures | `m8_*`, `m9_*`, `m10_dcc_loco_mm_acc.csv` replayed through `InputSync` (default filter) and `MmReceiver`, both polarities of the optocoupler (slow) | The commands of `docs/protocols.md` 3.4: 4 `cmd` elements for each command whose 8 packets lie inside the record, at least 1 for one cut by the record start or end, with turnout *n* − 1, `position` 0 for red and 1 for green, `activate` 1 for on and 0 (first turnout of the address) for off; no `error` | `tests/captures/README.md`; `docs/protocols.md` 3.4 | `tests/unit/test_mm_receiver.py` (integration with `InputSync`, slow) |
+| TC-MM-14 | Long random run (S4) | 2 s of random pulse trains with periods and parts drawn inside and just outside the windows, random packet lengths 1–20 pulses and random pauses, several seeds | Every `cmd` element corresponds to two equal valid packets per the pair rule, checked with a reference model written from the conventions of this area; never a `cmd` element otherwise | S4; D-045 | `tests/unit/test_mm_receiver.py` (unit, slow) |
 
 ### MUX – `ProtocolMux`
 
@@ -688,6 +780,75 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
 | TC-SR-09 | No transfer without cause (D-041) | After the first transfer: `coils` constant, `tick_1ms` = 0 for 10 000 cycles | No rising edge of `sr_clk` and no latch pulse; `direct` unchanged | D-041 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-10 | S1, D-023 over random sequences | Fixed seeds; at least 20 runs of 5 000 cycles: `coils` changes at random cycles to random 16-bit words (also words with several bits, `ShiftOut` must transfer any word), `tick_1ms` at random cycles (probability 1/500 per cycle) | The waveform and `direct` rules hold; every latched word equals `coils` of one cycle in the M cycles before its latch pulse; after every tick a latch pulse follows at the latest 2 · M − 1 cycles later; whenever `coils` has been constant for 2 · M cycles, the latched word equals `coils` | the rules of TC-SR-01 to -09 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-11 | Safe state after reset (S3) | (a) A word with coil 0 on latched, then reset for 3 cycles between transfers, then released with `coils` = 0; (b) the same with the reset in the middle of a transfer (after 8 rising edges of `sr_clk`) and `coils` unchanged after release; (c) TC-SR-10 style random run of 5 000 cycles with reset applied at 20 random cycles for 1–5 cycles each | In every case and every cycle: `direct` = 0 from the first reset cycle until the first latch pulse after the release; `sr_clk` = 0 and `sr_latch` = 0 during reset; after the release all waveform rules and the `direct` rule hold, and the first latch pulse after the release comes at the latest M − 1 cycles after it with the latched word = `coils` of the release cycle | ARCHITECTURE.md 4.1, 6.1 (S3); D-008; D-041 item 3; review of PR #61 (m1) | `tests/unit/test_shift_out.py` (unit) |
+
+### CAP – Replay of MS2 captures
+
+Conventions for these cases:
+
+- **Chain and level.** Integration level: the capture drives `raw` of
+  `InputSync` (default `glitch_cycles`), whose `track` drives `DccReceiver`
+  (`dcc_offset` = 0) and `MmReceiver` (`mm_enable` = 1) side by side, with
+  the ticks of `TickGen`. `raw` is active low (`interfaces.INPUT_SYNC`):
+  in the run *as captured*, level 1 (B positive) gives `raw` = 0, level 0
+  gives `raw` = 1; in the *inverted* run levels 1 and 0 swap. `Z` (no
+  voltage) gives `raw` = 1 in both runs, because without voltage the
+  optocoupler does not conduct (as in area DCC, conventions, *Captures*).
+  Edge times are rounded to the nearest clock edge.
+- **Start and end.** Reset is held for 10 cycles with `raw` at the value of
+  the first row, then released; the first row starts in the cycle after the
+  release. The replay ends at the last row of the file; nothing is appended.
+  Outputs are compared over the whole replay.
+- **Command.** One element on `cmd` with its fields `proto`, `turnout`,
+  `position`, `activate` and `all_off`. Each element counts; repetitions are
+  not merged (that is `ProtocolMux`, outside this chain).
+- **Expected commands of a record.** The table *CAP capture cases* lists for
+  every record and each receiver the commands in order with their count. It
+  is written when the captures are added, before any replay of the design,
+  from two sources. The notes taken while recording
+  (`tests/captures/README.md`) fix the set and order of the *actions*
+  (turnout, button, short or long press, Stop/Go). The *independent decode*
+  fixes the packets, their times and the counts. A command in the decode
+  that no noted action explains, or a noted action without packets, is a
+  disagreement: the record is not used until it is explained. A different
+  number of copies of a noted command (as for turnout 257,
+  `docs/protocols.md` 2.6, 5) is no disagreement; it is noted in the README.
+- **Independent decode.** A script independent of `hdl/` and `tools/siggen/`,
+  not written by a session that develops or tests the receivers, decodes
+  every record:
+  - DCC as for TC-DCC-22: half bits 52–64 µs ("1") and ≥ 90 µs ("0"), at
+    least 10 sync bits, start bit, bytes with separator bits, end bit, XOR
+    checksum.
+  - MM: 18 pulses with a period of about 104 µs (accessory) whose short and
+    long parts follow `docs/protocols.md` 3.1 and 3.4, positions and trits as
+    in the MM conventions (*Decoding*), and the pair rule of D-045 item 4 for
+    the count.
+- **Counting.** `DccReceiver` gives one command per correct DCC basic
+  accessory packet and one with `all_off` = 1 per DCC reset packet (D-012).
+  `MmReceiver` gives one command per pair of equal consecutive packets
+  (D-045 item 4): 4 for an MM command whose 8 packets lie inside the record;
+  for a command cut by the start or end of the record with *k* complete
+  packets inside, ⌊*k*/2⌋. An MM off packet gives an off command (`activate`
+  = 0) for the first turnout of its MM address (D-014).
+- **Inside the record.** A packet counts as inside only if the record goes on
+  for at least 400 µs after the last edge of the packet; otherwise it is cut.
+  (A receiver gives its command only some time after the last edge: DCC at
+  the edge that ends the end bit, D-035; MM `MM_PAUSE_MIN_CYCLES` = 300 µs
+  after the last pulse.) Cut commands are marked in the table.
+- **Allowed errors.** None, unless the table lists the record, the receiver,
+  a time window of at most 10 ms around the time given by the decode, the
+  reason from the decode (for example a packet the decode shows as damaged)
+  and the largest number of `error` strobes in that window. A command cut at
+  the start of a record never gives an error (D-033). A signal in another
+  format is never an error (D-033).
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-CAP-01 | Functions 1 and 10 and S4 over real traffic (ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running and accessory commands as listed in the README; 18 records, together 3 minutes, D-047), replayed in full, once as captured and once inverted; one test per record and polarity | In both runs, for each receiver: (a) exactly the commands of the table *CAP capture cases* for this record, in this order and number, no other element on `cmd`; for a record whose list is empty (no accessory command) no element at all; (b) `DccReceiver`: one `packet_ok` per correct DCC packet of the decode inside the record, also locomotive packets if there are any; (c) no `error` strobe and no `diag` error event outside the windows the table allows, and inside them at most the number given | ARCHITECTURE.md 8 (several minutes of operation, run against both receivers); `docs/measurement_plan.md` M14; `docs/protocols.md` 2.4, 2.6, 3.4, 5; D-012; D-014; D-033 (items 2 and 3: long press; error only in a started packet, other formats); D-035; D-045 | open: `tests/integration/test_capture_replay.py` (integration, slow) follows with the M14 captures (issue #68) |
+
+#### CAP capture cases (TC-CAP-01)
+
+Filled in with the M14 captures (issue #68); until then TC-CAP-01 has no
+expected values and no test.
 
 ### AREA – Local size estimate
 
