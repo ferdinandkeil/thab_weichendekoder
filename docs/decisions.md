@@ -1417,3 +1417,59 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   than 10 s without a break in the replay (for example slow drift).
 - **Participants:** Prof. Keil (decision), Claude Code session (issue #68),
   independent review of PR #74.
+
+## D-048 – Tests stay allowed after the feature freeze
+
+- **Date:** 2026-12-05
+- **Decision:** This deviates from ARCHITECTURE.md 9.5 ("Feature-Freeze:
+  danach nur noch Fehlerbehebung") and the freeze rule of CLAUDE.md
+  ("Arbeitsweise laut Zeitplan"); both documents stay unchanged. After the
+  feature freeze (Sat 2026-12-05) and until the submission, besides bug
+  fixes with a reproducing test, new or extended tests are allowed under
+  these conditions:
+  - **Scope (allow list).** A test PR may change only: test files in
+    `tests/` (no `conftest.py` anywhere in `tests/`, added or changed);
+    shared helpers in `tests/` (e.g. `tests/unit/mm_bench.py`) and
+    `tests/fixtures/` only by additions; `docs/test_cases.md`; added
+    captures and their entries in `tests/captures/README.md`; added
+    measured values in `docs/protocols.md` that a new test case cites. In a
+    test PR, everything else (`hdl/`, `src/`, `info.yaml`, `pyproject.toml`,
+    `tools/` including `tools/export.py`, `tools/capture_to_edges.py` and
+    the signal generator `tools/siggen/`, `test/` with the gate-level
+    testbench, `.github/`, `requirements.txt`, `.devcontainer/`) changes
+    only on the bug-fix path.
+  - **Only adding checks.** An extended test may only add checks: nothing
+    is loosened, removed or marked `skip`/`xfail` (CLAUDE.md "Tests").
+    Captures are only added, never changed.
+  - **Normal rules.** Catalogue first; the test is written by a session
+    that does not develop the module under test (CLAUDE.md "Tests" and
+    "Unabhängige Prüfung"); independent review; approval by a human.
+  - **Ranking.** Top, MM, UART and bug-fix PRs go first for CI runners,
+    review sessions and approval (D-043, D-046). A test PR must not delay
+    them: it waits or is brought up to date so that it never forces one of
+    them to run CI again. A test with long replays (e.g. TC-CAP-01) makes
+    the slow shards of every later PR longer; Prof. Keil decides when such
+    a test is merged. Prof. Keil decides conflicts.
+  - **Cut-offs unchanged.** D-048 does not change the cut-off of D-043 and
+    D-046: tests with `mm=True` or `uart=True` count only if the module is
+    in version 1 by then.
+  - **A test that finds a fault** does not go to `main` alone with red CI
+    or `xfail`. The fault is fixed on the bug-fix path (failing test first,
+    then the fix), and the test is merged with the fix, or as Prof. Keil
+    decides. If a fault shows up so late that a fix with GDS and
+    gate-level run no longer fits before the planned submission, Prof.
+    Keil decides between fixing (using the buffer until about 21:00),
+    submitting with a documented known issue, or dropping the affected
+    function.
+  - **After the final review (Sun 2026-12-06).** A test PR merged after it
+    does not change the submitted design, so the final review is not
+    repeated; the session that merges the test PR adds its result to the
+    review report.
+- **Rationale:** Tests do not change the design that goes into the silicon,
+  and without an FPGA prototype they are the only safeguard before the
+  submission. The allow list keeps out everything that could change the
+  silicon or what CI checks before a merge. Examples of open test work:
+  the capture replay of normal operation TC-CAP-01 (#68, after the M14
+  recording) and the follow-up of the review of PR #77 (#78).
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #79),
+  independent review of PR #80.
