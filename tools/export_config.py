@@ -8,7 +8,7 @@ D-046) and change only together with ``src/project.v``.
 """
 
 #: ``Top(mm=...)``: include ``MmReceiver`` (ARCHITECTURE.md 4.4, D-043).
-MM = False
+MM = True
 
 #: ``Top(uart=...)``: include ``DiagUart`` at ``uio[4]`` (ARCHITECTURE.md 4.4, D-046).
 UART = True
