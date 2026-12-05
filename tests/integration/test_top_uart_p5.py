@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the pin check P5 itself (issue #89).
+"""TC-TOP-17: the pin check P5 detects faults (issue #89).
 
 P5 (docs/test_cases.md, area TOP, conventions "UART lines at ``uio_out[4]``"
 and "P5") is run here on ``uio_out[4]`` waveforms written in this test,
@@ -78,15 +78,15 @@ def line_end(start, text=LINE):
 # --- Must pass ---------------------------------------------------------------------
 
 
-def test_p5_passes_a_correct_line():
-    """P5 self-check: one line of D-049, then idle level up to the end."""
+def test_tc_top_17a_p5_passes_a_correct_line():
+    """TC-TOP-17 (a): one line of D-049, then idle level up to the end."""
     pins = pins_of(levels((START, LINE)), line_end(START) + 3 * U.LINE_CYCLES)
     U.check_p5(pins)
     assert texts(pins) == [LINE]
 
 
-def test_p5_passes_a_line_cut_by_the_end_of_the_run():
-    """P5 self-check: the second line ends with the run in the start bit of its
+def test_tc_top_17b_p5_passes_a_line_cut_by_the_end_of_the_run():
+    """TC-TOP-17 (b): the second line ends with the run in the start bit of its
     fourth character (P5: a line still being sent when the run ends is not
     checked)."""
     second = line_end(START) + 5000
@@ -96,8 +96,8 @@ def test_p5_passes_a_line_cut_by_the_end_of_the_run():
     assert texts(pins) == [LINE]
 
 
-def test_p5_passes_a_line_cut_by_a_reset():
-    """P5 self-check: reset in the start bit of the fourth character of the
+def test_tc_top_17c_p5_passes_a_line_cut_by_a_reset():
+    """TC-TOP-17 (c): reset in the start bit of the fourth character of the
     second line (as TC-TOP-15 (f)); ``uio_out[4]`` = 1 from the reset on; after
     the release one complete line."""
     second = line_end(START) + 5000
@@ -111,8 +111,8 @@ def test_p5_passes_a_line_cut_by_a_reset():
     assert texts(pins) == [LINE, LINE]
 
 
-def test_p5_passes_a_line_cut_by_a_clock_stop():
-    """P5 self-check: the clock stops in the start bit of the fourth character
+def test_tc_top_17d_p5_passes_a_line_cut_by_a_clock_stop():
+    """TC-TOP-17 (d): the clock stops in the start bit of the fourth character
     of the second line, so ``uio_out[4]`` stays 0; reset while the clock stands
     (as TC-TOP-02 (c)), then the clock restarts and the reset is released."""
     second = line_end(START) + 5000
@@ -129,8 +129,8 @@ def test_p5_passes_a_line_cut_by_a_clock_stop():
 # --- Must fail ---------------------------------------------------------------------
 
 
-def test_p5_fails_a_one_cycle_low_pulse_after_the_last_line():
-    """P5 self-check: a low pulse of one cycle 20 000 cycles after the only
+def test_tc_top_17e_p5_fails_a_one_cycle_low_pulse_after_the_last_line():
+    """TC-TOP-17 (e): a low pulse of one cycle 20 000 cycles after the only
     line (mutant M6 of the review of PR #88: a glitch when a coil turns off),
     then idle up to the end of the run."""
     glitch = line_end(START) + 20_000
@@ -139,8 +139,8 @@ def test_p5_fails_a_one_cycle_low_pulse_after_the_last_line():
         U.check_p5(pins)
 
 
-def test_p5_fails_a_character_without_cr_lf_that_is_not_cut():
-    """P5 self-check: a correct character ``D`` (no framing error) after the
+def test_tc_top_17f_p5_fails_a_character_without_cr_lf_that_is_not_cut():
+    """TC-TOP-17 (f): a correct character ``D`` (no framing error) after the
     only line, never followed by CR LF, with idle level for more than a line
     time up to the end of the run."""
     stray = line_end(START) + 20_000
@@ -149,8 +149,8 @@ def test_p5_fails_a_character_without_cr_lf_that_is_not_cut():
         U.check_p5(pins)
 
 
-def test_p5_fails_a_pin_stuck_at_0_after_the_last_line():
-    """P5 self-check: ``uio_out[4]`` goes to 0 20 000 cycles after the only line
+def test_tc_top_17g_p5_fails_a_pin_stuck_at_0_after_the_last_line():
+    """TC-TOP-17 (g): ``uio_out[4]`` goes to 0 20 000 cycles after the only line
     and stays 0 up to the end of the run. Besides the framing error of the
     character that starts there, P5 reports the level 0 after the middle of its
     stop bit, outside any character."""
