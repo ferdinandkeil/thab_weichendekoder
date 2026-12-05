@@ -1427,14 +1427,17 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   feature freeze (Sat 2026-12-05) and until the submission, besides bug
   fixes with a reproducing test, new or extended tests are allowed under
   these conditions:
-  - **Scope (allow list).** A test PR may change only: files in `tests/`
-    except `tests/conftest.py`; `docs/test_cases.md`; added captures and
-    their entries in `tests/captures/README.md`; added measured values in
-    `docs/protocols.md` that a new test case cites. Everything else
-    (`hdl/`, `src/`, `info.yaml`, `tools/` including `tools/export.py` and
+  - **Scope (allow list).** A test PR may change only: test files in
+    `tests/` (no `conftest.py` anywhere in `tests/`, added or changed);
+    shared helpers in `tests/` (e.g. `tests/unit/mm_bench.py`) and
+    `tests/fixtures/` only by additions; `docs/test_cases.md`; added
+    captures and their entries in `tests/captures/README.md`; added
+    measured values in `docs/protocols.md` that a new test case cites. In a
+    test PR, everything else (`hdl/`, `src/`, `info.yaml`, `pyproject.toml`,
+    `tools/` including `tools/export.py`, `tools/capture_to_edges.py` and
     the signal generator `tools/siggen/`, `test/` with the gate-level
-    testbench, `tests/conftest.py`, `.github/`, `requirements.txt`,
-    `.devcontainer/`) changes only on the bug-fix path.
+    testbench, `.github/`, `requirements.txt`, `.devcontainer/`) changes
+    only on the bug-fix path.
   - **Only adding checks.** An extended test may only add checks: nothing
     is loosened, removed or marked `skip`/`xfail` (CLAUDE.md "Tests").
     Captures are only added, never changed.
@@ -1444,7 +1447,9 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   - **Ranking.** Top, MM, UART and bug-fix PRs go first for CI runners,
     review sessions and approval (D-043, D-046). A test PR must not delay
     them: it waits or is brought up to date so that it never forces one of
-    them to run CI again. Prof. Keil decides conflicts.
+    them to run CI again. A test with long replays (e.g. TC-CAP-01) makes
+    the slow shards of every later PR longer; Prof. Keil decides when such
+    a test is merged. Prof. Keil decides conflicts.
   - **Cut-offs unchanged.** D-048 does not change the cut-off of D-043 and
     D-046: tests with `mm=True` or `uart=True` count only if the module is
     in version 1 by then.
@@ -1458,7 +1463,8 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     function.
   - **After the final review (Sun 2026-12-06).** A test PR merged after it
     does not change the submitted design, so the final review is not
-    repeated; its result is added to the review report.
+    repeated; the session that merges the test PR adds its result to the
+    review report.
 - **Rationale:** Tests do not change the design that goes into the silicon,
   and without an FPGA prototype they are the only safeguard before the
   submission. The allow list keeps out everything that could change the
