@@ -587,6 +587,24 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
 | TC-SR-10 | S1, D-023 over random sequences | Fixed seeds; at least 20 runs of 5 000 cycles: `coils` changes at random cycles to random 16-bit words (also words with several bits, `ShiftOut` must transfer any word), `tick_1ms` at random cycles (probability 1/500 per cycle) | The waveform and `direct` rules hold; every latched word equals `coils` of one cycle in the M cycles before its latch pulse; after every tick a latch pulse follows at the latest 2 · M − 1 cycles later; whenever `coils` has been constant for 2 · M cycles, the latched word equals `coils` | the rules of TC-SR-01 to -09 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-11 | Safe state after reset (S3) | (a) A word with coil 0 on latched, then reset for 3 cycles between transfers, then released with `coils` = 0; (b) the same with the reset in the middle of a transfer (after 8 rising edges of `sr_clk`) and `coils` unchanged after release; (c) TC-SR-10 style random run of 5 000 cycles with reset applied at 20 random cycles for 1–5 cycles each | In every case and every cycle: `direct` = 0 from the first reset cycle until the first latch pulse after the release; `sr_clk` = 0 and `sr_latch` = 0 during reset; after the release all waveform rules and the `direct` rule hold, and the first latch pulse after the release comes at the latest M − 1 cycles after it with the latched word = `coils` of the release cycle | ARCHITECTURE.md 4.1, 6.1 (S3); D-008; D-041 item 3; review of PR #61 (m1) | `tests/unit/test_shift_out.py` (unit) |
 
+### CAP – Replay of MS2 captures
+
+Conventions for these cases. A capture is replayed as in area DCC
+(conventions, *Captures*): level 1 as `track` raw = 1, level 0 as 0, both
+polarities (as captured and inverted); a `Z` row stops the replay with an
+error unless the description of the file says how it maps. The replay
+drives `InputSync` with the default `glitch_cycles`, its `track` drives
+`DccReceiver` (with `dcc_offset` = 0) and `MmReceiver` (with `mm_enable` = 1)
+side by side, with `tick_1us` from `TickGen`. The *command list* of a
+record is the list in `tests/captures/README.md` for that file; it is
+written from the notes of the person who switched the turnouts and checked
+with the decoder of the measurement tool, never from a run of the design.
+A command is identified by format, `turnout`, `position` and `activate`.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-CAP-01 | Normal operation (S4 over real traffic; ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running, accessory commands as described in the README), replayed in full in both polarities | (a) Every command on the command list of the record appears on the `cmd` output of the receiver of its format at least once (repetitions of the MS2 may give it several times); a command whose packets lie partly outside the record (README marks it) is exempt. (b) No other command appears on either receiver: no command of another turnout, position or activate value, none from the other receiver, none in a record whose list is empty. (c) `debug.error` and `diag` error events of a receiver occur only at a point the README marks (a cut packet at the start or end of the record, Stop/Go, power gaps); every other error fails the case | ARCHITECTURE.md 8 (capture of several minutes of operation); `docs/measurement_plan.md` M14; D-033 (other formats are no error); D-045 | open: test follows with the M14 captures (issue #68) |
+
 ### AREA – Local size estimate
 
 | ID | Requirement | Input | Expected result | Source | Test |
