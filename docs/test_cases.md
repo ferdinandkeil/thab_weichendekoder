@@ -601,11 +601,11 @@ its own area. The following conventions apply to areas TOP and SAFE.
 - **Time and start.** One clock cycle (c) is 0.5 µs (D-011). Cycle 1 is the
   first cycle after the release of reset, as in area TICK, so `tick_1ms` falls
   on cycles 2000, 4000, … (D-031). At the pins, that release is the release of
-  the `sync` domain by the reset synchronizer in `Top` (D-008), which is taken
-  as two cycles after `rst_n` goes to 1: cycle 1 is the second cycle after the
-  first cycle with `rst_n` = 1 (two synchronizer stages). Open: D-008 does not
-  fix this latency (question to Prof. Keil, issue #47); TC-TOP-02 and
-  TC-TOP-03 (a) depend on it. `ena` = 1 throughout. The test drives `clk`
+  the `sync` domain by the reset synchronizer in `Top` (D-008), two cycles
+  after `rst_n` goes to 1: cycle 1 is the second cycle after the first cycle
+  with `rst_n` = 1 (two synchronizer stages). D-008 does not give this
+  number; it is fixed here for version 1 (Prof. Keil, 2026-12-05, issue #47),
+  and TC-TOP-02 and TC-TOP-03 (a) depend on it. `ena` = 1 throughout. The test drives `clk`
   itself, so it can also stop the clock. Unless a case says otherwise, every
   case starts with a reset of 10 cycles, sends no SPI word (all settings at
   their defaults, D-017), uses block 0 and `dcc_offset` = 0, and keeps
