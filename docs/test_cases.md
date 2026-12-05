@@ -1082,8 +1082,84 @@ Conventions for these cases:
 
 #### CAP capture cases (TC-CAP-01)
 
-Filled in with the M14 captures (issue #68); until then TC-CAP-01 has no
-expected values and no test.
+Commands as (`proto`, `turnout`, `position`, `activate`, `all_off`), each
+repeated as often as given; "none" means no element on `cmd` at all.
+`turnout` is 0-based as in `interfaces.py`, with the MS2 turnout number in
+parentheses: MS2 turnout *n* gives `turnout` *n* − 1 in both formats
+(`docs/protocols.md` 2.4, 3.4; D-033 item 1 with `dcc_offset` = 0; D-045
+item 3). Red is `position` 0, green 1.
+
+- **DCC:** one command per basic accessory packet (D-012 for reset packets;
+  none in M14). A short press is an activate command of 4 copies and a
+  deactivate command of 2 copies (`docs/protocols.md` 2.6). A long press
+  repeats the whole activate command while the button is held
+  (`docs/protocols.md` 5): turnout 257 in `m14_dcc_03.csv` 4 times (16
+  packets), turnout 254 in `m14_dcc_10.csv` 3 times (12 packets); the
+  repeated commands are listed as one entry because they are equal and
+  follow each other. Every DCC packet of M14 is a basic accessory packet,
+  except the two idle packets `FF 00 FF` after Go in `m14_dcc_05.csv`
+  (`packet_ok`, no command; `docs/protocols.md` 5). The column *DCC
+  packets* gives the number of `packet_ok` strobes of `DccReceiver`
+  (TC-CAP-01 (b)); there is no DCC locomotive packet in M14.
+- **MM:** 8 packets per MS2 command give 4 commands (pair rule, D-045 item
+  4). An off packet (position 9 = 0) names the first turnout of its MM
+  address (D-014, D-045 item 3), so the off command after turnout 4, 3 or 2
+  is that of turnout 1 (address 1), after turnout 99 that of turnout 97
+  (address 25), after turnout 278 that of turnout 277 (address 70), and
+  after turnouts 5, 9 and 257 that of the same turnout (first of its
+  address). Its `position` is position 6 of the off packet, which the MS2
+  keeps from the activate command (`docs/protocols.md` 3.4). A long press
+  repeats the 8 packets while held: turnout 257 in `m14_mm_03.csv` and
+  turnout 5 in `m14_mm_06.csv` 3 times (12 commands each), then one off
+  command.
+- **Cut commands:** none. Every packet of M14 lies inside its record (at
+  least 400 µs before the end, and every MM command has all 8 packets in
+  the record); the first packet of a record starts after 330 ms at the
+  earliest.
+- **Allowed errors:** none, for both receivers in every record and both
+  polarities. The decode finds no damaged DCC packet (no started packet
+  that breaks off, no wrong checksum) and no damaged MM packet (no packet
+  whose pulse 1 is inside the D-045 windows and that then breaks off), and
+  no two different MM packets within the copy gap.
+- **Source.** Actions from `tests/captures/README.md` (as performed,
+  confirmed by Prof. Keil on 2026-12-05). Packets, order and counts from the
+  independent decode (area CAP, conventions) of each record, run once for
+  each polarity of TC-CAP-01 (`Z` mapped as in the conventions, edge times
+  rounded to 0.5 µs): both polarities give the same result. The decode was
+  first checked against the captures with known content: it finds exactly
+  the 194 DCC packets of TC-DCC-22 and the 472 MM accessory packets of
+  `docs/protocols.md` 3.4 with the commands of the README entries of
+  `m2_*`, `m7_*`, `m8_*` and `m9_*`, and nothing else in those files. Its
+  result for M14 does not change when all half-bit and pulse windows are
+  narrowed or widened by 2 µs. Measured in the M14 packets: DCC "1" halves
+  57.5–60.0 µs, "0" halves 99.0–100.5 µs; MM pulse periods 103.0–104.0 µs,
+  shorter parts 12.5–13.5 µs (all after rounding to 0.5 µs).
+
+| Record | Actions (`tests/captures/README.md`) | `DccReceiver` commands in order | `MmReceiver` commands in order | DCC packets (`packet_ok`) |
+|---|---|---|---|---|
+| `m14_dcc_01.csv` | turnout 1 red, turnout 1 green | (DCC, 0 (MS2 1), 0, 1, 0) × 4, (DCC, 0 (MS2 1), 0, 0, 0) × 2, (DCC, 0 (MS2 1), 1, 1, 0) × 4, (DCC, 0 (MS2 1), 1, 0, 0) × 2 | none | 12 |
+| `m14_dcc_02.csv` | turnout 5 red, turnout 20 green | (DCC, 4 (MS2 5), 0, 1, 0) × 4, (DCC, 4 (MS2 5), 0, 0, 0) × 2, (DCC, 19 (MS2 20), 1, 1, 0) × 4, (DCC, 19 (MS2 20), 1, 0, 0) × 2 | none | 12 |
+| `m14_dcc_03.csv` | turnout 257 red long, turnout 258 green | (DCC, 256 (MS2 257), 0, 1, 0) × 16, (DCC, 256 (MS2 257), 0, 0, 0) × 2, (DCC, 257 (MS2 258), 1, 1, 0) × 4, (DCC, 257 (MS2 258), 1, 0, 0) × 2 | none | 24 |
+| `m14_dcc_04.csv` | turnout 2 red, about 0.5 s later turnout 3 green | (DCC, 1 (MS2 2), 0, 1, 0) × 4, (DCC, 1 (MS2 2), 0, 0, 0) × 2, (DCC, 2 (MS2 3), 1, 1, 0) × 4, (DCC, 2 (MS2 3), 1, 0, 0) × 2 | none | 12 |
+| `m14_dcc_05.csv` | Stop, Go; two idle packets after Go | none | none | 2 |
+| `m14_dcc_06.csv` | no turnout | none | none | 0 |
+| `m14_dcc_07.csv` | turnout 8 red, turnout 9 red | (DCC, 7 (MS2 8), 0, 1, 0) × 4, (DCC, 7 (MS2 8), 0, 0, 0) × 2, (DCC, 8 (MS2 9), 0, 1, 0) × 4, (DCC, 8 (MS2 9), 0, 0, 0) × 2 | none | 12 |
+| `m14_dcc_08.csv` | turnout 3 red, green, red | (DCC, 2 (MS2 3), 0, 1, 0) × 4, (DCC, 2 (MS2 3), 0, 0, 0) × 2, (DCC, 2 (MS2 3), 1, 1, 0) × 4, (DCC, 2 (MS2 3), 1, 0, 0) × 2, (DCC, 2 (MS2 3), 0, 1, 0) × 4, (DCC, 2 (MS2 3), 0, 0, 0) × 2 | none | 18 |
+| `m14_dcc_09.csv` | no turnout | none | none | 0 |
+| `m14_dcc_10.csv` | turnout 253 red, turnout 254 green long | (DCC, 252 (MS2 253), 0, 1, 0) × 4, (DCC, 252 (MS2 253), 0, 0, 0) × 2, (DCC, 253 (MS2 254), 1, 1, 0) × 12, (DCC, 253 (MS2 254), 1, 0, 0) × 2 | none | 20 |
+| `m14_mm_01.csv` | turnout 1 red, turnout 1 green | none | (MM, 0 (MS2 1), 0, 1, 0) × 4, (MM, 0 (MS2 1), 0, 0, 0) × 4, (MM, 0 (MS2 1), 1, 1, 0) × 4, (MM, 0 (MS2 1), 1, 0, 0) × 4 | 0 |
+| `m14_mm_02.csv` | turnout 4 red, turnout 99 green | none | (MM, 3 (MS2 4), 0, 1, 0) × 4, (MM, 0 (MS2 1), 0, 0, 0) × 4, (MM, 98 (MS2 99), 1, 1, 0) × 4, (MM, 96 (MS2 97), 1, 0, 0) × 4 | 0 |
+| `m14_mm_03.csv` | turnout 257 red long, turnout 278 green | none | (MM, 256 (MS2 257), 0, 1, 0) × 12, (MM, 256 (MS2 257), 0, 0, 0) × 4, (MM, 277 (MS2 278), 1, 1, 0) × 4, (MM, 276 (MS2 277), 1, 0, 0) × 4 | 0 |
+| `m14_mm_04.csv` | no turnout | none | none | 0 |
+| `m14_mm_05.csv` | turnout 1 red, directly afterwards turnout 2 green | none | (MM, 0 (MS2 1), 0, 1, 0) × 4, (MM, 0 (MS2 1), 0, 0, 0) × 4, (MM, 1 (MS2 2), 1, 1, 0) × 4, (MM, 0 (MS2 1), 1, 0, 0) × 4 | 0 |
+| `m14_mm_06.csv` | turnout 5 green long, turnout 9 red | none | (MM, 4 (MS2 5), 1, 1, 0) × 12, (MM, 4 (MS2 5), 1, 0, 0) × 4, (MM, 8 (MS2 9), 0, 1, 0) × 4, (MM, 8 (MS2 9), 0, 0, 0) × 4 | 0 |
+| `m14_mm_07.csv` | turnout 3 red, green, red | none | (MM, 2 (MS2 3), 0, 1, 0) × 4, (MM, 0 (MS2 1), 0, 0, 0) × 4, (MM, 2 (MS2 3), 1, 1, 0) × 4, (MM, 0 (MS2 1), 1, 0, 0) × 4, (MM, 2 (MS2 3), 0, 1, 0) × 4, (MM, 0 (MS2 1), 0, 0, 0) × 4 | 0 |
+| `m14_mm_08.csv` | no turnout | none | none | 0 |
+
+Total: 112 DCC packets (110 basic accessory, 2 idle) in the 10 DCC records;
+240 MM accessory packets (120 commands) in the 8 MM records. Each record
+gives commands only on the receiver of its accessory protocol; the other
+receiver gives no element on `cmd`.
 
 ### AREA – Local size estimate
 
