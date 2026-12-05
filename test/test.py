@@ -2,92 +2,167 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Based on the Tiny Tapeout GF Verilog template. Modified for this project:
-# the example check is replaced by test cases TC-PH-01, TC-PH-02 and TC-PH-03
-# for the placeholder top module (docs/test_cases.md, issue #1).
+# the example check is replaced by test case TC-TOP-16 (docs/test_cases.md,
+# issue #47), which replaces TC-PH-01 to TC-PH-03 of the placeholder top module.
 
-import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
+"""TC-TOP-16: core scenarios on the RTL of ``src/`` and on the gate-level netlist.
 
-# Input patterns: all zeros, all ones, alternating bits, single bits.
-PATTERNS = [0x00, 0xFF, 0x55, 0xAA] + [1 << i for i in range(8)]
+The cases are those of ``tests/integration/top_cases.py`` (TC-TOP-01,
+TC-TOP-02 (a) and (b), TC-TOP-03 (a), TC-TOP-04 with coils 0–4 and 15 only,
+TC-TOP-07 (b) and TC-TOP-13 (a)), with the same stimulus, the same pin checks
+P1–P4 and the same expected results as in ``tests/integration/test_top.py``.
+That code is plain Python (``siggen`` and ``timing.py``), because the
+gate-level action installs only ``test/requirements.txt``.
 
-# Bits of uo_out that must always be 0: shift register (2:0) and coils (7:4).
-COIL_AND_SR_MASK = 0b1111_0111
-LED_BIT = 3
+The inputs and outputs are timed as in ``tests/integration/top_bench.py``:
+clock period 500 ns with rising edge c at c · 500 ns; the inputs for cycle c
+change 125 ns after edge c − 1, and the outputs of cycle c are read 125 ns
+before edge c.
+"""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "hdl"), str(ROOT / "tools"), str(ROOT / "tests" / "integration")]
+
+import cocotb  # noqa: E402
+from cocotb.clock import Clock  # noqa: E402
+from cocotb.triggers import First, Timer, ValueChange  # noqa: E402
+from cocotb.utils import get_sim_time  # noqa: E402
+
+import top_cases as C  # noqa: E402
+from top_pins import Pins  # noqa: E402
+
+PERIOD_NS = 500
+QUARTER_NS = PERIOD_NS // 4
+TRACK = [False, True]  # track signal as generated and inverted
 
 
-def led(dut):
-    return (int(dut.uo_out.value) >> LED_BIT) & 1
+def now():
+    return int(get_sim_time(unit="ns"))
 
 
-def check_outputs(dut, where):
-    """TC-PH-01: coil/SR outputs and uio_out = 0; TC-PH-02: uio_oe = 0."""
-    assert int(dut.uo_out.value) & COIL_AND_SR_MASK == 0, f"TC-PH-01 uo_out at {where}"
-    assert dut.uio_out.value == 0, f"TC-PH-01 uio_out at {where}"
-    assert dut.uio_oe.value == 0, f"TC-PH-02 uio_oe at {where}"
+async def wait_until(t):
+    if t > now():
+        await Timer(t - now(), unit="ns")
+
+
+def outputs(dut, cycle):
+    values = (dut.uo_out.value, dut.uio_out.value, dut.uio_oe.value)
+    assert all(v.is_resolvable for v in values), f"undefined output in cycle {cycle}: {values}"
+    return tuple(int(v) for v in values)
+
+
+async def record(dut, t0, length, log):
+    """Append (cycle, uo_out, uio_out, uio_oe) for cycle 1 and for every cycle
+    up to ``length`` whose outputs differ from the cycle before, read 125 ns
+    before the edge that ends it."""
+    t_end = t0 + length * PERIOD_NS
+    await wait_until(t0 + PERIOD_NS - QUARTER_NS)
+    last = outputs(dut, 1)
+    log.append((1, *last))
+    while now() < t_end:
+        await First(
+            ValueChange(dut.uo_out), ValueChange(dut.uio_out), ValueChange(dut.uio_oe), Timer(t_end - now(), unit="ns")
+        )
+        cycle = (now() - t0) // PERIOD_NS + 1
+        if cycle > length:
+            return
+        await wait_until(t0 + cycle * PERIOD_NS - QUARTER_NS)
+        values = outputs(dut, cycle)
+        if values != last:
+            log.append((cycle, *values))
+            last = values
+
+
+async def drive(dut, run):
+    """Apply the input pins of ``run`` from the next rising edge on and return
+    the ``Pins`` of the run."""
+    t0 = -(-now() // PERIOD_NS) * PERIOD_NS
+    lines = run.lines(run.now).splitlines()
+    length = int(lines[0])
+    log = []
+    recorder = cocotb.start_soon(record(dut, t0, length, log))
+    for line in lines[1:]:
+        cycle, ui, uio, rst_n, clk = line.split()
+        assert clk == "1", "TC-TOP-16 does not stop the clock"
+        await wait_until(t0 + (int(cycle) - 1) * PERIOD_NS + QUARTER_NS)
+        dut.ui_in.value = int(ui, 16)
+        dut.uio_in.value = int(uio, 16)
+        dut.rst_n.value = int(rst_n)
+    await recorder
+    return Pins(log, run, length)
+
+
+async def run_case(dut, case):
+    """Simulate every run of a case, check P1–P4 and then the case."""
+    runs, check = case
+    pins = []
+    for run in runs:
+        p = await drive(dut, run)
+        p.check()
+        pins.append(p)
+    check(*pins)
 
 
 async def start(dut):
-    # Set the clock period to 10 us (100 KHz)
-    clock = Clock(dut.clk, 10, unit="us")
-    cocotb.start_soon(clock.start())
     dut.ena.value = 1
-    dut.ui_in.value = 0
-    dut.uio_in.value = 0
     dut.rst_n.value = 0
-    await ClockCycles(dut.clk, 10)
+    dut.ui_in.value = 0x01
+    dut.uio_in.value = 0x80
+    Clock(dut.clk, PERIOD_NS, unit="ns").start(start_high=True)
 
 
 @cocotb.test()
-async def test_placeholder_outputs(dut):
-    """TC-PH-01, TC-PH-02: coils off and all uio pins inputs, for all inputs, ena and rst_n."""
+async def test_tc_top_01(dut):
+    """TC-TOP-16 / TC-TOP-01: pin directions and fixed outputs."""
     await start(dut)
-    check_outputs(dut, "reset")
-
-    for rst_n in (0, 1):
-        for ena in (0, 1):
-            dut.rst_n.value = rst_n
-            dut.ena.value = ena
-            for ui in PATTERNS:
-                for uio in PATTERNS:
-                    dut.ui_in.value = ui
-                    dut.uio_in.value = uio
-                    await ClockCycles(dut.clk, 3)
-                    check_outputs(
-                        dut, f"ui_in={ui:#04x} uio_in={uio:#04x} ena={ena} rst_n={rst_n}"
-                    )
+    await run_case(dut, C.tc_top_01())
 
 
 @cocotb.test()
-async def test_placeholder_led(dut):
-    """TC-PH-03: LED off in reset; follows ui_in[0] after exactly two rising edges."""
+async def test_tc_top_02a(dut):
+    """TC-TOP-16 / TC-TOP-02 (a): input during 10 ms of reset at power-up."""
     await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, C.tc_top_02a(inverted))
 
-    # (a) LED on, then reset clears it even with ui_in[0] = 1
-    dut.rst_n.value = 1
-    dut.ui_in.value = 1
-    await ClockCycles(dut.clk, 3)
-    await FallingEdge(dut.clk)
-    assert led(dut) == 1, "precondition: LED on before reset"
-    dut.rst_n.value = 0
-    for cycle in range(5):
-        await RisingEdge(dut.clk)
-        await FallingEdge(dut.clk)
-        assert led(dut) == 0, f"TC-PH-03a LED on in reset cycle {cycle}"
 
-    # (b) LED follows ui_in[0] after two rising edges, not after one
-    dut.ui_in.value = 0
-    dut.rst_n.value = 1
-    await ClockCycles(dut.clk, 3)
-    old = 0
-    for new in (1, 0, 1, 1, 0):
-        await RisingEdge(dut.clk)
-        dut.ui_in.value = new  # changed shortly after a rising edge
-        await RisingEdge(dut.clk)
-        await FallingEdge(dut.clk)
-        assert led(dut) == old, f"TC-PH-03b LED changed after one edge ({old}->{new})"
-        await RisingEdge(dut.clk)
-        await FallingEdge(dut.clk)
-        assert led(dut) == new, f"TC-PH-03b LED not {new} after two edges"
-        old = new
+@cocotb.test()
+async def test_tc_top_02b(dut):
+    """TC-TOP-16 / TC-TOP-02 (b): reset during a pulse of coil 1."""
+    await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, C.tc_top_02b(inverted))
+
+
+@cocotb.test()
+async def test_tc_top_03a(dut):
+    """TC-TOP-16 / TC-TOP-03 (a): refresh without input."""
+    await start(dut)
+    await run_case(dut, C.tc_top_03a())
+
+
+@cocotb.test()
+async def test_tc_top_04(dut):
+    """TC-TOP-16 / TC-TOP-04 with coils 0–4 and 15 only."""
+    await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, C.tc_top_04(inverted, coils=[0, 1, 2, 3, 4, 15]))
+
+
+@cocotb.test()
+async def test_tc_top_07b(dut):
+    """TC-TOP-16 / TC-TOP-07 (b): pulse of 50 ms on coil 9."""
+    await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, C.tc_top_07b(inverted))
+
+
+@cocotb.test()
+async def test_tc_top_13a(dut):
+    """TC-TOP-16 / TC-TOP-13 (a): SPI configuration word."""
+    await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, C.tc_top_13a(inverted))
