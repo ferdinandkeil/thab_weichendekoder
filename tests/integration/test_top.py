@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Integration tests of ``Top`` at its pins (issue #47).
 
-Test cases: TC-TOP-01 to TC-TOP-13 and TC-TOP-15 (docs/test_cases.md, section
-TOP).
+Test cases: TC-TOP-01 to TC-TOP-15 (docs/test_cases.md, section TOP).
 
 Stimulus and expected results are in ``top_cases.py``; this module runs them
 on the exported Verilog in Icarus (``top_bench.py``). Every case runs with
@@ -14,11 +13,15 @@ case (``Pins.check``).
 Every case also runs with ``uart`` = True, in all four combinations with
 ``mm`` (conventions, Configurations; D-043, D-046); then the pin check P5 runs
 as well (``top_uart.check_p5``). TC-TOP-15 runs only with ``uart`` = True.
+
+TC-TOP-14 (MM commands, ``top_mm.py``) runs only with ``mm`` = True, with
+``uart`` False and True, like the other cases marked "only if MM".
 """
 
 import pytest
 
 import top_cases as C
+import top_mm as M
 import top_uart as U
 from top_bench import simulate
 
@@ -245,6 +248,32 @@ def test_tc_top_13e_defaults_after_reset(mm, inverted, uart):
 def test_tc_top_13f_slow_sck(mm, inverted, uart):
     """TC-TOP-13 (f): SCK at 10 kHz."""
     run_case(C.tc_top_13f(inverted), mm, uart)
+
+
+# --- TC-TOP-14: MM commands at the pins (only with mm = True) ------------------------------
+
+
+@UART
+@TRACK
+@pytest.mark.parametrize("mm_enable", [0, 1], ids=["mm_enable_0", "mm_enable_1"])
+def test_tc_top_14a_dcc_and_mm_commands(inverted, mm_enable, uart):
+    """TC-TOP-14 (a): DCC and MM commands directly after each other, with
+    ``mm_enable`` 1 and 0; debug pins show MM with ``mm_enable`` = 1."""
+    run_case(M.tc_top_14a(inverted, mm_enable), True, uart)
+
+
+@UART
+@TRACK
+def test_tc_top_14b_mm_pulse_and_late_off(inverted, uart):
+    """TC-TOP-14 (b): ``mm_on(4, 1)`` gives one pulse of coil 9 of 50 ms."""
+    run_case(M.tc_top_14b(inverted), True, uart)
+
+
+@UART
+@TRACK
+def test_tc_top_14c_mm_addresses_78_to_80(inverted, uart):
+    """TC-TOP-14 (c): block 39, ``dcc_offset`` = 1, MM addresses 78, 79, 80."""
+    run_case(M.tc_top_14c(inverted), True, uart)
 
 
 # --- TC-TOP-15: UART lines at uio_out[4] (only with uart = True) -------------------------
