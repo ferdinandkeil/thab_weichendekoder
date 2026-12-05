@@ -91,16 +91,21 @@ def no_led(pins, first, last):
     assert not lit, f"LED on between {first} and {last}: {lit}"
 
 
-def check_reset(pins, start, release):
+def check_reset(pins, start, release, next_reset=None):
     """While ``rst_n`` = 0 (``start`` … ``release`` − 1): ``uo_out[7:4]`` = 0
     from the first cycle on, no rising edge of ``sr_latch``, ``uio_out[3:1]`` = 0.
     After the release: the first latch comes at the latest in cycle
-    ``SR_TRANSFER_CYCLES_MAX`` and gives Q = 0 (``uo_out[7:4]`` = 0 until then: P1)."""
+    ``SR_TRANSFER_CYCLES_MAX`` and gives Q = 0 (``uo_out[7:4]`` = 0 until then: P1).
+    If the next reset starts (``next_reset``) before that bound, every latch
+    up to it gives Q = 0."""
     for c in range(start, release):
         assert pins.direct(c) == 0, f"uo_out[7:4] in cycle {c} of the reset"
         assert pins.uio(c) & 0b1110 == 0, f"uio_out[3:1] in cycle {c} of the reset"
     assert not pins.latches_in(start, release - 1)
     cycle1 = release + RELEASE
+    if next_reset is not None and next_reset <= cycle1 - 1 + SRT:
+        assert all(x.q == 0 for x in pins.latches_in(release, next_reset - 1))
+        return
     first = pins.latches_in(release)[0]
     assert first.cycle <= cycle1 - 1 + SRT, f"first latch in cycle {first.cycle - cycle1 + 1}"
     assert first.q == 0
@@ -229,6 +234,7 @@ def tc_top_03c(inverted):
     """TC-TOP-03 (c): refresh during 20 ms of ``idle`` packets without gaps,
     10 sync bits each; every word is 0."""
     run = Run(inverted=inverted)
+    run.gap()  # so that the first packet starts with an edge in both polarities
     start = run.now
     while run.now < start + 20 * MS:
         run.packet(IDLE_PACKET, gap=False, sync_bits=10)
@@ -456,7 +462,8 @@ def tc_top_10(inverted):
         # InputSync (conventions, Attribution).
         errors = pins.strobes(DBG_ERR)
         for fault, start, end in faults:
-            n = len([a for a, _b in errors if start + SYNC_DELAY < a <= end + SYNC_DELAY])
+            first, last = run.first_edge(start), run.first_edge(end) or pins.length
+            n = len([a for a, _b in errors if first + SYNC_DELAY < a <= last + SYNC_DELAY])
             assert n == (0 if fault == "d" else 1), f"fault ({fault}) from {start} to {end}: error strobes {n}"
         assert len(errors) == 9
 
@@ -483,9 +490,10 @@ def strobes_per_packet(pins, packets, delay):
     """For every packet: the cycles of the strobes of ``bit``, ``packet_ok``
     and ``error`` that belong to it (conventions, Attribution), relative to its
     first cycle."""
+    first = {start: pins.run.first_edge(start) for start, _end, _n in packets}
     return [
         tuple(
-            [a - start for a, _b in pins.strobes(n) if start + delay < a <= end + delay]
+            [a - start for a, _b in pins.strobes(n) if first[start] + delay < a <= end + delay]
             for n in (DBG_BIT, DBG_OK, DBG_ERR)
         )
         for start, end, _n in packets

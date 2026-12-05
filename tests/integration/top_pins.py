@@ -21,6 +21,7 @@ quarter period before edge c (conventions of area TOP).
 
 from bisect import bisect_right
 from dataclasses import dataclass
+from pathlib import Path
 
 from siggen import dcc
 from weichendekoder import timing
@@ -47,6 +48,8 @@ GAP_CYCLES = 2_500_000 // CYCLE_NS
 #: SCK phase at ``SPI_SCK_MAX_HZ`` = 250 kHz (D-025): 4 cycles.
 SPI_PHASE = timing.F_CLK_HZ // timing.SPI_SCK_MAX_HZ // 2
 
+#: Edge lists of the MS2 captures (tests/captures/README.md).
+CAPTURES = Path(__file__).resolve().parent.parent / "captures"
 #: Magic of the configuration word (D-017; conventions, SPI words).
 CONFIG_MAGIC = 0b1101
 # Pins (ARCHITECTURE.md 5.3).
@@ -117,9 +120,11 @@ class Run:
     conventions unless a step changes them: block 0, ``dcc_offset`` 0,
     ``mm_enable`` 0, CS high, ``ena`` 1 (conventions, Time and start).
 
-    The track signal comes from ``siggen`` and is applied to ``ui_in[0]``
-    inverted (mapping ACTIVE_LOW), or as generated with ``inverted`` = True
-    (conventions, Track input). "No signal" is ``ui_in[0]`` = 1.
+    The track signal comes from ``siggen``. Its levels reach ``ui_in[0]`` as
+    through the optocoupler, inverted (``siggen`` mapping ACTIVE_LOW); with
+    ``inverted`` = True the track signal itself is inverted first, so that
+    ``ui_in[0]`` equals its level (conventions, Track input). "No signal" is
+    ``ui_in[0]`` = 1.
     """
 
     def __init__(self, *, inverted=False, block=0, dcc_offset=0, mm_enable=0, reset=10, settle_ms=1):
@@ -141,7 +146,7 @@ class Run:
         self.resets = [(1, reset)]
         self.set(reset + 1, rst_n=1)
         self.now = reset + 1 + round(settle_ms * MS)
-        self.last = None  # track level of the last piece of signal; None: no signal
+        self.last = None  # track level of the last piece of signal, kept across no signal
 
     def set(self, cycle, **values):
         """Change input pins from ``cycle`` on."""
@@ -193,12 +198,32 @@ class Run:
     def _pin(self, level):
         return level if self.inverted else 1 - level
 
+    def track_pin(self):
+        """``ui_in[0]`` during the last piece of signal."""
+        return self._pin(self.last)
+
+    def first_edge(self, cycle):
+        """The first cycle from ``cycle`` on in which ``ui_in[0]`` differs from
+        the cycle before, or None. A piece of signal whose first half bit has
+        the level before it starts with its first edge only there (area DCC,
+        Attribution)."""
+        level = None
+        for c in sorted(k for k in self.changes if "track" in self.changes[k]):
+            value = self.changes[c]["track"]
+            if c >= cycle and level is not None and value != level:
+                return c
+            level = value
+        return None
+
     def _first_level(self):
-        """Level of the next piece of signal: opposite to the last one, after
-        no signal the level that gives ``ui_in[0]`` = 0."""
-        if self.last is None:
-            return 0 if self.inverted else 1
-        return 1 - self.last
+        """Track level of the next piece of signal: opposite to the last level
+        of the signal, also after a time without signal; the first piece starts
+        with level 1, as ``siggen`` generates it. So the levels are the same in
+        both polarities and only their mapping to ``ui_in[0]`` differs: as
+        generated, the first piece starts with ``ui_in[0]`` = 0; inverted, its
+        first half bit has ``ui_in[0]`` = 1, as without signal, and the first
+        edge comes at its end."""
+        return 1 if self.last is None else 1 - self.last
 
     def _segments(self, segments):
         """Append (track level, duration in ns) at ``now``, edges rounded to
@@ -214,12 +239,14 @@ class Run:
         """Append a ``siggen`` waveform (track levels)."""
         self._segments((s.level, s.duration_ns) for s in waveform.segments)
 
-    def packet(self, data, *, gap=True, **kwargs):
+    def packet(self, data, *, gap=True, transform=None, **kwargs):
         """A DCC packet (``siggen.dcc.packet_waveform``), starting with the
         level opposite to the last one; with ``gap`` followed by 2.5 ms of
-        constant level, whose first edge closes the end bit. Returns the end
-        of the packet: the cycle in which that edge is at ``ui_in[0]``."""
-        self.wave(dcc.packet_waveform(data, start_level=self._first_level(), **kwargs))
+        constant level, whose first edge closes the end bit. ``transform``
+        may change the waveform, e.g. add a glitch. Returns the end of the
+        packet: the cycle in which that edge is at ``ui_in[0]``."""
+        waveform = dcc.packet_waveform(data, start_level=self._first_level(), **kwargs)
+        self.wave(waveform if transform is None else transform(waveform))
         end = self.now
         if gap:
             self.gap()
@@ -242,11 +269,42 @@ class Run:
     def no_signal(self, cycles):
         """``ui_in[0]`` = 1 for ``cycles``."""
         self.set(self.now, track=1)
-        self.last = None
         self.now += cycles
 
     def wait_ms(self, ms):
         self.no_signal(round(ms * MS))
+
+    def hold_pin(self, value, cycles):
+        """``ui_in[0]`` = ``value`` for ``cycles``, whatever the polarity: the
+        track signal stops (1: no voltage, as no signal)."""
+        self.set(self.now, track=value)
+        self.now += cycles
+
+    def capture(self, name, *, from_ms=0):
+        """Replay an edge list of ``tests/captures`` from ``from_ms`` to its
+        end. Its levels are track levels (mapped as the generated signal), and
+        ``Z`` (no voltage) is ``ui_in[0]`` = 1 (conventions, Track input).
+        Edges are rounded to the nearest clock edge. The level after the
+        replay counts as the last level of the signal."""
+        rows, meta = [], {}
+        for line in (CAPTURES / name).read_text().splitlines():
+            if line.startswith("#"):
+                key, _, value = line[1:].partition(":")
+                meta[key.strip()] = value.strip()
+            elif not line.startswith("time_ns"):
+                t, level = line.split(",")
+                rows.append((int(t), level))
+        end_ns = int(meta["samples"]) * int(meta["sample_interval_ns"])
+        start_ns = from_ms * 1_000_000
+        before = [r for r in rows if r[0] <= start_ns]
+        rows = [(start_ns, before[-1][1])] + [r for r in rows if start_ns < r[0] < end_ns]
+        base = self.now
+        for t, level in rows:
+            pin = 1 if level == "Z" else self._pin(int(level))
+            self.set(base + round((t - start_ns) / CYCLE_NS), track=pin)
+            if level != "Z":
+                self.last = int(level)
+        self.now = base + round((end_ns - start_ns) / CYCLE_NS)
 
     def until(self, cycle):
         """No signal up to ``cycle`` (exclusive)."""
