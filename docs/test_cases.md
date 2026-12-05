@@ -1123,7 +1123,8 @@ item 3). Red is `position` 0, green 1.
   no two different MM packets within the copy gap.
 - **Source.** Actions from `tests/captures/README.md` (as performed,
   confirmed by Prof. Keil on 2026-12-05). Packets, order and counts from the
-  independent decode (area CAP, conventions) of each record, run once for
+  independent decode (area CAP, conventions; `tests/captures/decode_captures.py`,
+  which no test imports) of each record, run once for
   each polarity of TC-CAP-01 (`Z` mapped as in the conventions, edge times
   rounded to 0.5 µs): both polarities give the same result. The decode was
   first checked against the captures with known content: it finds exactly
@@ -1134,6 +1135,7 @@ item 3). Red is `position` 0, green 1.
   narrowed or widened by 2 µs. Measured in the M14 packets: DCC "1" halves
   57.5–60.0 µs, "0" halves 99.0–100.5 µs; MM pulse periods 103.0–104.0 µs,
   shorter parts 12.5–13.5 µs (all after rounding to 0.5 µs).
+- **Approval.** Table approved by Prof. Keil on 2026-12-05.
 
 | Record | Actions (`tests/captures/README.md`) | `DccReceiver` commands in order | `MmReceiver` commands in order | DCC packets (`packet_ok`) |
 |---|---|---|---|---|

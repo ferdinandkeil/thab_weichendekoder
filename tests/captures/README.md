@@ -62,6 +62,20 @@ with a capture, the capture wins.
 The full list of measurements and the question each one answers is in
 `docs/protocols.md`, section 7 (M1–M14).
 
+## Independent decode
+
+`decode_captures.py` in this folder decodes edge lists independently of the
+design (`docs/test_cases.md`, area CAP, *Independent decode*): DCC packets,
+MM accessory packets with the pair rule of D-045, cut and damaged packets,
+once for each replay polarity of TC-CAP-01. It reads only the edge lists and
+uses no code from `hdl/`, `tools/` or other tests. It is an evaluation tool,
+not a test: no test imports it, and pytest does not collect it. It was used
+to derive the table *CAP capture cases* of `docs/test_cases.md`; the tests
+of TC-CAP-01 take their expected values only from that table. Placed here
+with the approval of Prof. Keil (2026-12-05) as a reading of D-048.
+
+Usage: `python3 tests/captures/decode_captures.py [-v] tests/captures/m14_*.csv`
+
 ## Capture descriptions
 
 One entry per capture file, using this template:
@@ -127,8 +141,8 @@ hysteresis ±3 V).
     press came a little earlier than planned. The actions given below are
     the ones actually performed, confirmed by Prof. Keil on 2026-12-05.
     `m14_dcc_03` is the second attempt; the first was discarded.
-  - Each record was decoded independently of the design (`docs/test_cases.md`,
-    area CAP, *Independent decode*); every noted action has its packets and
+  - Each record was decoded independently of the design with
+    `decode_captures.py` (section *Independent decode* above); every noted action has its packets and
     every accessory packet is explained by a noted action. The expected
     commands are in the table *CAP capture cases* of `docs/test_cases.md`.
 
