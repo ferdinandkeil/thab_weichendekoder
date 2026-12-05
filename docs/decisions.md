@@ -1456,3 +1456,142 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     the intent of D-043: the users' turnouts run on MM by default.
 - **Participants:** Prof. Keil, Claude Code session (issue #62); revised
   after the independent review of PR #63
+
+## D-047 – M14 as 18 records of 10 s
+
+- **Date:** 2026-12-05
+- **Decision:** The capture of normal operation (M14, ARCHITECTURE.md 7.1
+  and 8: "several minutes" of operation, DCC and MM) is taken as 18 records
+  of 10 s each, 10 with DCC and 8 with MM accessory commands, together
+  3 minutes (100 s DCC, 80 s MM), with locomotives running throughout. Each
+  record is replayed as a whole in both polarities (TC-CAP-01). This
+  replaces the plan of records of about 100 s in `docs/measurement_plan.md`.
+- **Rationale:** A 100-s record at 5 MSa/s is 500 Mpts, about 2 GB as
+  `.bin`; the internal memory of the oscilloscope holds only a few such
+  files and each takes minutes to fetch. 10 s at 5 MSa/s is 50 Mpts, the
+  setting used and checked for M1–M13. The replay of 10 s through
+  `InputSync` and both receivers takes several minutes per polarity; pieces
+  of 10 s spread over the CI shards, one record of 100 s would not. Together
+  the records cover 3 minutes of operation, which is read as "several
+  minutes" of ARCHITECTURE.md 8, though no single record and neither format
+  alone is that long. What is lost: behaviour that only shows over more
+  than 10 s without a break in the replay (for example slow drift).
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #68),
+  independent review of PR #74.
+
+## D-048 – Tests stay allowed after the feature freeze
+
+- **Date:** 2026-12-05
+- **Decision:** This deviates from ARCHITECTURE.md 9.5 ("Feature-Freeze:
+  danach nur noch Fehlerbehebung") and the freeze rule of CLAUDE.md
+  ("Arbeitsweise laut Zeitplan"); both documents stay unchanged. After the
+  feature freeze (Sat 2026-12-05) and until the submission, besides bug
+  fixes with a reproducing test, new or extended tests are allowed under
+  these conditions:
+  - **Scope (allow list).** A test PR may change only: test files in
+    `tests/` (no `conftest.py` anywhere in `tests/`, added or changed);
+    shared helpers in `tests/` (e.g. `tests/unit/mm_bench.py`) and
+    `tests/fixtures/` only by additions; `docs/test_cases.md`; added
+    captures and their entries in `tests/captures/README.md`; added
+    measured values in `docs/protocols.md` that a new test case cites. In a
+    test PR, everything else (`hdl/`, `src/`, `info.yaml`, `pyproject.toml`,
+    `tools/` including `tools/export.py`, `tools/capture_to_edges.py` and
+    the signal generator `tools/siggen/`, `test/` with the gate-level
+    testbench, `.github/`, `requirements.txt`, `.devcontainer/`) changes
+    only on the bug-fix path.
+  - **Only adding checks.** An extended test may only add checks: nothing
+    is loosened, removed or marked `skip`/`xfail` (CLAUDE.md "Tests").
+    Captures are only added, never changed.
+  - **Normal rules.** Catalogue first; the test is written by a session
+    that does not develop the module under test (CLAUDE.md "Tests" and
+    "Unabhängige Prüfung"); independent review; approval by a human.
+  - **Ranking.** Top, MM, UART and bug-fix PRs go first for CI runners,
+    review sessions and approval (D-043, D-046). A test PR must not delay
+    them: it waits or is brought up to date so that it never forces one of
+    them to run CI again. A test with long replays (e.g. TC-CAP-01) makes
+    the slow shards of every later PR longer; Prof. Keil decides when such
+    a test is merged. Prof. Keil decides conflicts.
+  - **Cut-offs unchanged.** D-048 does not change the cut-off of D-043 and
+    D-046: tests with `mm=True` or `uart=True` count only if the module is
+    in version 1 by then.
+  - **A test that finds a fault** does not go to `main` alone with red CI
+    or `xfail`. The fault is fixed on the bug-fix path (failing test first,
+    then the fix), and the test is merged with the fix, or as Prof. Keil
+    decides. If a fault shows up so late that a fix with GDS and
+    gate-level run no longer fits before the planned submission, Prof.
+    Keil decides between fixing (using the buffer until about 21:00),
+    submitting with a documented known issue, or dropping the affected
+    function.
+  - **After the final review (Sun 2026-12-06).** A test PR merged after it
+    does not change the submitted design, so the final review is not
+    repeated; the session that merges the test PR adds its result to the
+    review report.
+- **Rationale:** Tests do not change the design that goes into the silicon,
+  and without an FPGA prototype they are the only safeguard before the
+  submission. The allow list keeps out everything that could change the
+  silicon or what CI checks before a merge. Examples of open test work:
+  the capture replay of normal operation TC-CAP-01 (#68, after the M14
+  recording) and the follow-up of the review of PR #77 (#78).
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #79),
+  independent review of PR #80.
+
+## D-049 – `DiagUart`: text format of a line and when an event is taken
+
+- **Date:** 2026-12-05
+- **Decision:**
+  - **Line format.** Every line has exactly 9 characters in ASCII: the
+    source, the kind, a space, the 16 bits of `DiagEvent.data` as four hex
+    digits (most significant digit first), then CR and LF:
+
+    | Character | Content |
+    |---|---|
+    | 1 | Source of the event: `C` = `coil_diag`, `D` = `dcc_diag`, `M` = `mm_diag` |
+    | 2 | `DiagEvent.kind` as one hex digit (`0`–`F`, all 16 values, reserved ones included) |
+    | 3 | Space |
+    | 4–7 | `data[15:12]`, `data[11:8]`, `data[7:4]`, `data[3:0]`, each as one hex digit |
+    | 8–9 | CR (0x0D), LF (0x0A) |
+
+    Hex digits are `0`–`9` and upper-case `A`–`F`. The field `proto` is not
+    printed; the source letter takes its place. The turnout number is
+    printed as it is in `data` (0-based; turnout 1 on the MS2 is `000`).
+    Examples: `D0 18A3` (DCC, turnout 0x0A3, straight, activate),
+    `D0 2000` (DCC reset packet, `all_off`), `M0 0004` (MM off command for
+    turnout 4), `D1 0000` (DCC checksum error), `C4 000F` (`COIL_TIMEOUT`
+    of coil 15), each followed by CR LF.
+  - **Frame.** 8N1 at `UART_BAUD`: start bit 0, 8 data bits with the least
+    significant bit first, one stop bit 1. Every bit lasts exactly
+    `UART_BIT_CYCLES` clock cycles. The characters of a line follow each
+    other without a gap. A line lasts 9 × 10 × `UART_BIT_CYCLES` cycles
+    (9 360 cycles, 4.68 ms at 2 MHz).
+  - **When an event is taken.** `DiagUart` is idle after reset. In a cycle
+    *k* in which it is idle and at least one input has `valid` = 1, it takes
+    the event of the input with the highest priority (`coil_diag`, then
+    `dcc_diag`, then `mm_diag`); the events of the other inputs in cycle *k*
+    are discarded. `tx` is registered: the start bit of the first character
+    is on `tx` in cycles *k* + 1 to *k* + `UART_BIT_CYCLES`.
+  - **"While a line is being sent"** (D-021, ARCHITECTURE.md 4.3) means the
+    cycles *k* + 1 up to and including the last cycle of the stop bit of LF,
+    *k* + 90 × `UART_BIT_CYCLES`. Every event offered in these cycles is
+    discarded. From cycle *k* + 90 × `UART_BIT_CYCLES` + 1 the module is
+    idle again and takes the next event; so at least one extra idle cycle
+    lies between two lines.
+  - **Reset.** While reset is active `tx` = 1 and no event is taken; a line
+    that is cut by a reset is not resumed.
+- **Rationale:**
+  - A fixed format that prints the raw fields needs only a character
+    counter and a multiplexer of nibbles, no conversion to decimal and no
+    distinction by kind; this keeps the area and the test cases small before
+    the cut-off of D-043 and D-046. A readable format with mnemonics and
+    decoded flags (15 characters) and decimal numbers (about 30 more
+    flip-flops for a binary-to-BCD conversion) were offered and rejected.
+    The reader decodes the bits with `interfaces.DiagEvent`.
+  - The source letter instead of `proto`: `CoilSequencer` sends
+    `COIL_TIMEOUT` with `proto` = 0, which would read as DCC; for the
+    receivers the source and `proto` agree.
+  - 0-based turnout numbers match `DiagEvent` directly and need no adder.
+  - 9 characters instead of the "about 30" assumed in D-022 shorten a line
+    to 4.68 ms, so fewer events are lost while a line is sent.
+  - Estimated size: about 38 flip-flops (event register 22: source 2, kind
+    4, data 16; character counter 4; bit counter 4; baud counter 7; `tx` 1),
+    in line with the 40 assumed in D-043.
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #62)

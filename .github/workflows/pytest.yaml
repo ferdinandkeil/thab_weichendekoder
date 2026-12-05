@@ -63,6 +63,15 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v6
 
+      # The TOP and SAFE tests (tests/integration) simulate the exported Verilog
+      # in Icarus; same build as the devcontainer and test.yaml (issue #47).
+      - name: Install iverilog
+        shell: bash
+        run: |
+          wget -q https://github.com/TinyTapeout/iverilog/releases/download/v13.0/iverilog_13.0-1_amd64.deb
+          sudo apt-get update
+          sudo apt-get install -y ./iverilog_13.0-1_amd64.deb
+
       - name: Setup python
         uses: actions/setup-python@v6
         with:
@@ -103,6 +112,15 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
+
+      # The TOP and SAFE tests (tests/integration) simulate the exported Verilog
+      # in Icarus; same build as the devcontainer and test.yaml (issue #47).
+      - name: Install iverilog
+        shell: bash
+        run: |
+          wget -q https://github.com/TinyTapeout/iverilog/releases/download/v13.0/iverilog_13.0-1_amd64.deb
+          sudo apt-get update
+          sudo apt-get install -y ./iverilog_13.0-1_amd64.deb
 
       - name: Setup python
         uses: actions/setup-python@v6

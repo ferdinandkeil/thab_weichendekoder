@@ -29,7 +29,13 @@ def test_tc_exp_02_tiny_tapeout_interface():
     """TC-EXP-02: module name and port list match the Tiny Tapeout interface."""
     text = _load_export().export()
 
-    assert re.search(r"^module tt_um_ferdinandkeil_weichendekoder\s*\(", text, re.M)
+    top = re.search(
+        r"^module tt_um_ferdinandkeil_weichendekoder\s*\(.*?^endmodule", text, re.M | re.S
+    )
+    assert top
+    # Only the ports of the top module itself; the file also holds the
+    # submodules of the hierarchy, each with its own ports.
+    text = top.group(0)
 
     expected = {
         "ui_in": ("input", 8),

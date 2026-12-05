@@ -1,4 +1,5 @@
-// Based on the Tiny Tapeout GF Verilog template (Apache-2.0); modified: module name.
+// Based on the Tiny Tapeout GF Verilog template (Apache-2.0); modified: module name,
+// and only the signals of tb are dumped (TC-TOP-16 runs millions of cycles, issue #47).
 `default_nettype none
 `timescale 1ns / 1ps
 
@@ -10,7 +11,7 @@ module tb ();
   // Dump the signals to a FST file. You can view it with gtkwave or surfer.
   initial begin
     $dumpfile("tb.fst");
-    $dumpvars(0, tb);
+    $dumpvars(1, tb);
     #1;
   end
 

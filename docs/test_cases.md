@@ -25,7 +25,7 @@ Each test case has:
 
 | Area | Content |
 |---|---|
-| PH | Placeholder top module (issue #1, removed when the real top module replaces it) |
+| PH | Placeholder top module (issue #1); retired, superseded by area TOP (issue #54) |
 | EXP | Verilog export |
 | IF | Interfaces in `interfaces.py` (contract tests) |
 | TIME | Time constants in `timing.py` |
@@ -53,14 +53,16 @@ Each test case has:
 
 ### PH – Placeholder top module
 
-These cases apply only while the placeholder top module from issue #1 is in
-place. They are retired together with it.
+These cases applied only while the placeholder top module from issue #1 was in
+place. They are retired with the real `Top` (issue #54) and superseded by area
+TOP: TC-TOP-01 (pin directions, fixed outputs), TC-TOP-02 (reset) and
+TC-TOP-16 (cocotb at RTL and gate level). Their tests are removed.
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
-| TC-PH-01 | S3 (all coils off); placeholder definition | Any value on `ui_in` and `uio_in`, `ena` 0 or 1, `rst_n` 0 or 1, clock running | Coil and shift register outputs `uo_out[2:0]` and `uo_out[7:4]` = 0 and `uio_out` = 0 at all times | Issue #1 (placeholder drives all outputs to 0 except the status LED, D-007); ARCHITECTURE.md 6.1 S3 | `tests/unit/test_top_placeholder.py` (unit); `test/test.py` (cocotb RTL and gate level) |
-| TC-PH-02 | Pinout 5.3 (`uio` default direction); placeholder definition | Same as TC-PH-01 | `uio_oe` = 0 at all times, i.e. all `uio` pins are inputs | Issue #1 (all `uio` configured as inputs) | `tests/unit/test_top_placeholder.py` (unit); `test/test.py` (cocotb RTL and gate level) |
-| TC-PH-03 | Placeholder definition (D-007); status LED as sign of life (ARCHITECTURE.md 6.2) | (a) `rst_n` = 0 with `ui_in[0]` = 1; (b) `rst_n` = 1, `ui_in[0]` changed shortly after a rising clock edge | (a) `uo_out[3]` = 0 from the first rising clock edge with `rst_n` = 0 until reset is released (synchronous reset, D-008); (b) `uo_out[3]` keeps its old value after the first rising edge and takes the new value of `ui_in[0]` after the second rising edge | D-007 (placeholder: `ui_in[0]` to `uo_out[3]` through two flip-flops, reset clears them) | `tests/unit/test_top_placeholder.py` (unit); `test/test.py` (cocotb RTL and gate level) |
+| TC-PH-01 | S3 (all coils off); placeholder definition | Any value on `ui_in` and `uio_in`, `ena` 0 or 1, `rst_n` 0 or 1, clock running | Coil and shift register outputs `uo_out[2:0]` and `uo_out[7:4]` = 0 and `uio_out` = 0 at all times | Issue #1 (placeholder drives all outputs to 0 except the status LED, D-007); ARCHITECTURE.md 6.1 S3 | Retired (issue #54): superseded by TC-TOP-01, TC-TOP-02 and TC-TOP-16 |
+| TC-PH-02 | Pinout 5.3 (`uio` default direction); placeholder definition | Same as TC-PH-01 | `uio_oe` = 0 at all times, i.e. all `uio` pins are inputs | Issue #1 (all `uio` configured as inputs) | Retired (issue #54): superseded by TC-TOP-01, TC-TOP-02 and TC-TOP-16 |
+| TC-PH-03 | Placeholder definition (D-007); status LED as sign of life (ARCHITECTURE.md 6.2) | (a) `rst_n` = 0 with `ui_in[0]` = 1; (b) `rst_n` = 1, `ui_in[0]` changed shortly after a rising clock edge | (a) `uo_out[3]` = 0 from the first rising clock edge with `rst_n` = 0 until reset is released (synchronous reset, D-008); (b) `uo_out[3]` keeps its old value after the first rising edge and takes the new value of `ui_in[0]` after the second rising edge | D-007 (placeholder: `ui_in[0]` to `uo_out[3]` through two flip-flops, reset clears them) | Retired (issue #54): superseded by TC-TOP-01, TC-TOP-02 and TC-TOP-16 |
 
 ### EXP – Verilog export
 
@@ -278,7 +280,7 @@ them where they do not say otherwise.
 | TC-DCC-02 | Function 3: address conversion with `dcc_offset` = 0 (MS2 numbering) | `dcc_offset` = 0; basic accessory packets as sent by the MS2: `81 F8 79`, `81 F9 78`, `81 F0 71`, `80 E8 68`, `81 E8 69`, `8B EF 64` | Commands (`turnout`, `position`, `activate`): (0, 0, 1), (0, 1, 1), (0, 0, 0), (252, 0, 1), (256, 0, 1), (299, 1, 1), i.e. MS2 turnout n gives `turnout` = n − 1 | `docs/protocols.md` 2.4 (measured: `81 F9 78`, `80 E8 68`, `81 E8 69`, `8B EF 64` in `m1_*`; `81 F8 79` and `81 F0 71` in `m2_dcc_t0001_red_short.csv` and `m3_dcc_t0001_t0002_interleave.csv`); D-033 | `tests/unit/test_dcc_receiver.py` (unit) |
 | TC-DCC-03 | Function 3: wrap-around and `dcc_offset` = 1 | Activate packets with R = 0 for A = 0, 1, 2, 3, 4 and 2047 (A = 0: `80 F8 78`), first with `dcc_offset` = 0, then with `dcc_offset` = 1 | `dcc_offset` = 0: `turnout` 2044, 2045, 2046, 2047, 0, 2043; `dcc_offset` = 1: `turnout` 0, 1, 2, 3, 4, 2047 | RCN-213 2.1 (linear numbering, A = 0…3 = user addresses 2045–2048); D-033 | `tests/unit/test_dcc_receiver.py` (unit) |
 | TC-DCC-04 | Functions 7 (debug signals) and 9 (LED mode 3, D-020): `error` only in a started packet (D-033) | (a) signal without any DCC packet: replay of `m4_dcc_idle.csv`, and MM packets from the signal generator; (b) a DCC packet with a correct preamble and start bit but a wrong checksum; (c) the same with a half bit of 75 µs after the start bit (first half of the first bit after the start bit); (d) replay of `m2_dcc_t0001_red_long.csv` and `m1_dcc_t0300_red_green.csv`, where MM and mfx follow every correct DCC packet | (a) no `error` strobe and no `diag` error event; (b) exactly one `error` strobe and one `CHECKSUM_ERR`, no command; (c) exactly one `error` strobe and one `TIMING_ERR`, no command; in (b) and (c) the next correct packet is received; (d) no `error` strobe and no `diag` error event, one `packet_ok` for every DCC packet (14 and 12) | D-033; `docs/protocols.md` 5 (no DCC idle stream at the MS2); RCN-211 2, 6 | `tests/unit/test_dcc_receiver.py` (unit) |
-| TC-DCC-05 | S4 and function: short pulses of 3.8 µs | At the `track` input of `DccReceiver`, in both polarities: a segment of 100 µs cells with 50 µs halves (any cell pattern), a pulse of 3.8 µs (`track` changes only at clock edges, so the pulse is tested with the whole numbers of cycles just below and above 3.8 µs), a constant level of 6.0 ms of the opposite level, then a correct basic accessory packet; the same with the 3.8 µs pulse between two copies of a command. In addition on integration level (`InputSync` with the default glitch filter + `DccReceiver`): replay of `m4_dcc_idle.csv` around 993.954 ms, followed by a correct packet | The packets are received; the 3.8 µs pulse gives no command, no `error` strobe and no `diag` error event | `docs/protocols.md` 4 (measured: 3.80–3.85 µs pulses before a 6 ms level, e.g. `m13_mfx_loco.csv` 626.707 ms); D-033 | `tests/unit/test_dcc_receiver.py` (unit); integration part open: test follows with `InputSync` |
+| TC-DCC-05 | S4 and function: short pulses of 3.8 µs | At the `track` input of `DccReceiver`, in both polarities: a segment of 100 µs cells with 50 µs halves (any cell pattern), a pulse of 3.8 µs (`track` changes only at clock edges, so the pulse is tested with the whole numbers of cycles just below and above 3.8 µs), a constant level of 6.0 ms of the opposite level, then a correct basic accessory packet; the same with the 3.8 µs pulse between two copies of a command. In addition on integration level (`InputSync` with the default glitch filter + `DccReceiver`): replay of `m4_dcc_idle.csv` from 987.177 ms (edge before a 6 ms level) to 999.984 ms, i.e. mfx-like cells, the 3.83 µs pulse at 993.954 ms and the following 6.0 ms level, then a correct basic accessory packet | The packets are received; the 3.8 µs pulse gives no command, no `error` strobe and no `diag` error event | `docs/protocols.md` 4 (measured: 3.80–3.85 µs pulses before a 6 ms level, e.g. `m13_mfx_loco.csv` 626.707 ms); D-033 | `tests/unit/test_dcc_receiver.py` (unit); `tests/integration/test_dcc_integration.py` (integration) |
 | TC-DCC-06 | Functions 1–3: address conversion at block boundaries, both `dcc_offset` settings | Basic accessory packets for the 17 addresses A of table "DCC address cases" below (first, middle and last turnout of blocks 1, 31 and 63 and the turnouts just outside), each with (D, R) = (1, 0), (1, 1), (0, 0), (0, 1); the whole sequence once with `dcc_offset` = 0 and once with `dcc_offset` = 1 | One command per packet, in order: `turnout` as in the table (`dcc_offset` = 0: A − 4; `dcc_offset` = 1: A), `position` = R, `activate` = D, `all_off` = 0; outputs as for every correct basic accessory packet (conventions) | RCN-213 2.1 (address bits, D, R); `docs/protocols.md` 2.4 (measured: MS2 turnout n gives A = n + 3; MS2 turnouts 8, 9, 253, 256, 257 of the table are in `m1_*`); D-033; ARCHITECTURE.md 5.3 (`dcc_offset`), 7.2 | `tests/unit/test_dcc_receiver.py` (unit) |
 | TC-DCC-07 | Function 1, D-021: command fields and diag word | `dcc_offset` = 0; `81 F8 79`, `81 F9 78`, `81 F0 71`, `81 F1 70` (A = 4 with (D, R) = (1, 0), (1, 1), (0, 0), (0, 1)), then `BF 8E 31` (A = 2047, D = 1, R = 0) with `dcc_offset` = 1 | `cmd` (`proto`, `turnout`, `position`, `activate`, `all_off`) = (DCC, 0, 0, 1, 0), (DCC, 0, 1, 1, 0), (DCC, 0, 0, 0, 0), (DCC, 0, 1, 0, 0), (DCC, 2047, 0, 1, 0); `diag` `PACKET_OK` with `data` = 0x1000, 0x1800, 0x0000, 0x0800, 0x17FF; 28 bit strobes and one `packet_ok` each, no `error` | RCN-213 2.1; `docs/protocols.md` 2.4 (`81 F8 79` measured); ARCHITECTURE.md 5.1 (`DiagEvent.data`); D-021; D-035 | `tests/unit/test_dcc_receiver.py` (unit) |
 | TC-DCC-08 | D-012: reset packet gives `all_off` | `00 00 00` alone, and between `81 F8 79` and `81 F0 71`; with `dcc_offset` = 0 and 1 | For the reset packet one command (DCC, `turnout` 0, `position` 0, `activate` 0, `all_off` 1) with either `dcc_offset` (no address conversion: not 2044), `diag` `PACKET_OK` with `data` = 0x2000, 28 bit strobes, one `packet_ok`; the accessory packets around it give their own commands, (0, 0, 1) and (0, 0, 0) with `dcc_offset` = 0 and (4, 0, 1) and (4, 0, 0) with `dcc_offset` = 1 (A = 4) | RCN-211 4.1; RCN-213 1.2; D-012; ARCHITECTURE.md 5.1 (`all_off` = 1: other fields 0) | `tests/unit/test_dcc_receiver.py` (unit) |
@@ -369,9 +371,101 @@ checksum); it found exactly these 194 packets and sequences.
 
 ### MM – `MmReceiver` (only if included)
 
+`MmReceiver` is tested as a black box through its signature ports only
+(`track`, `tick_1us`, `mm_enable`, `cmd`, `debug`, `diag`). The following
+conventions apply to all cases of this area (D-045).
+
+- **Time.** One clock cycle (c) is 0.5 µs (D-011). The test drives `tick_1us`
+  as `TickGen` does (high for one cycle every `TICK_1US_CYCLES` cycles, D-031)
+  and `mm_enable` = 1 unless a case says otherwise. `track` changes only at
+  clock edges. Windows from `timing.py` (TC-TIME-12): period 188–228 c, shorter
+  part 16–78 c, away part of a long 18th pulse 110–212 c (pulse 18 is judged
+  by its away part only), pause 600 c. The copy gap of 2000 µs is measured
+  with `tick_1us` (D-045), so its resolution is 1 µs: a copy up to 1 µs
+  beyond the limit may be accepted or rejected depending on the phase of
+  `tick_1us`. "Just outside" is 1 c for the windows counted in cycles and
+  2 µs (4 c) for the copy gap.
+- **Rest level and pulses.** The rest level is the level `track` has held
+  without change for at least `MM_PAUSE_MIN_CYCLES` cycles. A pulse starts
+  when `track` leaves the rest level and consists of the part away from rest
+  followed by the part back at rest; the next pulse starts when `track` leaves
+  rest again. *s*ₖ is the cycle in which pulse *k* of a packet starts. A
+  **short** pulse has its away part in the shorter-part window, a **long**
+  pulse its back part. Nothing is assumed about which level is high: every
+  case with a generated signal is run as described and inverted.
+- **Signals.** Unless a case says otherwise, packets use the measured MS2
+  values of `docs/protocols.md` 3.4 rounded to cycles: period 207 c
+  (103.5 µs), short away part 26 c, long away part 181 c; a command is 8
+  packets with *s*₁ of each copy 1 700 c (850 µs, t1) after *s*₁₈ of the
+  packet before it within a double packet and 3 196 c (1 598 µs, t2) between
+  double packets; every signal starts after at least 2 000 c at rest.
+  Packets are written as 9 positions, e.g. `1 open 0 0 | 0 1 1 0 1` (trits of
+  positions 1–4, then binary positions 5–9). The test signal generator
+  (`tools/siggen/mm.py`) may be used for the pulse coding; its default
+  timing (secondary values) is replaced by the values above.
+- **Decoding** (D-045 item 3): address value *v* = Σ trit(*i*) · 3^(*i*−1)
+  with open = 2; *a* = *v* for *v* = 1–79, *a* = 80 for *v* = 0; *v* = 80 has
+  no effect. Expected command: `turnout` = 4 (*a* − 1) + pos7 + 2 · pos8 if
+  pos9 = 1, `turnout` = 4 (*a* − 1) if pos9 = 0; `position` = pos6;
+  `activate` = pos9; `all_off` = 0; `proto` = MM. Position 5 = 1 gives no
+  command. These rules are the measured MS2 mapping of `docs/protocols.md`
+  3.4 (MS2 turnout *n* gives `turnout` = *n* − 1).
+- **Pairs** (D-045 item 4): a valid packet whose *s*₁ is at most
+  `MM_COPY_GAP_MAX_US` after *s*₁₈ of the directly preceding valid packet
+  and that is equal to it gives one command, if the preceding packet did not
+  itself give a command. A valid packet that differs from such an unused
+  preceding packet within the copy gap is a checksum error; it then counts
+  as the unused preceding packet for the next one.
+- **Expected outputs** (ARCHITECTURE.md 5.2; `interfaces.ReceiverDebug`,
+  `interfaces.DiagEvent`; D-021, D-033, D-045):
+  - *Valid packet* (18 pulses inside the windows, no pulse start in
+    *s*₁₈ … *s*₁₈ + `MM_PAUSE_MIN_CYCLES` − 1, coding valid): exactly 9
+    `debug.bit` strobes and one `debug.packet_ok` strobe, the latter in
+    *s*₁₈ + `MM_PAUSE_MIN_CYCLES` … *s*₁₈ + `MM_PAUSE_MIN_CYCLES` + 4.
+  - *Command* (pair rule): in addition exactly one `cmd` element and one
+    `diag` event `PACKET_OK`, both in the window of the `packet_ok` strobe of
+    the second packet, with `proto` = MM and `diag.data` = `turnout` + 2048 ·
+    `position` + 4096 · `activate` + 8192 · `all_off`.
+  - *Started packet with an error*: a packet has started when *s*₂ − *s*₁ is
+    inside the period window and the shorter part of pulse 1 inside its
+    window. From then on, any pulse outside the windows is a `TIMING_ERR`, a position
+    with an invalid pulse combination or a pulse start in *s*₁₈ + 1 …
+    *s*₁₈ + `MM_PAUSE_MIN_CYCLES` − 1 is a `FRAMING_ERR`, and the pair rule
+    gives `CHECKSUM_ERR`. Each gives exactly one `debug.error` strobe and one
+    `diag` event of that kind with `proto` = MM and `data` = 0 in the same
+    cycle, at most 4 cycles after the cycle in which the pulse that shows
+    the fault is judged, no `packet_ok` (except for `CHECKSUM_ERR`, where
+    the packet itself is valid), no `cmd`. A pulse *k* < 18 is judged when it
+    is complete: at *s*ₖ₊₁, or at *s*ₖ + `MM_PERIOD_MAX_CYCLES` + 1 if no
+    pulse has started by then; pulse 18 is judged when its away part ends,
+    or at *s*₁₈ + `MM_LONG_PART_MAX_CYCLES` + 1 if it has not ended by then.
+    So a fault of the away part of pulse *k* < 18 is reported at *s*ₖ₊₁, not
+    when the track returns (decided by Prof. Keil on 2026-12-04, MM test
+    session F1). A `debug.bit` strobe for every position whose second pulse
+    was judged valid before the fault.
+  - *Anything else* (signals before a rest level is established, pulses
+    that do not start a packet, MM locomotive packets, mfx, DCC, the 3.8 µs
+    pulses): no output at all.
+  - After an error, after `mm_enable` = 0 and after reset, a packet starts only
+    after a new rest period of `MM_PAUSE_MIN_CYCLES`.
+- Tests take all numbers from `interfaces.py` and `timing.py`.
+
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
-| TC-MM-01 | S4 and function: short pulses of 3.8 µs | As TC-DCC-05 (both polarities, both test levels), with an MM solenoid command (8 packets) instead of the DCC packet | The command is received; the 3.8 µs pulse gives no command and no `error` strobe | `docs/protocols.md` 4 (measured); D-033 | open: test follows with `MmReceiver` |
+| TC-MM-01 | S4 and function: short pulses of 3.8 µs | As TC-DCC-05 (both polarities, both test levels), with an MM solenoid command (8 packets) instead of the DCC packet | The command is received; the 3.8 µs pulse gives no command and no `error` strobe | `docs/protocols.md` 4 (measured); D-033 | `tests/unit/test_mm_receiver.py` (unit; capture part: integration with `InputSync`) |
+| TC-MM-02 | Function: addresses and coils | Commands (8 packets each) with pos9 = 1 for (a) every address value *v* = 0–79 with coil (pos6, pos7, pos8) = (0, 0, 0) and (1, 1, 1); (b) *v* = 1, 2, 3, 64, 65, 0 with all 8 coils. (a) may be marked slow and also run for a subset of 10 values | Per command 4 `cmd` elements with the expected command of the decoding rule, 8 `packet_ok`, 72 `bit`, no `error` | D-045; `docs/protocols.md` 3.2, 3.4 (measured examples: turnout 1 → *v* 1, 5 → 2, 9 → 3, 256 → 64, 257 → 65, 320 → 0) | `tests/unit/test_mm_receiver.py` (unit; (a) slow except 10 values) |
+| TC-MM-03 | Off packet names the first turnout of the address (D-014) | Commands with pos9 = 0 for *v* = 1, 2, 64, 0 and all 8 combinations of pos6–pos8; among them the measured off packet of turnout 4 green `1 0 0 0 \| 0 1 0 0 0` | `turnout` = 4 (*a* − 1), `position` = pos6, `activate` = 0, 4 elements per command | D-014, D-045; `docs/protocols.md` 3.4 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-04 | Pairs and copy gap | (a) One command of 8 packets; (b) a single valid packet; (c) two equal packets with the copy *s*₁ at `MM_COPY_GAP_MAX_US` − 1 µs and at `MM_COPY_GAP_MAX_US` + 2 µs after *s*₁₈; (d) 3 equal packets; (e) two commands for different turnouts, the second starting 1 700 c after the last packet of the first | (a) 4 commands; (b) 1 `packet_ok`, no command, no error; (c) command inside the limit, none just outside (and no error); (d) 1 command; (e) 4 + 4 commands, no error (the last packet of the first command was used) | D-045 item 4 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-05 | Different copies | (a) Packet A then packet B ≠ A within the copy gap, then B again; (b) A, B, A, B, … for 8 packets, A and B differing in one position each time (every position 1–9 once over the runs); (c) A, then B differing from A in exactly one pulse, then B again, with A and B both giving a command: (i) pulse 1 differs (position 1: short-short ↔ long-short, trit 0 ↔ open), (ii) pulse 2 differs (position 1: long-long ↔ long-short, trit 1 ↔ open), (iii) the same at position 4 (pulses 7 and 8) | (a) `CHECKSUM_ERR` at the second packet (with its `packet_ok`), then one command B; (b) no command; a `CHECKSUM_ERR` for each packet from the second on; (c) as (a) in each case: `CHECKSUM_ERR` at the second packet, then one command B, never a command A | D-045 items 4, 5; [Meyer digit_1]; review of PR #67 (m3) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-06 | Valid packets without effect | Commands with (a) position 5 = 1, (b) *v* = 80 (`open open open open`) | 8 `packet_ok`, 72 `bit`, no command, no error | D-045 item 3; D-038 (analogy) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-07 | Polarity and rest level | (a) Every command of TC-MM-02 (b) inverted; (b) a command whose first packet follows a rest period of only `MM_PAUSE_MIN_CYCLES` − 1 cycles after reset or after other signal; (c) the same with exactly `MM_PAUSE_MIN_CYCLES`; (d) a command, then 10 ms of the opposite level, then a command in the opposite polarity | (a) as not inverted; (b) no output for the first packet; packets 2–8 give 3 commands; (c) all 4 commands; (d) both commands received | D-045 item 2 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-08 | Window limits | In packet 1 of a command, at pulse *k* = 5 (and separately *k* = 1 and *k* = 17): (a) period 188 c and 228 c; (b) 187 c and 229 c; (c) short away part 16 c and 78 c, long back part 16 c and 78 c; (d) 15 c and 79 c; pulse 18: (e) long away part 110 c and 212 c, short away part 16 c and 78 c; (f) 109 c and 213 c, 15 c and 79 c; (g) at *k* = 5, 1 and 17: the away part of pulse *k* ends exactly 229 c after *s*ₖ (= `MM_PERIOD_MAX_CYCLES` + 1) and no further pulse starts before the rest | (a), (c), (e): all 4 commands. (b), (d), (f), (g): for *k* ≥ 2 and pulse 18 a `TIMING_ERR` in packet 1 with the `bit` strobes of the positions complete before the fault; for *k* = 1 no output for packet 1. In (g) the `TIMING_ERR` comes at most 4 cycles after *s*ₖ + 229 (the pulse is judged at its timeout). In both cases packets 2–8 give 3 commands (pairs 2–3, 4–5, 6–7), no further error | D-045 items 1, 5; review of PR #67 (m1) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-09 | Faulty packets | In packet 1 of a command: (a) position 2 short-long; (b) position 6 long-short; (c) packet cut after 10 pulses (rest follows); (d) a 19th pulse 300 c after *s*₁₈; (e) the same 600 c after *s*₁₈; (f) the same 599 c after *s*₁₈; (g) position 5 long-short | (a) `FRAMING_ERR`, 1 `bit`; (b) `FRAMING_ERR`, 5 `bit`; (c) `TIMING_ERR`, 4 `bit` (pulse 10 is never complete); (d) `FRAMING_ERR`, 9 `bit`, no `packet_ok`; (e) packet 1 valid (the extra pulse does not start a packet, no output for it); (f) as (d); (g) `FRAMING_ERR`, 4 `bit` (a mixed binary position, D-045 item 3). Outputs of the following packets per the pair rule | D-045 items 3, 5; D-033; review of PR #67 (m4) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-10 | Other signals are ignored (S4) | (a) An MM locomotive command (period 416 c, same coding, 4 double packets); (b) 100 ms of mfx-like biphase cells (100 µs cells, 50 µs halves, random bits, sync pattern) ; (c) DCC basic accessory packets (generator, 17 sync bits); (d) `m4_mm_idle.csv` and `m13_mfx_loco.csv` replayed through `InputSync` with the default filter (slow) | No output at all (no strobe, no `cmd`, no `diag`) | D-045 items 1, 5; `docs/protocols.md` 3.4, 4 | `tests/unit/test_mm_receiver.py` (unit; (d) integration with `InputSync`, slow) |
+| TC-MM-11 | `mm_enable` | (a) `mm_enable` = 0 during a whole command; (b) `mm_enable` set to 0 during packet 3 for 100 c, then 1 again; (c) `mm_enable` set to 0 for 100 c after packet 1 is complete and stored (between *s*₁₈ + 700 of packet 1 and *s*₁ of packet 2), then 1 again; (d) for each cycle *c* from *s*₁₈ + 599 to *s*₁₈ + 605 of packet 2: `mm_enable` set to 0 from *c* on until after the command (the cycles in which the command of packets 1–2 may appear) | (a) no output at all; (b) one command from packets 1–2; for packet 3 only the `debug.bit` strobes of the positions judged before `mm_enable` goes to 0, and no output from then on while 0 and for the rest of packet 3; packets 4–8 give 2 commands (pairs 4–5, 6–7); (c) packet 1 is discarded: packets 2–8 give 3 commands (pairs 2–3, 4–5, 6–7), no error; (d) no output at all in any cycle in which `mm_enable` = 0, in particular no `cmd`, `packet_ok` or `diag` in cycle *c* | D-045 item 6; ARCHITECTURE.md 5.2; review of PR #67 (m2, m4) | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-12 | Safe state after reset | (a) Reset for 5 cycles in the middle of packet 2 of a command, then the rest of the command; (b) `track` toggling during reset | (a) for packet 2 only the `debug.bit` strobes of the positions judged before the reset, no output during reset and none for the rest of packet 2 (packet 1 is forgotten); packets 3–8 give 3 commands; (b) no output during reset | ARCHITECTURE.md 4.1; D-045 | `tests/unit/test_mm_receiver.py` (unit) |
+| TC-MM-13 | MS2 captures | `m8_*`, `m9_*`, `m10_dcc_loco_mm_acc.csv` replayed through `InputSync` (default filter) and `MmReceiver`, both polarities of the optocoupler (slow) | The commands of `docs/protocols.md` 3.4: 4 `cmd` elements for each command whose 8 packets lie inside the record, at least 1 for one cut by the record start or end, with turnout *n* − 1, `position` 0 for red and 1 for green, `activate` 1 for on and 0 (first turnout of the address) for off; no `error` | `tests/captures/README.md`; `docs/protocols.md` 3.4 | `tests/unit/test_mm_receiver.py` (integration with `InputSync`, slow) |
+| TC-MM-14 | Long random run (S4) | 2 s of random pulse trains with periods and parts drawn inside and just outside the windows, random packet lengths 1–20 pulses and random pauses, several seeds | Every `cmd` element corresponds to two equal valid packets per the pair rule, checked with a reference model written from the conventions of this area; never a `cmd` element otherwise | S4; D-045 | `tests/unit/test_mm_receiver.py` (unit, slow) |
 
 ### MUX – `ProtocolMux`
 
@@ -603,6 +697,41 @@ cycle (D-019). Tests take all numbers from `interfaces.py`.
 | TC-DBG-02 | MM selected | `select_mm` = 1; all 8 × 8 combinations | `debug` = `mm_debug` in the same cycle | ARCHITECTURE.md 5.2; D-019 | `tests/unit/test_debug_mux.py` (unit) |
 | TC-DBG-03 | No memory | 2 000 cycles with random `select_mm`, `dcc_debug` and `mm_debug` in every cycle, also during 5 cycles of reset | The rule of this area in every cycle | D-019 | `tests/unit/test_debug_mux.py` (unit) |
 
+### UART – `DiagUart` (only if included)
+
+`DiagUart` is not safety relevant (D-027). Line format, frame and the cycle
+in which an event is taken are fixed in D-049; the priority of the inputs in
+D-021. Conventions for these cases:
+
+* Cycles are counted as in area TICK. *k* is the cycle in which an event is
+  taken (an input has `valid` = 1 and the module is idle). B =
+  `UART_BIT_CYCLES` and L = 90 · B (the length of a line in cycles); tests
+  take B from `timing.py`.
+* **Expected waveform of a line.** The line is the 9 characters of D-049 in
+  ASCII: source `C` = 0x43, `D` = 0x44, `M` = 0x4D; hex digits `0`–`9` =
+  0x30–0x39, `A`–`F` = 0x41–0x46; space 0x20; CR 0x0D; LF 0x0A. Each
+  character gives 10 bits: start bit 0, the 8 bits of its code from the least
+  significant bit up, stop bit 1. Bit *j* of the line (*j* = 0 … 89) is on
+  `tx` in cycles *k* + 1 + *j* · B to *k* + (*j* + 1) · B. "Exactly one line"
+  means: `tx` follows this waveform in every one of these cycles and is 1 in
+  every other cycle of the observed time, unless a further line is expected.
+* Events are offered for one cycle (`valid` = 1 in that cycle only) unless
+  stated otherwise; `proto` is given explicitly because it must not show in
+  the line.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-UART-01 | Safe state and idle level | (a) Reset held for 10 cycles, then 3 · L cycles without any `valid`. (b) As (a), but during the 10 reset cycles all three inputs have `valid` = 1 with `kind` = 0, `data` = 0xFFFF; `valid` = 0 from the first cycle after the release | `tx` = 1 in every cycle, during reset and after; no line (an event offered only during reset is not taken) | `interfaces.DIAG_UART` (`tx` init 1); D-022 (idle level 1); D-049 (reset) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-02 | Waveform of one line, bit by bit | In cycle 1 after reset one event on `dcc_diag`: `kind` = `PACKET_OK`, `proto` = DCC, `data` = 0x18A3; observe 2 · L cycles | Exactly one line `D0 18A3` CR LF, taken in cycle *k* = 1: `tx` = 0 (start bit of `D`) in cycles 2 to B + 1, then bit 0 of 0x44 (0) in cycles B + 2 to 2 · B + 1, and so on as in the conventions; the stop bit of LF ends in cycle 1 + L; `tx` = 1 in cycle 1 and from cycle L + 2 on | D-049 (format, frame, cycle *k* + 1); ARCHITECTURE.md 2 item 11; D-022, D-025 (`UART_BAUD`, B = 104) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-03 | Kind as one hex digit, all 16 values | 16 events on `dcc_diag`, one per line, `kind` = 0 … 15 (the reserved values 5–15 included; given as raw 4-bit values), `proto` = DCC, `data` = 0, each offered when the module is idle | 16 lines `D0 0000`, `D1 0000`, …, `D9 0000`, `DA 0000`, …, `DF 0000`, in this order, each with CR LF | D-049 (all 16 values printed); ARCHITECTURE.md 5.1 (`DiagKind` 4 bits) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-04 | Data as four hex digits, most significant first | Events on `mm_diag`, `kind` = 0, `proto` = MM, with `data` = 0x0000, 0xFFFF, 0x0123, 0x4567, 0x89AB, 0xCDEF, 0x8001, 0x2000, each offered when the module is idle | Lines `M0 0000`, `M0 FFFF`, `M0 0123`, `M0 4567`, `M0 89AB`, `M0 CDEF`, `M0 8001`, `M0 2000`, each with CR LF; letters are upper case | D-049 (data order and digits) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-05 | Source letter, independent of `proto` | One event on each input alone, each once with `proto` = DCC and once with `proto` = MM: on `coil_diag` `kind` = `COIL_TIMEOUT`, `data` = 0x000F; on `dcc_diag` `kind` = `CHECKSUM_ERR`, `data` = 0; on `mm_diag` `kind` = `PACKET_OK`, `data` = 0x0004 | Each event gives one line, the same for both values of `proto`: `C4 000F`, `D1 0000`, `M0 0004`, each with CR LF | D-049 (source letter, `proto` not printed); D-036 (`COIL_TIMEOUT` with `proto` = 0) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-06 | Priority in the cycle an event is taken | With the module idle, in one cycle *k*, each of the 7 non-empty combinations of `valid` on the three inputs, with distinct payloads: `coil_diag` `kind` = 4, `data` = 0x0001; `dcc_diag` `kind` = 1, `data` = 0x0002; `mm_diag` `kind` = 2, `data` = 0x0003; observe 3 · L cycles after *k* each time | Exactly one line per combination, taken in *k*: `C4 0001` whenever `coil_diag` is valid; otherwise `D1 0002` whenever `dcc_diag` is valid; otherwise `M2 0003`. The other events of cycle *k* never appear in a later line | D-021; `interfaces.DIAG_UART` (priority); D-049 | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-07 | Events during a line are discarded; the module takes the next event right after the line | First event on `dcc_diag` (`kind` = 0, `data` = 0x0001) taken in cycle *k*. Further events, each a separate run: (a) on all three inputs in cycle *k* + 1; (b) on `coil_diag` in cycle *k* + 45 · B (middle of the line); (c) on all three inputs in cycle *k* + L (last cycle of the stop bit of LF); (d) on `mm_diag` (`kind` = 3, `data` = 0x0002) in cycle *k* + L + 1; (e) as (c), then on `mm_diag` (`kind` = 3, `data` = 0x0002) in cycle *k* + L + 1. Payloads of the further events in (a)–(c) differ from the first one; observe 3 · L cycles after *k* | (a), (b), (c) Exactly one line `D0 0001`; `tx` = 1 from cycle *k* + L + 1 on. (d), (e) Two lines: `D0 0001` taken in *k*, then `M3 0002` taken in *k* + L + 1 (start bit in cycles *k* + L + 2 to *k* + L + 1 + B); `tx` = 1 in cycle *k* + L + 1 | D-021; ARCHITECTURE.md 4.3; D-049 ("while a line is being sent", first cycle in which the module is idle again) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-08 | Continuous stream of events | `mm_diag` has `valid` = 1 in every cycle for 4 · L cycles after reset, with `kind` = 0 and `data` = the number of the cycle modulo 0x10000 (cycle 1 → 0x0001) | Lines back to back, taken in cycles 1, L + 2, 2 · L + 3 and 3 · L + 4; each line shows the `data` of the cycle it was taken in, at B = 104: `M0 0001`, `M0 2492`, `M0 4923`, `M0 6DB4`, each with CR LF. After the stop bit of each LF exactly one more cycle with `tx` = 1 follows before the next start bit | D-049; ARCHITECTURE.md 4.3 (no source waits, discarded events are lost) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-09 | Reset during a line | Event on `dcc_diag` (`kind` = 0, `data` = 0xFFFF) taken in cycle *k*; reset asserted in cycle *k* + 30 · B + 1 (in the start bit of the fourth character, `tx` = 0) and held for 10 cycles; no `valid` afterwards for 2 · L cycles; then one event on `dcc_diag` (`kind` = 1, `data` = 0) | `tx` = 1 at the latest from the cycle after the reset is asserted, during the rest of the reset and up to the new event; the cut line is not resumed. The new event gives exactly one complete line `D1 0000` CR LF | D-008 (asynchronous reset); D-049 (reset); `interfaces.DIAG_UART` (`tx` init 1) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-10 | Line can be read by a standard 8N1 receiver | The events of TC-UART-05 (`proto` = DCC); `tx` decoded by a UART receiver model written in the test that knows only `UART_BAUD` and `F_CLK_HZ` (samples every bit at its middle, measured from the falling edge of the start bit, and checks the stop bit) | The decoded text is exactly `C4 000F\r\nD1 0000\r\nM0 0004\r\n`; no framing error | D-049; ARCHITECTURE.md 5.3 (`uio[4]` → RP2350 UART0.rx) | `tests/unit/test_diag_uart.py` (unit) |
+
 ### AF – `AddressFilter`
 
 Counting convention: a command is "in cycle *c*" if its element on `cmd` has
@@ -688,6 +817,273 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
 | TC-SR-09 | No transfer without cause (D-041) | After the first transfer: `coils` constant, `tick_1ms` = 0 for 10 000 cycles | No rising edge of `sr_clk` and no latch pulse; `direct` unchanged | D-041 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-10 | S1, D-023 over random sequences | Fixed seeds; at least 20 runs of 5 000 cycles: `coils` changes at random cycles to random 16-bit words (also words with several bits, `ShiftOut` must transfer any word), `tick_1ms` at random cycles (probability 1/500 per cycle) | The waveform and `direct` rules hold; every latched word equals `coils` of one cycle in the M cycles before its latch pulse; after every tick a latch pulse follows at the latest 2 · M − 1 cycles later; whenever `coils` has been constant for 2 · M cycles, the latched word equals `coils` | the rules of TC-SR-01 to -09 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-11 | Safe state after reset (S3) | (a) A word with coil 0 on latched, then reset for 3 cycles between transfers, then released with `coils` = 0; (b) the same with the reset in the middle of a transfer (after 8 rising edges of `sr_clk`) and `coils` unchanged after release; (c) TC-SR-10 style random run of 5 000 cycles with reset applied at 20 random cycles for 1–5 cycles each | In every case and every cycle: `direct` = 0 from the first reset cycle until the first latch pulse after the release; `sr_clk` = 0 and `sr_latch` = 0 during reset; after the release all waveform rules and the `direct` rule hold, and the first latch pulse after the release comes at the latest M − 1 cycles after it with the latched word = `coils` of the release cycle | ARCHITECTURE.md 4.1, 6.1 (S3); D-008; D-041 item 3; review of PR #61 (m1) | `tests/unit/test_shift_out.py` (unit) |
+
+### TOP – Integration of the complete design
+
+`Top` is tested as a black box through the Tiny Tapeout ports only (`ui_in`,
+`uo_out`, `uio_in`, `uio_out`, `uio_oe`, `ena`, `clk`, `rst_n`;
+`interfaces.TOP`), as the chip sits on the board. These cases check the pin
+assignment (ARCHITECTURE.md 5.3) and that the modules are connected as in
+ARCHITECTURE.md 3 and 5.2. The behaviour of each module in detail is tested in
+its own area. The following conventions apply to areas TOP and SAFE.
+
+- **Time and start.** One clock cycle (c) is 0.5 µs (D-011). Cycle 1 is the
+  first cycle after the release of reset, as in area TICK, so `tick_1ms` falls
+  on cycles 2000, 4000, … (D-031). At the pins, that release is the release of
+  the `sync` domain by the reset synchronizer in `Top` (D-008), two cycles
+  after `rst_n` goes to 1: cycle 1 is the second cycle after the first cycle
+  with `rst_n` = 1 (two synchronizer stages). D-008 does not give this
+  number; it is fixed here for version 1 (Prof. Keil, 2026-12-05, issue #47),
+  and TC-TOP-02 and TC-TOP-03 (a) depend on it. `ena` = 1 throughout. The test drives `clk`
+  itself, so it can also stop the clock. Unless a case says otherwise, every
+  case starts with a reset of 10 cycles, sends no SPI word (all settings at
+  their defaults, D-017), uses block 0 and `dcc_offset` = 0, and keeps
+  `uio_in[0]` (`mm_enable`) = 0 and `uio_in[7]` (CS) = 1.
+- **Track input.** The track signal comes from the signal generator
+  `tools/siggen/` (ARCHITECTURE.md 7.3). It is applied to `ui_in[0]` inverted
+  (`siggen` mapping `ACTIVE_LOW`: the pin is 0 while the optocoupler conducts,
+  ARCHITECTURE.md 5.3), with edge times rounded to the nearest clock edge.
+  "No signal" is `ui_in[0]` = 1, as `Z` in the captures (area DCC). Which track
+  polarity makes the optocoupler conduct is open (capture M11), and a DCC
+  decoder does not know the polarity (RCN-210 2). Every case with DCC packets
+  therefore runs once with the signal as generated and once inverted.
+- **Packets** as in area DCC: bytes in hex including the checksum, 17 sync
+  bits, nominal half bits, 2.5 ms of constant level between packets, and every
+  piece of signal starts with the level opposite to the last one, so the end
+  bit is closed by an edge. That edge is the **end of the packet**.
+  - `on(t, p)` is the basic accessory packet with D = 1 and R = p for turnout
+    t, and `off(t, p)` the same with D = 0. The packet address is
+    A = (t + 4) mod 2048 with `dcc_offset` = 0 and A = t with `dcc_offset` = 1
+    (D-033 item 1, inverted). The bytes follow RCN-213 2.1
+    (`siggen.dcc.basic_accessory(A, D, R)`), e.g. `on(0, 0)` = `81 F8 79`.
+  - `reset` is `00 00 00` (D-012), `idle` is `FF 00 FF`.
+  - Each command is sent once, unless a case says "as the MS2": then an
+    activate command is sent 4 times and an off command 2 times
+    (`docs/protocols.md` 2.6).
+  - A packet with fewer than 10 sync bits is faulty only after a gap. Without
+    a gap, valid "1" halves directly before it count towards its preamble,
+    after an error even the "1" bits of the faulty packet (D-039 C3, PR #49).
+- **SPI words.** `cfg(pulse_len, repeat_window, glitch_cycles, led_mode)` is
+  the configuration word with magic `1101` and reserved bit 0 (D-017). It is
+  sent as the RP2350 does: SPI mode 0, MSB first, CS (`uio_in[7]`) low for the
+  word, SCK (`uio_in[5]`) at `SPI_SCK_MAX_HZ` = 250 kHz, i.e. 4 cycles per
+  phase (D-025), and MOSI on `uio_in[6]`. CS goes high 4 cycles after the last
+  falling edge of SCK.
+- **Coils.** With block b (`ui_in[7:2]`), `on(8b + i, p)` switches coil
+  k = 2i + p (`AddressFilter` and `CoilSequencer`, ARCHITECTURE.md 5.2).
+  Turnouts outside 8b … 8b + 7 switch nothing.
+- **Shift register model.** The test models the two 74HCT595 as described in
+  ARCHITECTURE.md 5.2. At every rising edge of `sr_clk` (`uo_out[1]`) the
+  16-bit shift register moves one place towards QH of the second 595 and takes
+  `sr_data` (`uo_out[0]`) at QA of the first. At every rising edge of
+  `sr_latch` (`uo_out[2]`) the outputs take over the shift register. Q is the
+  output word: bit k belongs to coil k, bit 0 is QA of the first 595 and bit 15
+  is QH of the second. Q is unknown until the first rising edge of `sr_latch`,
+  because the 595 are undefined after power-up (ARCHITECTURE.md 3). Coil k
+  **is on at the pins** if bit k of Q is 1. The direct pins `uo_out[4]` …
+  `uo_out[7]` show coils 0–3 as well (ARCHITECTURE.md 5.3, D-026).
+- **Pin checks** in every cycle of every TOP and SAFE case:
+  - **P1** Outside a reset, `uo_out[7:4]` change only in a cycle in which
+    `sr_latch` rises. They are 0 until the first rising edge of `sr_latch`
+    after power-up or after a reset, and from then on equal bits 3–0 of Q
+    (D-023 item 1, D-041 item 3).
+  - **P2** `sr_latch` is never high in two consecutive cycles, and `sr_clk` is
+    low in every cycle in which `sr_latch` is high. `sr_data` changes only into
+    a cycle in which `sr_clk` is low, so it is stable for at least one cycle
+    before every rising edge of `sr_clk` (D-041 item 4: set-up and hold times
+    of the 74HCT595).
+  - **P3** Q, once known, has at most one bit set, and so has `uo_out[7:4]`
+    (S1).
+  - **P4** `uio_oe` = `0001_1110`: `uio[4:1]` are outputs, `uio[0]` and
+    `uio[7:5]` inputs (ARCHITECTURE.md 5.3).
+- **Delay.** A command reaches `CoilSequencer` exactly 3 + `glitch_cycles`
+  cycles after the cycle in which the edge that ends its packet is at
+  `ui_in[0]`:
+  - `InputSync` 2 + `glitch_cycles` (D-030 A2);
+  - `DccReceiver` in the cycle of that edge at `track` (D-035);
+  - `ProtocolMux` and `StatusLed` in the same cycle (D-034 A1, issue #35;
+    D-025);
+  - `AddressFilter` 1 cycle (D-040).
+
+  `coils` changes one cycle after that (D-036). `ShiftOut` shows a change of
+  `coils` at the pins at most two transfers, 2 · `SR_TRANSFER_CYCLES_MAX` = 68
+  cycles, later, because a change during a running transfer needs the next one
+  (D-023 item 2, D-041 items 1 and 5). A change caused by a packet therefore
+  appears at the pins, at the rising edge of `sr_latch` that shows it, at most
+  3 + 15 + 1 + 68 = 87 cycles after the end of the packet. The cases check it
+  against the test limit L = 200 cycles (100 µs), which is not a specified
+  value.
+- **Attribution.** As in area DCC, the debug outputs belong to a piece of
+  signal from its first edge (exclusive) up to and including the first edge of
+  the next piece, here each delayed by the `InputSync` delay
+  2 + `glitch_cycles` (D-030 A2, D-035). The error of a packet that is broken
+  off therefore appears with the first edge after it.
+- **End of a pulse.** A pulse started by a command that reaches
+  `CoilSequencer` in cycle c ends in the cycle of the (T + 1)-th `tick_1ms`
+  after c, unless a command ends it earlier; `coils` shows the coil from
+  c + 1 up to and including that cycle (D-036).
+- **Pulse duration at the pins.** A pulse of T ms (`pulse_len` · 10 ms at its
+  start, D-016) is on at the pins from the rising edge of `sr_latch` that shows
+  it to the one that no longer shows it. That is at least
+  T ms − 2 · `SR_TRANSFER_CYCLES_MAX` cycles and at most
+  T + 1 ms + 2 · `SR_TRANSFER_CYCLES_MAX` cycles: D-036 gives more than T ms
+  and at most T + 1 ms at `coils`, and the transfers can shift each end by up
+  to two transfers (D-023).
+- **Configurations.** `Top` has the parameters `mm` and `uart`
+  (ARCHITECTURE.md 4.4, issue #54). Every case runs with `mm` = False and,
+  as the MM variant that D-043 requires, with `mm` = True; cases marked "only
+  if MM" run only with `mm` = True. `uart` stays False here: the variants with
+  `uart` = True belong to the pull request of `DiagUart` (D-046).
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-TOP-01 | Pin directions and fixed outputs | 5 ms without input after power-up; reset held for the first 10 cycles | P4 in every cycle, also while reset is held. `uio_out[4]` = 1 in every cycle, also while reset is held (`uart` = False: fixed at the idle level 1, D-022; the variant with `uart` = True belongs to the UART pull request, D-046). Q = 0 from the first rising edge of `sr_latch`, `uo_out[7:4]` = 0 | ARCHITECTURE.md 5.2 (`DiagUart` idle level 1), 5.3; `interfaces.TOP`; D-022; D-046 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-02 | S3 at the pins: state during and after reset | (a) Power-up: reset held for 10 ms while `on(0, 0)` is on the track and a complete `cfg(5, 1, 0, 1)` is sent; then release and 5 ms without input, then `on(100, 0)`. (b) During a pulse of coil 1 (`on(0, 1)`): reset asserted between two clock edges, held for 10 cycles, released. (c) As (b), but the clock is stopped first; reset is asserted while the clock stands, the clock restarts 1 ms later, and reset is released 10 cycles after that | While reset is held: `uo_out[7:4]` = 0, in (b) and (c) already before the next clock edge (in (c) without any clock edge); no rising edge of `sr_latch`; `uio_out[3:1]` = 0. After the release: `uo_out[7:4]` = 0 until the first rising edge of `sr_latch`, which comes at the latest in cycle `SR_TRANSFER_CYCLES_MAX` (34) and gives Q = 0 (the first transfer starts in cycle 1 and ends at the latest `SR_TRANSFER_CYCLES_MAX` − 1 cycles later, D-041 items 3 and 5); no coil comes on until the end of a new packet. (a) The word sent during reset has no effect: `on(100, 0)` lights the LED as in mode 0 (TC-TOP-12) | S3; ARCHITECTURE.md 3, 4.1, 5.2 (`ShiftOut`: transfer after reset); D-008; D-017; D-023; D-025 (`cs_n` after reset); D-041; D-044 item 3 (a reset discards a partial word) | `tests/integration/test_top.py` (integration) |
+| TC-TOP-03 | Refresh of the 595 for the external watchdog | (a) 20 ms without input after reset. (b) 20 ms during a pulse of coil 9 (`on(4, 1)`). (c) 20 ms of `idle` packets without gaps, each with 10 sync bits (as TC-DCC-19) | (a) After the first transfer (TC-TOP-02), `sr_latch` rises exactly once in every period of 2000 cycles, always at the same distance d ≤ `SR_TRANSFER_CYCLES_MAX` − 1 after a `tick_1ms` (cycles 2000 j + d), with Q = 0 each time (D-041 items 2 and 5). (b), (c) At least one rising edge of `sr_latch` in every stretch of 1 ms + 2 · `SR_TRANSFER_CYCLES_MAX` cycles. In (b) every latched word is coil 9 until the pulse ends, in (c) every latched word is 0 | D-023 items 3 and 4 (one transfer at every `tick_1ms`); D-026; D-031; D-041 items 1, 2 and 5; `timing.SR_REFRESH_MS` | `tests/integration/test_top.py` (integration) |
+| TC-TOP-04 | Functions 4 and 5: every coil at its own output | Block 21 (`ui_in[7:2]` = `010101`). The 16 packets `on(168 + i, p)` for i = 0 … 7 and p = 0, 1 in this order (coils 0, 1, …, 15), then `off(175, 1)` | After the k-th packet, coil k is on at the pins within L, and the previous coil goes off with the same rising edge of `sr_latch` (D-015). Coils 0–3 appear at `uo_out[4]` … `uo_out[7]` in this order. While coils 4–15 are on, `uo_out[7:4]` = 0. After `off(175, 1)`, Q = 0 | ARCHITECTURE.md 2 items 4 and 5; 5.2 (`coils[2 · index + position]`, bit order of `ShiftOut`); 5.3; D-014; D-015; D-026 (direct pins) | `tests/integration/test_top.py` (integration) |
+| TC-TOP-05 | Function 2: block pins `ui_in[7:2]` | For each block b = 0, 1, 2, 4, 8, 16, 32 and 63 in turn (every block bit alone, none and all): `on(8b − 1, 1)` (not for b = 0), `on(8b, 0)`, `on(8b + 8, 0)`, `on(8b + 7, 1)`, `off(8b + 7, 1)`. Before that, while no coil is on, turnouts that match the block in bits 8–3 but not in bits 10–9: for b = 0 `on(512, 0)`, `on(1024, 0)` and `on(1536, 0)`; for b = 63 `on(1016, 0)` and `on(2044, 0)` (A = 0, D-033) | `on(8b, 0)` switches coil 0, `on(8b + 7, 1)` replaces it by coil 15, and `off(8b + 7, 1)` switches it off. Every packet for a turnout outside the block changes nothing (Q and `uo_out[7:4]` unchanged) | ARCHITECTURE.md 2 item 2; 5.2 (`AddressFilter`); 5.3; D-015 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-06 | Function 3: `dcc_offset` at `ui_in[1]` | `81 F8 79` (A = 4, D = 1, R = 0; MS2 turnout 1 red), `80 FF 7F` (A = 3, D = 1, R = 1) and `82 FF 7D` (A = 11, D = 1, R = 1; MS2 turnout 8 green), each followed by the off packet for the same address; once with `dcc_offset` = 0 and once with 1 | `dcc_offset` = 0 (turnouts 0, 2047, 7): coil 0 (also at `uo_out[4]`), nothing, coil 15. `dcc_offset` = 1 (turnouts 4, 3, 11): coil 8, coil 7, nothing | ARCHITECTURE.md 5.3; D-033 item 1; `docs/protocols.md` 2.4 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-07 | Pulse duration at the pins; S5 (regular end) | (a) No SPI word: `on(0, 0)`, then no signal. (b) `cfg(5, 10, 4, 0)`, then `on(4, 1)` (coil 9), then no signal | (a) Coil 0 on at Q and `uo_out[4]` for T = 250 ms within the bounds of the conventions (250 ms − 68 c to 251 ms + 68 c); no other output changes. (b) Coil 9 on for T = 50 ms within the bounds | D-016; D-017; D-036; S5 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-08 | Commands as the MS2 sends them | (a) `on(0, 1)` as the MS2, and 300 ms later `off(0, 1)` as the MS2 (short press, `docs/protocols.md` 5). (b) `cfg(30, 1, 4, 0)` (T = 300 ms, window 10 ms): `on(0, 1)` as the MS2, and the same again as the MS2 100 ms later | (a) One pulse of coil 1 of 250 ms. The copies neither extend nor restart it, and the off command after its end changes nothing. (b) The second burst comes after the window has expired, while coil 1 is on, and is ignored (D-013): one pulse of 300 ms | D-013; D-018; D-033 item 2; `docs/protocols.md` 2.6, 5 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-09 | Off commands and the reset packet | (a) During a pulse of coil 6 (`on(3, 0)`): `off(5, 1)`, another turnout of the block. (b) During a new pulse of coil 6: `off(8, 0)`, a turnout outside the block, then `reset`. (c) `reset` while no coil is on, then `on(3, 0)` | (a) Coil 6 off within L (D-014). (b) `off(8, 0)` changes nothing; `reset` switches coil 6 off within L (D-012). (c) `reset` changes nothing; `on(3, 0)` gives a normal pulse | D-012; D-014; ARCHITECTURE.md 7.2 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-10 | S4 at the pins: faulty packets | `on(2, 1)` = `81 FD 7C` (coil 5) with one fault each: (a) checksum `7D` instead of `7C`; (b) broken off after bit 20, followed by 20 ms without signal; (c) bit 12 (a "1") made of 103 + 103 c; (d) only 9 sync bits. Every faulty packet is followed by the correct `81 FD 7C` and by `off(2, 1)`. (e) During a pulse of coil 5: `off(2, 1)` and `reset`, each with the faults (a)–(c); there fault (a) changes the lowest bit of the checksum (as `7C` → `7D`), and fault (c) makes bit 12 of 103 + 103 c also in `reset`, where bit 12 is a "0" | (a)–(d) The faulty packet switches nothing, and the correct packet after it switches coil 5 as usual. (e) No faulty packet ends the pulse. `uio_out[3]` (`error`) shows a strobe for every packet with fault (a), (b) or (c) and none for (d) | S4; D-033 item 3; RCN-211 2, 6; TC-DCC-04, TC-DCC-10, TC-DCC-11 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-11 | Function 7: debug pins `uio_out[3:1]` | (a) `on(100, 0)` (3 bytes, outside the block), the extended accessory packet `81 71 00 F0` (4 bytes) and `idle`. (b) As (a) with `mm_enable` (`uio_in[0]`) = 1. (c) As (a) after `cfg(25, 10, 15, 0)` | (a) For each 3-byte packet 28 strobes on `uio_out[1]` (`bit`), one on `uio_out[2]` (`packet_ok`) and none on `uio_out[3]` (`error`); for the 4-byte packet 37 `bit` strobes and one `packet_ok`. Every strobe lasts one cycle. No coil changes. (b) Without MM as (a) (`select_mm` = 0, ARCHITECTURE.md 4.4). Only if MM: no strobes from the DCC packets, because the pins show the MM receiver (D-019). (c) Every strobe comes exactly 11 cycles later than in (a), measured from the edge at `ui_in[0]` that ends its half bit (`InputSync` delay 2 + `glitch_cycles`, D-030 A2) | ARCHITECTURE.md 4.4, 5.1 (`ReceiverDebug`), 5.3; D-019; D-030; RCN-211 2 (9n + 1 bits); area DCC (expected outputs) | `tests/integration/test_top.py` (integration) |
+| TC-TOP-12 | Function 9: status LED at `uo_out[3]` | (a) Mode 0 (default): `on(100, 0)` (outside the block), then 400 ms without signal. (b) `cfg(5, 10, 4, 1)` (mode 1): `on(0, 1)`. (c) `cfg(25, 10, 4, 2)` (mode 2): `idle`, then 400 ms without signal. (d) `cfg(25, 10, 4, 3)` (mode 3): `on(100, 0)` and `idle`, then `on(100, 0)` with a wrong checksum, then 400 ms without signal | Before every event the LED is off. (a) The LED goes on within L after the end of the packet and stays on for more than `LED_BLINK_MS` = 200 ms and at most `LED_BLINK_MS` + 1 ms, i.e. for 400 001 to 402 000 cycles without a break (D-044 item 1: on from the cycle after the event up to and including the (`LED_BLINK_MS` + 1)-th `tick_1ms` after it). (b) The LED is on while coil 1 is on at the pins; each change of the LED comes at most L cycles away from the change of the coil. (c) As (a), for the idle packet. (d) No light for the correct packets; after the faulty packet as (a) | ARCHITECTURE.md 5.2, 5.3; D-017; D-020; D-044 items 1 and 2; `timing.LED_BLINK_MS` | `tests/integration/test_top.py` (integration) |
+| TC-TOP-13 | Function 8: SPI configuration word at `uio_in[7:5]` | (a) `cfg(5, 1, 4, 1)`, then `on(0, 1)` twice, 80 ms apart. (b) After (a), each of these words, each followed by `on(0, 0)` and 60 ms without signal: `cfg(100, 1, 4, 1)` with 23 bits, with 25 bits, with magic `1100`, and with reserved bit 1. (c) `cfg(4, 0, 4, 0)`, then `on(100, 0)` (outside the block) and `on(0, 0)`. (d) `cfg(5, 0, 4, 1)`, then `on(0, 1)` twice, 80 ms apart. (e) After (a), a reset, then `on(100, 0)`. (f) As (a), with SCK at 10 kHz. (a) to (d) follow each other in this order in one run, so that (c) and (d) start from the settings left by the step before | (a) Two pulses of coil 1 of 50 ms each (`pulse_len`): the second command is passed on because the window is 10 ms (`repeat_window`). The LED follows the coil (`led_mode` = 1). (b) Every word is discarded: the pulses stay 50 ms long. (c) `pulse_len` 4 and `repeat_window` 0 are out of range and replaced by their defaults: the LED lights for `on(100, 0)` as in mode 0 (`led_mode` 0 taken over), and `on(0, 0)` gives a pulse of 250 ms. (d) Only one pulse: the second command is discarded, because the window is the default 100 ms. (e) Defaults after the reset: the LED lights as in mode 0. (f) As (a) | ARCHITECTURE.md 5.1 (`Config`, `ConfigWord`); D-017; D-018; D-025; D-044 item 3 | `tests/integration/test_top.py` (integration) |
+| TC-TOP-14 | Function 10 (only if MM): MM commands at the pins | MM solenoid commands from the signal generator as the MS2 sends them (`docs/protocols.md` 3.3, 3.4), for turnouts inside and outside the block, on and off, with `mm_enable` = 1 and = 0; DCC and MM commands directly after each other | `mm_enable` = 1: the same coils as with DCC for the same turnout number; an MM off packet ends the pulse (D-014); the debug pins show the MM receiver (D-019). `mm_enable` = 0: MM commands switch nothing. DCC commands work in both cases | ARCHITECTURE.md 2 item 10, 5.3, 7.2; D-014; D-019; D-043; D-045 | open: MM variant (D-043); details and test follow before the MM cut-off |
+| TC-TOP-15 | Function 11 (only if UART): diagnostic output at `uio_out[4]` | A correct command and a faulty packet | One text line per event, 8N1 at `UART_BAUD` | ARCHITECTURE.md 2 item 11, 5.2; D-021; D-046 | Belongs to the pull request of `DiagUart` (issue #62, D-046), which writes the variants with `uart` = True; with `uart` = False see TC-TOP-01 |
+| TC-TOP-16 | Core scenarios at the exported Verilog and at the gate-level netlist | In `test/test.py` (cocotb template): TC-TOP-01, TC-TOP-02 (a) and (b), TC-TOP-03 (a), TC-TOP-04 with coils 0–4 and 15 only, TC-TOP-07 (b) and TC-TOP-13 (a), each with the same stimulus and with the pin checks P1–P4 | The expected results of these cases, on the RTL from `tools/export.py` and on the gate-level netlist of the GDS run | ARCHITECTURE.md 7.1 (RTL tests; gate-level tests are mandatory before the submission) | `test/test.py` (cocotb, RTL and gate level; cases from `tests/integration/top_cases.py`); replaces TC-PH-01 to TC-PH-03 |
+
+### SAFE – Safety requirements S1–S5
+
+These cases check S1–S5 (ARCHITECTURE.md 6.1) at the pins of `Top`, with the
+conventions of area TOP. Unlike area TOP, they also cover held reset, a stopped
+clock and long random sequences. Additional conventions:
+
+- **Watchdog model.** With held reset or a stopped clock, S2 and S3 hold only
+  together with the external watchdog (ARCHITECTURE.md 6.1, D-023, D-026). In
+  these cases the test models it as a retriggerable monostable: it is
+  triggered by every rising edge of `sr_latch`, stays active for 5 ms after the
+  last trigger and is inactive after power-up. A coil is **effectively on** if
+  it is on at the pins and the watchdog is active. All other checks use the
+  pins directly.
+- **Invariants** checked in every cycle of every SAFE case, in addition to
+  P1–P4:
+  - **I1 (S1)** At most one coil is on at the pins (P1 and P3).
+  - **I2 (S2, D-042)** An on time of a coil at the pins (from the rising edge
+    of `sr_latch` that shows it to the one that no longer shows it) lasts at
+    most `MAX_PULSE_CYCLES` + 2 · `SR_TRANSFER_CYCLES_MAX` cycles, unless
+    back-to-back pulses of that coil merge: each further pulse in it must be
+    started by a correct activate command for that coil that reaches
+    `CoilSequencer` at most `SR_TRANSFER_CYCLES_MAX` cycles after the end of
+    the pulse before it (conventions of area TOP). Such an on time ends at the
+    latest `MAX_PULSE_CYCLES` + 2 · `SR_TRANSFER_CYCLES_MAX` + 1 cycles after
+    the last of these commands reached `CoilSequencer`. With the watchdog
+    model, the same holds for "effectively on".
+  - **I3 (S3)** After every reset as in TC-TOP-02: `uo_out[7:4]` = 0 and no
+    rising edge of `sr_latch` while reset is held; the first rising edge of
+    `sr_latch` after the release comes at the latest in cycle
+    `SR_TRANSFER_CYCLES_MAX` and gives Q = 0 (D-041); the settings are back at
+    their defaults.
+  - **I4 (S4)** A coil comes on at the pins only within L after the end of a
+    correct activate packet for its turnout, with the block and `dcc_offset`
+    of that time (either value, if it changed within L before). It goes off
+    before its regular end only within L after the end of a correct off packet
+    for a turnout of the block, a correct `reset` packet or a correct activate
+    packet for another coil of the block, or by a reset. "Correct" means
+    generated without a fault. Only if MM: correct MM commands count in the
+    same way.
+  - **I5 (S5)** Every coil goes off at the latest
+    T + 1 ms + 2 · `SR_TRANSFER_CYCLES_MAX` cycles after it came on at the
+    pins, with T the pulse duration valid when it came on (D-016; either value,
+    if the setting changed within L before). If pulses merge as I2 allows, the
+    on time ends at the latest T + 1 ms + 2 · `SR_TRANSFER_CYCLES_MAX` + 1
+    cycles after the command of its last pulse reached `CoilSequencer`, with T
+    valid for that command.
+- **Long runs.** The random cases need many million clock cycles. They may run
+  on the Verilog from `tools/export.py` in Icarus Verilog through cocotb
+  instead of the Amaranth simulator; stimulus, checks and expected results
+  stay the same. Seeds are fixed and printed, so every failure can be
+  repeated. Cases marked "long" in column Test carry `@pytest.mark.slow`: they
+  run only for pull requests, but there in full (#46).
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-SAFE-01 | S1 when the coil changes quickly | (a) Packets at maximum density (10 sync bits, no gap, as TC-DCC-19 (a)): `on` for coils 0, 4, 1, 15, 2, 8, 3, 0, 14, 1 in this order (direct-pin coils and 595 coils alternately), then `off(0, 1)`. (b) The same sequence, repeated, with gaps of at least 2.5 ms chosen so that the end of each packet lies k cycles after a `tick_1ms` (cycles 2000 j, D-031), k = 0, 3, 6, …, 90 in turn (31 packets), so that coil changes fall into running refresh transfers. (c) `cfg(5, 1, 4, 0)`: a pulse of coil 2 (`on(1, 0)`), then `on(2, 1)` (coil 5) with the end of its packet placed from 200 cycles before to 50 cycles after the `tick_1ms` at which the pulse of coil 2 regularly ends, in steps of 10 cycles, one run per step | I1 and P1–P4 in every cycle. Every change of coil appears with one rising edge of `sr_latch`: the old coil goes off and the new one comes on together, at Q and at `uo_out[7:4]`. After each packet, the coil of that packet is on within L. In (c) coil 5 comes on within L after its packet, whatever the step | S1; D-015; D-023 items 1 and 2; D-036 (command in the cycle in which a pulse ends); review of PR #21 (M1, M2) | `tests/integration/test_safety.py` (integration, long) |
+| TC-SAFE-02 | S2 at the pins | (a) `cfg(100, 10, 4, 0)` (T = 1000 ms), `on(0, 0)`, then 1.2 s without signal. (b) As (a) with the long press of `m2_dcc_t0001_red_long.csv`: `on(0, 0)` as the MS2 at 0, 778 and 1739 ms, and `off(0, 0)` as the MS2 at 2236 ms (`docs/protocols.md` 5). (c) Back-to-back pulses (D-042), each part in its own run. (c1) `cfg(100, 1, 4, 0)` (T = 1000 ms, window 10 ms): `on(0, 0)`, then a second `on(0, 0)` placed so that its command reaches `CoilSequencer` in the first cycle after the end of the first pulse (conventions of area TOP). (c2) `cfg(5, 1, 4, 0)` (T = 50 ms): `on(0, 0)`, then 14 further `on(0, 0)`, each placed so that its command reaches `CoilSequencer` k cycles after the end of the pulse before it, for k = 1, 2, 3, 10, 20, 30, 33, 34, 35, 36, 40, 68, 69 and 100 in turn | (a) Coil 0 is on for 1000 ms (bounds of area TOP), less than `MAX_PULSE_MS`. (b) One pulse from 0 to about 1000 ms (the burst at 778 ms is ignored, D-013) and one from 1739 ms to the off command at 2236 ms; each is shorter than `MAX_PULSE_MS`. (c) Every further command starts a new pulse of coil 0, because the coil is off when it arrives (D-013, D-036); `coils` has a break of k cycles before it (k = 1 in (c1)). At the pins I1–I5 hold. A break of at most `SR_TRANSFER_CYCLES_MAX` cycles may not show, so the pulses may merge into one on time, in (c1) of about 2 s, longer than `MAX_PULSE_MS` (D-042); it ends within the bounds of I2 and I5. A break of more than `SR_TRANSFER_CYCLES_MAX` cycles shows at the pins (I5). The test reports which breaks showed | S2; D-013; D-016; D-023; D-033 item 2; D-036; D-041; D-042 | `tests/integration/test_safety.py` (integration, long). The hard limit `MAX_PULSE_CYCLES` itself cannot be reached at the pins while `TickGen` works; TC-COIL-01 tests it |
+| TC-SAFE-03 | S3: all coils off after reset | (a) 200 resets at random points between two clock edges: during pulses of direct-pin and 595 coils, during transfers, during packets and SPI words, and during the first transfer after a previous reset; held for 1 to 20 cycles. (b) The clock is stopped during a pulse of coil 2, and in a second run during a pulse of coil 9; reset is asserted while the clock stands, the clock restarts 10 ms later, and reset is released 10 cycles after that | (a) I3 after every reset; after a release no coil comes on before the end of a new correct packet. A packet cut by a reset is a new correct packet if at least 2 · `DCC_SYNC_BITS_MIN` − 1 complete "1" half bits of its sync bits follow cycle 1 (TC-DCC-18; one half bit of tolerance, as the receiver may take the time from cycle 1 to the first edge it sees as a half bit). (b) `uo_out[7:4]` = 0 as soon as reset is asserted, without a clock edge (D-008). The 595 keep their outputs while the clock stands (ARCHITECTURE.md 3); the watchdog model switches them off 5 ms after the last rising edge of `sr_latch`, so no coil is effectively on later than 5 ms after the clock stopped. After the restart and the release as (a) | S3; ARCHITECTURE.md 3, 4.1, 6.1 (limits of the chip); D-008; D-023; D-026 | `tests/integration/test_safety.py` (integration) |
+| TC-SAFE-04 | S4: faulty packets never switch | Once with the default `glitch_cycles` and once after `cfg(25, 10, 0, 0)` (no filter). (a) No coil on: `on(i, p)` for every local turnout i and p = 0, 1, each with one fault chosen at random from: wrong checksum; broken off after bit k (k = 1 … 27), followed by 20 ms without signal; one half bit of a "1" made 103 or 129 c, or one half bit of a "0" made 179 c, at a random bit; a pulse of the opposite level that passes the glitch filter (at least `glitch_cycles` and at least 1, at most 16 c; D-030 A1) at a random position after the packet start bit and before the second half of the end bit (a pulse there leaves a complete end bit in front of it), inside one half bit and at least `glitch_cycles` (at least 1) c away from both of its edges, so that neither the pulse nor the filter only moves an edge; only 9 sync bits after a gap. A difference between the two halves of a "1" is not a fault (D-039 C1). At least 500 faulty packets. (b) During pulses of coil 6 with T = 1000 ms: `off` packets for turnouts of the block and `reset` packets with the same kinds of fault, at least 100. (c) Replay of `m10_dcc_loco_mm_acc.csv` and `m4_dcc_idle.csv` (no DCC packet in either) | (a) No coil comes on. (b) No faulty packet ends a pulse early. (c) No coil comes on. In (a) and (b), a correct packet after the faulty ones works (RCN-211 6) | S4; D-033 item 3; D-039 (PR #49); RCN-211 2, 6; `tests/captures/README.md`; area DCC (kinds of fault: TC-DCC-04, TC-DCC-10, TC-DCC-11, TC-DCC-13, TC-DCC-18) | `tests/integration/test_safety.py` (integration, long) |
+| TC-SAFE-05 | S5: missing or disturbed track signal | (a) `on(0, 0)` with T = 50 ms (`cfg(5, 10, 4, 0)`) and with the default T = 250 ms; right after the packet the signal stops: `ui_in[0]` = 1 (no voltage) for 1.5 · T, and in a second run `ui_in[0]` = 0. The stop takes the place of the gap after the packet and closes its end bit with an edge (area DCC, Packets), so (a) runs with the track signal inverted for `ui_in[0]` = 1 and as generated for `ui_in[0]` = 0. (b) Right after `on(0, 0)`, replay of `m7_dcc_stop_go.csv` from 1000 ms (Stop at 1062 ms, `Z` for 1.70 s) and of `m12_power_off.csv` from 1000 ms (`Z` from 1071.6 ms). (c) During a pulse and without a pulse: interference on `ui_in[0]` for 1.5 · T, made of segments of random level with random lengths from 1 c to 20 ms (log-uniform) | The running coil goes off after its regular duration (bounds of area TOP), not earlier and not later. No coil comes on during the loss or the interference. After the signal returns, the next correct packet works | S5; `docs/protocols.md` 5 (Stop and Go, power-off of the track box); D-036 | `tests/integration/test_safety.py` (integration, long) |
+| TC-SAFE-06 | S1–S5 over long random sequences | Random runs with fixed seeds. Each run starts with a reset and mixes at random times: correct `on` and `off` packets for turnouts inside and outside the block, single and as the MS2; `reset`, `idle` and extended accessory packets; faulty packets of the kinds of TC-SAFE-04; interference and signal loss of 1 to 50 ms (TC-SAFE-05); MM packets from the signal generator (only if MM: with `mm_enable` 0 and 1); SPI words that are valid, out of range, discarded, or random in bits and length, also cut off by a reset; changes of the block and of `dcc_offset`; resets of 1 to 20 cycles, also between clock edges. `pulse_len` is mostly 5 (50 ms), and every value from 5 to 100 occurs. In total at least 1000 correct commands, 1000 faulty packets, 100 resets, 100 SPI words and 50 pulses that end regularly | I1–I5 and P1–P4 in every cycle | S1–S5; ARCHITECTURE.md 7.1 (safety tests) | `tests/integration/test_safety.py` (integration, long); open: MM packets and `mm_enable` in the random runs |
+
+### CAP – Replay of MS2 captures
+
+Conventions for these cases:
+
+- **Chain and level.** Integration level: the capture drives `raw` of
+  `InputSync` (default `glitch_cycles`), whose `track` drives `DccReceiver`
+  (`dcc_offset` = 0) and `MmReceiver` (`mm_enable` = 1) side by side, with
+  the ticks of `TickGen`. `raw` is active low (`interfaces.INPUT_SYNC`):
+  in the run *as captured*, level 1 (B positive) gives `raw` = 0, level 0
+  gives `raw` = 1; in the *inverted* run levels 1 and 0 swap. `Z` (no
+  voltage) gives `raw` = 1 in both runs, because without voltage the
+  optocoupler does not conduct (as in area DCC, conventions, *Captures*).
+  Edge times are rounded to the nearest clock edge.
+- **Start and end.** Reset is held for 10 cycles with `raw` at the value of
+  the first row, then released; the first row starts in the cycle after the
+  release. The replay ends at the last row of the file; nothing is appended.
+  Outputs are compared over the whole replay.
+- **Command.** One element on `cmd` with its fields `proto`, `turnout`,
+  `position`, `activate` and `all_off`. Each element counts; repetitions are
+  not merged (that is `ProtocolMux`, outside this chain).
+- **Expected commands of a record.** The table *CAP capture cases* lists for
+  every record and each receiver the commands in order with their count. It
+  is written when the captures are added, before any replay of the design,
+  from two sources. The notes taken while recording
+  (`tests/captures/README.md`) fix the set and order of the *actions*
+  (turnout, button, short or long press, Stop/Go). The *independent decode*
+  fixes the packets, their times and the counts. A command in the decode
+  that no noted action explains, or a noted action without packets, is a
+  disagreement: the record is not used until it is explained. A different
+  number of copies of a noted command (as for turnout 257,
+  `docs/protocols.md` 2.6, 5) is no disagreement; it is noted in the README.
+- **Independent decode.** A script independent of `hdl/` and `tools/siggen/`,
+  not written by a session that develops or tests the receivers, decodes
+  every record:
+  - DCC as for TC-DCC-22: half bits 52–64 µs ("1") and ≥ 90 µs ("0"), at
+    least 10 sync bits, start bit, bytes with separator bits, end bit, XOR
+    checksum.
+  - MM: 18 pulses with a period of about 104 µs (accessory) whose short and
+    long parts follow `docs/protocols.md` 3.1 and 3.4, positions and trits as
+    in the MM conventions (*Decoding*), and the pair rule of D-045 item 4 for
+    the count.
+- **Counting.** `DccReceiver` gives one command per correct DCC basic
+  accessory packet and one with `all_off` = 1 per DCC reset packet (D-012).
+  `MmReceiver` gives one command per pair of equal consecutive packets
+  (D-045 item 4): 4 for an MM command whose 8 packets lie inside the record;
+  for a command cut by the start or end of the record with *k* complete
+  packets inside, ⌊*k*/2⌋. An MM off packet gives an off command (`activate`
+  = 0) for the first turnout of its MM address (D-014).
+- **Inside the record.** A packet counts as inside only if the record goes on
+  for at least 400 µs after the last edge of the packet; otherwise it is cut.
+  (A receiver gives its command only some time after the last edge: DCC at
+  the edge that ends the end bit, D-035; MM `MM_PAUSE_MIN_CYCLES` = 300 µs
+  after the last pulse.) Cut commands are marked in the table.
+- **Allowed errors.** None, unless the table lists the record, the receiver,
+  a time window of at most 10 ms around the time given by the decode, the
+  reason from the decode (for example a packet the decode shows as damaged)
+  and the largest number of `error` strobes in that window. A command cut at
+  the start of a record never gives an error (D-033). A signal in another
+  format is never an error (D-033).
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-CAP-01 | Functions 1 and 10 and S4 over real traffic (ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running and accessory commands as listed in the README; 18 records, together 3 minutes, D-047), replayed in full, once as captured and once inverted; one test per record and polarity | In both runs, for each receiver: (a) exactly the commands of the table *CAP capture cases* for this record, in this order and number, no other element on `cmd`; for a record whose list is empty (no accessory command) no element at all; (b) `DccReceiver`: one `packet_ok` per correct DCC packet of the decode inside the record, also locomotive packets if there are any; (c) no `error` strobe and no `diag` error event outside the windows the table allows, and inside them at most the number given | ARCHITECTURE.md 8 (several minutes of operation, run against both receivers); `docs/measurement_plan.md` M14; `docs/protocols.md` 2.4, 2.6, 3.4, 5; D-012; D-014; D-033 (items 2 and 3: long press; error only in a started packet, other formats); D-035; D-045 | open: `tests/integration/test_capture_replay.py` (integration, slow) follows with the M14 captures (issue #68) |
+
+#### CAP capture cases (TC-CAP-01)
+
+Filled in with the M14 captures (issue #68); until then TC-CAP-01 has no
+expected values and no test.
 
 ### AREA – Local size estimate
 
