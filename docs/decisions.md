@@ -882,6 +882,67 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
 
+## D-034 – Timing of `ProtocolMux`; no stream elements during reset
+
+- **Date:** 2026-12-04
+- **Decision:** `ProtocolMux` (D-018) behaves as follows. A1–A3 confirm the
+  assumptions of the same name in section MUX of `docs/test_cases.md`; A4 is
+  replaced by a system rule. W is the effective value of `repeat_window`,
+  W_ms = 10 × W, and 100 for W = 0 (D-025).
+  - **A1 Output without delay.** A received command that is not a repetition
+    appears on `cmd` in the cycle in which it arrives, with its payload
+    unchanged, `proto` included. A repetition gives `cmd.valid` = 0.
+  - **A2 Window in `tick_1ms` strobes.** A received command is a repetition
+    if its `turnout`, `position`, `activate` and `all_off` equal those of the
+    last received command and n ≤ W_ms, where n is the number of cycles
+    strictly between the cycle of the last received command and the cycle of
+    the new one in which `tick_1ms` = 1. With `TickGen` (one strobe every
+    2000 cycles, D-031), an identical command at most W_ms × 2000 + 1 cycles
+    after the last one is always discarded, one at least
+    (W_ms + 1) × 2000 + 1 cycles after it is always passed on, and in between
+    the phase of the strobe decides. The uncertainty is less than 1 ms and
+    lies entirely above the window.
+  - **A3 Window value.** W is the value of `repeat_window` in the cycle of the
+    new command. A change acts at once, also on a window that is already
+    running.
+  - **System rule (replaces A4).** "Senders emit no element on a stream while
+    reset is active. Pass-through modules (ProtocolMux, StatusLed,
+    AddressFilter) therefore need no reset gating of their own." The proposed
+    A4 ("while the reset of `sync` is active, `cmd.valid` is 0 whatever the
+    inputs carry") is dropped; `ProtocolMux` has no reset gating in its data
+    path. Its own registers (last command, window counter) are held at their
+    reset values during reset, so nothing is remembered from that time.
+  - **Derived points.**
+    - DCC before MM: if both inputs carry a command in the same cycle, the MM
+      command is not received. It is not passed on, not remembered and does
+      not restart the window.
+    - `proto` is not compared: a copy that differs from the last command only
+      in `proto` is a repetition.
+    - Every received command, passed on or discarded, becomes the last
+      command and restarts the window (D-018).
+    - The first command after reset and the first command after a pause
+      longer than the window are always passed on. After reset no command is
+      remembered, and the window counter stops above the largest window
+      (630 ms), so it never wraps around.
+- **Rationale:**
+  - A1: no register is needed in the command path, as in `StatusLed`; every
+    element is taken in its own cycle (ARCHITECTURE.md 4.3).
+  - A2: "at most `REPEAT_WINDOW_MS` ago" (D-018) is measured with the strobes
+    of `tick_1ms` (ARCHITECTURE.md 4.2), whose phase is not known to
+    `ProtocolMux`. With n ≤ W_ms every repetition up to W_ms is discarded;
+    the window is never shorter than set.
+  - A3: the window value is not stored with the last command, which saves
+    the register.
+  - System rule: the registers of the receivers are held in reset, so they
+    emit no element during reset (`DccReceiver`: TC-DCC-20). `CoilSequencer`
+    keeps all coils off during reset (S3), so a command that passed a
+    pass-through module during reset could not switch a coil anyway. One rule
+    for every stream instead of a separate gate in each pass-through module;
+    the receiver tests check it.
+- **Note:** The open point of D-018 (interleaved repetitions of two commands)
+  is closed by D-033, item 2.
+- **Participants:** Prof. Keil, Claude Code session (issue #35)
+
 ## D-035 – DCC debug bit strobe and mixed bits
 
 - **Date:** 2026-12-03
@@ -1417,3 +1478,59 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   than 10 s without a break in the replay (for example slow drift).
 - **Participants:** Prof. Keil (decision), Claude Code session (issue #68),
   independent review of PR #74.
+
+## D-048 – Tests stay allowed after the feature freeze
+
+- **Date:** 2026-12-05
+- **Decision:** This deviates from ARCHITECTURE.md 9.5 ("Feature-Freeze:
+  danach nur noch Fehlerbehebung") and the freeze rule of CLAUDE.md
+  ("Arbeitsweise laut Zeitplan"); both documents stay unchanged. After the
+  feature freeze (Sat 2026-12-05) and until the submission, besides bug
+  fixes with a reproducing test, new or extended tests are allowed under
+  these conditions:
+  - **Scope (allow list).** A test PR may change only: test files in
+    `tests/` (no `conftest.py` anywhere in `tests/`, added or changed);
+    shared helpers in `tests/` (e.g. `tests/unit/mm_bench.py`) and
+    `tests/fixtures/` only by additions; `docs/test_cases.md`; added
+    captures and their entries in `tests/captures/README.md`; added
+    measured values in `docs/protocols.md` that a new test case cites. In a
+    test PR, everything else (`hdl/`, `src/`, `info.yaml`, `pyproject.toml`,
+    `tools/` including `tools/export.py`, `tools/capture_to_edges.py` and
+    the signal generator `tools/siggen/`, `test/` with the gate-level
+    testbench, `.github/`, `requirements.txt`, `.devcontainer/`) changes
+    only on the bug-fix path.
+  - **Only adding checks.** An extended test may only add checks: nothing
+    is loosened, removed or marked `skip`/`xfail` (CLAUDE.md "Tests").
+    Captures are only added, never changed.
+  - **Normal rules.** Catalogue first; the test is written by a session
+    that does not develop the module under test (CLAUDE.md "Tests" and
+    "Unabhängige Prüfung"); independent review; approval by a human.
+  - **Ranking.** Top, MM, UART and bug-fix PRs go first for CI runners,
+    review sessions and approval (D-043, D-046). A test PR must not delay
+    them: it waits or is brought up to date so that it never forces one of
+    them to run CI again. A test with long replays (e.g. TC-CAP-01) makes
+    the slow shards of every later PR longer; Prof. Keil decides when such
+    a test is merged. Prof. Keil decides conflicts.
+  - **Cut-offs unchanged.** D-048 does not change the cut-off of D-043 and
+    D-046: tests with `mm=True` or `uart=True` count only if the module is
+    in version 1 by then.
+  - **A test that finds a fault** does not go to `main` alone with red CI
+    or `xfail`. The fault is fixed on the bug-fix path (failing test first,
+    then the fix), and the test is merged with the fix, or as Prof. Keil
+    decides. If a fault shows up so late that a fix with GDS and
+    gate-level run no longer fits before the planned submission, Prof.
+    Keil decides between fixing (using the buffer until about 21:00),
+    submitting with a documented known issue, or dropping the affected
+    function.
+  - **After the final review (Sun 2026-12-06).** A test PR merged after it
+    does not change the submitted design, so the final review is not
+    repeated; the session that merges the test PR adds its result to the
+    review report.
+- **Rationale:** Tests do not change the design that goes into the silicon,
+  and without an FPGA prototype they are the only safeguard before the
+  submission. The allow list keeps out everything that could change the
+  silicon or what CI checks before a merge. Examples of open test work:
+  the capture replay of normal operation TC-CAP-01 (#68, after the M14
+  recording) and the follow-up of the review of PR #77 (#78).
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #79),
+  independent review of PR #80.
