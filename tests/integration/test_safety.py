@@ -901,9 +901,10 @@ def check_invariants(rr, pins):
                 continue
             reasons = [s for s in valid if a < s.end < b and b - L <= s.end and ends_coil(rr, s, k)]
             reasons += [r for r in resets if a < r[0] <= b <= r[1] + RELEASE + SRT]
-            # Regular end: on in cycle c + 1 … c + SRT, off after the
-            # (T + 1)-th tick after c, so b − a > T ms − SRT (area TOP).
-            if b - a <= 10 * min(Ts) * MS - SRT:
+            # A regular pulse is on at the pins for at least
+            # T ms − 2 · SR_TRANSFER_CYCLES_MAX cycles (area TOP, Pulse
+            # duration at the pins); a shorter one needs a reason.
+            if b - a < 10 * min(Ts) * MS - 2 * SRT:
                 assert reasons, f"I4: coil {k} on from {a} to {b} ended early without a reason"
             if not [s for s in valid if a < s.end < b and ends_coil(rr, s, k)] and not [r for r in resets if a < r[0] <= b]:
                 regular += 1
