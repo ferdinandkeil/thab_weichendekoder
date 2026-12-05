@@ -8,6 +8,10 @@ model ``top_pins.py``, shared checks ``top_cases.py``. Every case runs with
 ``mm`` = False and with ``mm`` = True and with the track signal as generated
 and inverted. Cases marked "long" in the catalogue carry
 ``@pytest.mark.slow``. Random choices use fixed seeds, which the tests print.
+
+With ``mm`` = True, TC-SAFE-06 adds MM commands, single MM packets and changes
+of ``mm_enable`` (``top_mm.py``), drawn from a random generator of their own,
+so that the runs with ``mm`` = False keep their stimulus.
 """
 
 import math
@@ -16,6 +20,7 @@ from dataclasses import dataclass
 
 import pytest
 
+import top_mm
 from siggen import dcc
 from top_bench import simulate
 from top_cases import SYNC_DELAY, check_reset, expect_q, pulse
@@ -630,15 +635,30 @@ class Sent:
     kind: str  # "on", "off", "reset", "idle", "ext"
     address: int = 0
     position: int = 0
+    #: Only if MM: "mm" for a pair of an MM command sent with ``mm_enable`` = 1;
+    #: ``turnout`` is the turnout of its command (conventions of area TOP, MM
+    #: commands), ``start`` *s*₁ of its first packet and ``end`` its end p.
+    proto: str = "dcc"
+    turnout: int = 0
 
 
 class RandomRun:
     """Stimulus of one run of TC-SAFE-06 and the record the checks need."""
 
-    def __init__(self, seed, inverted, pulse_lens):
+    def __init__(self, seed, inverted, pulse_lens, mm=False):
         self.rng = rng = random.Random(seed)
         self.block, self.offset = rng.randrange(64), rng.randrange(2)
-        self.run = Run(inverted=inverted, block=self.block, dcc_offset=self.offset)
+        # Only if MM: the MM actions have a random generator of their own, so
+        # that the runs with mm = False stay as they are (TC-SAFE-06).
+        self.mm = mm
+        self.mm_rng = random.Random(seed * 1000 + 14) if mm else None
+        self.mm_enable = 0
+        self.mm_stats = {"mm commands, mm_enable 1": 0, "mm commands, mm_enable 0": 0, "single mm packets": 0}
+        if mm:
+            self.block = self.mm_rng.randrange(40)  # blocks that MM turnouts reach
+            self.mm_enable = self.mm_rng.randrange(2)
+        self.mm_enables = [(1, self.mm_enable)]
+        self.run = Run(inverted=inverted, block=self.block, dcc_offset=self.offset, mm_enable=self.mm_enable)
         self.settings = [(1, self.block, self.offset)]
         self.configs = [(1, dict(DEFAULT_CONFIG))]
         self.sent, self.spi_words, self.faulty = [], 0, 0
@@ -693,7 +713,7 @@ class RandomRun:
         if quiet or self.rng.random() < 0.3:  # let this pulse end regularly
             until = end + (10 * self.config["pulse_len"] + 5) * MS
             while self.run.now < until:
-                self.harmless()
+                self.harmless(filling=True)
 
     def faulty_packet(self):
         rng = self.rng
@@ -776,6 +796,8 @@ class RandomRun:
         run.wait_ms(1)
         if rng.random() < 0.5:
             self.block = rng.randrange(64)
+            if self.mm:
+                self.block = self.mm_rng.randrange(40)  # blocks that MM turnouts reach
         else:
             self.offset = 1 - self.offset
         run.set(run.now, block=self.block, dcc_offset=self.offset)
@@ -792,8 +814,90 @@ class RandomRun:
             self.activate_in_block(quiet=True)
         self.spi_word(pulse_len=5)
 
-    def harmless(self):
-        """An action that does not end a running pulse."""
+    # MM actions (only if MM) -------------------------------------------------------
+
+    def mm_send(self, t, p, activate, packets=top_mm.MS2_PACKETS):
+        """An MM command (``packets`` = 8 as the MS2, 2 as one pair) or a single
+        MM packet (``packets`` = 1). Every pair sent with ``mm_enable`` = 1 is
+        a correct command (I4); nothing else is."""
+        sent = top_mm.mm_command(self.run, t, p, activate, packets=packets)
+        if packets == 1:
+            self.mm_stats["single mm packets"] += 1
+            return None
+        self.mm_stats[f"mm commands, mm_enable {self.mm_enable}"] += 1
+        if self.mm_enable:
+            turnout = top_mm.expected_turnout(t, activate)
+            for i, end in enumerate(sent.ends):
+                self.sent.append(Sent(sent.s1[2 * i], end, "on" if activate else "off", position=p, proto="mm", turnout=turnout))
+        return sent.end
+
+    def mm_turnout_outside(self):
+        """A turnout that MM reaches (0–319) outside the block."""
+        while True:
+            t = self.mm_rng.randrange(320)
+            if t // 8 != self.block:
+                return t
+
+    def toggle_mm_enable(self):
+        """``mm_enable`` changes between two commands (TC-SAFE-06)."""
+        run = self.run
+        run.wait_ms(1)
+        self.mm_enable = 1 - self.mm_enable
+        run.set(run.now, mm_enable=self.mm_enable)
+        self.mm_enables.append((run.now, self.mm_enable))
+        run.wait_ms(1)
+
+    def mm_harmless(self):
+        """An MM action that does not end a running pulse: a command outside
+        the block, a single packet, a command in the block with ``mm_enable``
+        = 0, or a change of ``mm_enable``."""
+        r = self.mm_rng
+        x = r.random()
+        packets = r.choice([1, 2, 2, top_mm.MS2_PACKETS])
+        if x < 0.4 or (x < 0.7 and self.block >= 40):
+            self.mm_send(self.mm_turnout_outside(), r.randrange(2), r.randrange(2), packets=packets)
+        elif x < 0.7:
+            t = 8 * self.block + r.randrange(8)
+            self.mm_send(t, r.randrange(2), r.randrange(2), packets=1 if self.mm_enable else packets)
+        else:
+            self.toggle_mm_enable()
+
+    def mm_activate_in_block(self):
+        """``mm_on`` for a free coil of the block, as the MS2 or as one pair;
+        like ``activate_in_block``, some pulses end regularly."""
+        r = self.mm_rng
+        free = [k for k in range(16) if self.busy_until[k] < self.run.now]
+        if self.block >= 40 or not free:
+            return self.mm_harmless()
+        k = r.choice(free)
+        end = self.mm_send(8 * self.block + k // 2, k % 2, 1, packets=2 if r.random() < 0.6 else top_mm.MS2_PACKETS)
+        if not self.mm_enable:
+            return
+        T = max(self.config["pulse_len"], self.configs[-2][1]["pulse_len"] if len(self.configs) > 1 else 0)
+        self.busy_until[k] = end + (10 * T + 3) * MS
+        if r.random() < 0.3:  # let this pulse end regularly
+            until = end + (10 * self.config["pulse_len"] + 5) * MS
+            while self.run.now < until:
+                self.harmless(filling=True)
+
+    def mm_action(self):
+        r = self.mm_rng
+        x = r.random()
+        if x < 0.5:
+            self.mm_activate_in_block()
+        elif x < 0.65 and self.block < 40:
+            t = 8 * self.block + r.randrange(8)
+            self.mm_send(t, r.randrange(2), 0, packets=2 if r.random() < 0.6 else top_mm.MS2_PACKETS)
+        else:
+            self.mm_harmless()
+
+    def harmless(self, filling=False):
+        """An action that does not end a running pulse. With ``filling`` it
+        fills a wait of fixed length (a pulse that ends regularly); there MM
+        actions take the place of other actions without making the run
+        longer, so they are more frequent there."""
+        if self.mm and self.mm_rng.random() < (0.3 if filling else 0.03):
+            return self.mm_harmless()
         rng = self.rng
         x = rng.random()
         if x < 0.2:
@@ -808,6 +912,8 @@ class RandomRun:
             self.spi_word()
 
     def step(self, episodes=True):
+        if self.mm and self.mm_rng.random() < 0.06:
+            return self.mm_action()
         rng = self.rng
         if episodes and self.pulse_lens and rng.random() < 0.05:
             return self.episode()
@@ -853,11 +959,20 @@ def pulse_lens_near(rr, cycle):
     return out
 
 
+def turnout_of(s, dcc_offset):
+    """Turnout of a correct command: from the packet address with
+    ``dcc_offset`` for DCC (D-033 item 1), as sent for MM, which
+    ``dcc_offset`` does not touch (conventions of area TOP, MM commands)."""
+    if s.proto == "mm":
+        return s.turnout
+    return (s.address - 4) % 2048 if dcc_offset == 0 else s.address
+
+
 def coils_of(rr, s):
     """Coils a correct ``on`` packet can switch, with the settings of its time."""
     out = set()
     for b, o in settings_near(rr, s.end):
-        t = (s.address - 4) % 2048 if o == 0 else s.address
+        t = turnout_of(s, o)
         if t // 8 == b:
             out.add(2 * (t % 8) + s.position)
     return out
@@ -870,7 +985,7 @@ def ends_coil(rr, s, k):
     if s.kind not in ("on", "off"):
         return False
     for b, o in settings_near(rr, s.end):
-        t = (s.address - 4) % 2048 if o == 0 else s.address
+        t = turnout_of(s, o)
         if t // 8 == b and (s.kind == "off" or 2 * (t % 8) + s.position != k):
             return True
     return False
@@ -933,7 +1048,7 @@ def test_tc_safe_06_random_sequences(mm, inverted, n):
     print(f"TC-SAFE-06: seed {seed}")
     # Every pulse_len from 5 to 100 occurs over the runs of one configuration.
     pulse_lens = [v for v in range(5, 101) if v % SAFE_06_RUNS == n]
-    rr = RandomRun(seed, inverted, pulse_lens)
+    rr = RandomRun(seed, inverted, pulse_lens, mm=mm)
     while (
         rr.pulse_lens
         or rr.commands() < SAFE_06_PER_RUN["correct commands"]
@@ -952,5 +1067,16 @@ def test_tc_safe_06_random_sequences(mm, inverted, n):
         "spi words": rr.spi_words,
         "regular ends": regular,
     }
+    if mm:
+        stats.update(rr.mm_stats)
+        mm_ends = [s.end for s in rr.sent if s.proto == "mm" and s.kind == "on"]
+        stats["on times after an mm pair"] = sum(
+            1 for k in range(16) for a, _b in pins.on_times(k) if any(a - L <= e < a for e in mm_ends)
+        )
     print(f"TC-SAFE-06: {stats}, {pins.length} cycles")
     assert regular >= SAFE_06_PER_RUN["regular ends"], stats
+    if mm:
+        # The MM part of the stimulus (catalogue): MM commands with mm_enable
+        # 1 and 0, and stretches with each value.
+        assert {v for _c, v in rr.mm_enables} == {0, 1}, rr.mm_enables
+        assert rr.mm_stats["mm commands, mm_enable 1"] and rr.mm_stats["mm commands, mm_enable 0"], rr.mm_stats
