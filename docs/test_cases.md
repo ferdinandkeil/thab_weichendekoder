@@ -679,6 +679,75 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
 | TC-SR-10 | S1, D-023 over random sequences | Fixed seeds; at least 20 runs of 5 000 cycles: `coils` changes at random cycles to random 16-bit words (also words with several bits, `ShiftOut` must transfer any word), `tick_1ms` at random cycles (probability 1/500 per cycle) | The waveform and `direct` rules hold; every latched word equals `coils` of one cycle in the M cycles before its latch pulse; after every tick a latch pulse follows at the latest 2 · M − 1 cycles later; whenever `coils` has been constant for 2 · M cycles, the latched word equals `coils` | the rules of TC-SR-01 to -09 | `tests/unit/test_shift_out.py` (unit) |
 | TC-SR-11 | Safe state after reset (S3) | (a) A word with coil 0 on latched, then reset for 3 cycles between transfers, then released with `coils` = 0; (b) the same with the reset in the middle of a transfer (after 8 rising edges of `sr_clk`) and `coils` unchanged after release; (c) TC-SR-10 style random run of 5 000 cycles with reset applied at 20 random cycles for 1–5 cycles each | In every case and every cycle: `direct` = 0 from the first reset cycle until the first latch pulse after the release; `sr_clk` = 0 and `sr_latch` = 0 during reset; after the release all waveform rules and the `direct` rule hold, and the first latch pulse after the release comes at the latest M − 1 cycles after it with the latched word = `coils` of the release cycle | ARCHITECTURE.md 4.1, 6.1 (S3); D-008; D-041 item 3; review of PR #61 (m1) | `tests/unit/test_shift_out.py` (unit) |
 
+### CAP – Replay of MS2 captures
+
+Conventions for these cases:
+
+- **Chain and level.** Integration level: the capture drives `raw` of
+  `InputSync` (default `glitch_cycles`), whose `track` drives `DccReceiver`
+  (`dcc_offset` = 0) and `MmReceiver` (`mm_enable` = 1) side by side, with
+  the ticks of `TickGen`. `raw` is active low (`interfaces.INPUT_SYNC`):
+  in the run *as captured*, level 1 (B positive) gives `raw` = 0, level 0
+  gives `raw` = 1; in the *inverted* run levels 1 and 0 swap. `Z` (no
+  voltage) gives `raw` = 1 in both runs, because without voltage the
+  optocoupler does not conduct (as in area DCC, conventions, *Captures*).
+  Edge times are rounded to the nearest clock edge.
+- **Start and end.** Reset is held for 10 cycles with `raw` at the value of
+  the first row, then released; the first row starts in the cycle after the
+  release. The replay ends at the last row of the file; nothing is appended.
+  Outputs are compared over the whole replay.
+- **Command.** One element on `cmd` with its fields `proto`, `turnout`,
+  `position`, `activate` and `all_off`. Each element counts; repetitions are
+  not merged (that is `ProtocolMux`, outside this chain).
+- **Expected commands of a record.** The table *CAP capture cases* lists for
+  every record and each receiver the commands in order with their count. It
+  is written when the captures are added, before any replay of the design,
+  from two sources. The notes taken while recording
+  (`tests/captures/README.md`) fix the set and order of the *actions*
+  (turnout, button, short or long press, Stop/Go). The *independent decode*
+  fixes the packets, their times and the counts. A command in the decode
+  that no noted action explains, or a noted action without packets, is a
+  disagreement: the record is not used until it is explained. A different
+  number of copies of a noted command (as for turnout 257,
+  `docs/protocols.md` 2.6, 5) is no disagreement; it is noted in the README.
+- **Independent decode.** A script independent of `hdl/` and `tools/siggen/`,
+  not written by a session that develops or tests the receivers, decodes
+  every record:
+  - DCC as for TC-DCC-22: half bits 52–64 µs ("1") and ≥ 90 µs ("0"), at
+    least 10 sync bits, start bit, bytes with separator bits, end bit, XOR
+    checksum.
+  - MM: 18 pulses with a period of about 104 µs (accessory) whose short and
+    long parts follow `docs/protocols.md` 3.1 and 3.4, positions and trits as
+    in the MM conventions (*Decoding*), and the pair rule of D-045 item 4 for
+    the count.
+- **Counting.** `DccReceiver` gives one command per correct DCC basic
+  accessory packet and one with `all_off` = 1 per DCC reset packet (D-012).
+  `MmReceiver` gives one command per pair of equal consecutive packets
+  (D-045 item 4): 4 for an MM command whose 8 packets lie inside the record;
+  for a command cut by the start or end of the record with *k* complete
+  packets inside, ⌊*k*/2⌋. An MM off packet gives an off command (`activate`
+  = 0) for the first turnout of its MM address (D-014).
+- **Inside the record.** A packet counts as inside only if the record goes on
+  for at least 400 µs after the last edge of the packet; otherwise it is cut.
+  (A receiver gives its command only some time after the last edge: DCC at
+  the edge that ends the end bit, D-035; MM `MM_PAUSE_MIN_CYCLES` = 300 µs
+  after the last pulse.) Cut commands are marked in the table.
+- **Allowed errors.** None, unless the table lists the record, the receiver,
+  a time window of at most 10 ms around the time given by the decode, the
+  reason from the decode (for example a packet the decode shows as damaged)
+  and the largest number of `error` strobes in that window. A command cut at
+  the start of a record never gives an error (D-033). A signal in another
+  format is never an error (D-033).
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-CAP-01 | Functions 1 and 10 and S4 over real traffic (ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running and accessory commands as listed in the README; 18 records, together 3 minutes, D-047), replayed in full, once as captured and once inverted; one test per record and polarity | In both runs, for each receiver: (a) exactly the commands of the table *CAP capture cases* for this record, in this order and number, no other element on `cmd`; for a record whose list is empty (no accessory command) no element at all; (b) `DccReceiver`: one `packet_ok` per correct DCC packet of the decode inside the record, also locomotive packets if there are any; (c) no `error` strobe and no `diag` error event outside the windows the table allows, and inside them at most the number given | ARCHITECTURE.md 8 (several minutes of operation, run against both receivers); `docs/measurement_plan.md` M14; `docs/protocols.md` 2.4, 2.6, 3.4, 5; D-012; D-014; D-033 (items 2 and 3: long press; error only in a started packet, other formats); D-035; D-045 | open: `tests/integration/test_capture_replay.py` (integration, slow) follows with the M14 captures (issue #68) |
+
+#### CAP capture cases (TC-CAP-01)
+
+Filled in with the M14 captures (issue #68); until then TC-CAP-01 has no
+expected values and no test.
+
 ### AREA – Local size estimate
 
 | ID | Requirement | Input | Expected result | Source | Test |

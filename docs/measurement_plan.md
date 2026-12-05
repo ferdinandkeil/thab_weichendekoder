@@ -103,7 +103,7 @@ and channel invert must be off (2.3).
 |---|---|
 | Channels | A and C: **only CH1 on**, so up to 500 Mpts are available. B: **CH1 and CH2 on**, up to 250 Mpts [MHO98 7.4] |
 | CH1 (and CH2) | DC coupling, **Invert off**, offset 0 V. Probe ratio: 10X for the passive probes (B, C); for a differential probe (A) its own ratio. 5 V/div for A and C; for B the V/div from the clipping check (2.2, step 4) |
-| Memory depth | **50 Mpts** for all captures except M14; for M14 the maximum (500 Mpts, or 250 Mpts with B) [MHO98 7.4] |
+| Memory depth | **50 Mpts** for all captures, M14 included (M14 in pieces of 10 s, see its row) [MHO98 7.4] |
 | Roll | **OFF** in the Horizontal menu. With "Auto" the instrument rolls at 50 ms/div and slower, and the trigger is not used [MHO98 7.6] |
 | Time base | chosen so that the record covers the length given per measurement; then read the sample rate in the acquisition label ("A" icon) and check that it is **≥ 4 MSa/s**, preferably 10 MSa/s. Memory depth ≥ sample rate × time base × number of divisions [MHO98 7.4] |
 | Acquisition | normal, no averaging, no high-resolution mode |
@@ -113,7 +113,7 @@ and channel invert must be off (2.3).
 With Roll OFF and a time base of 200 ms/div or slower, the MHO98 works in
 **slow sweep mode** [MHO98 7.6]. The guide does not say whether the sample rate
 and memory depth are kept there. **Dry run during setup,** for each record length used in the plan (4 s,
-6 s and, for M14, the longest):
+6 s and, for M14, 10 s):
 1. Set up one capture of that length.
 2. Save it as `.bin`.
 3. Check that the sample rate in the acquisition label is at least 4 MSa/s and
@@ -133,8 +133,8 @@ The track signal changes all the time, so the trigger fires immediately after
 2. Immediately afterwards, carry out the action at the MS2.
 3. The oscilloscope stops at the end of the record.
 
-With 50 Mpts, a record of 4–6 s gives 8–12 MSa/s. With 500 Mpts, a record of
-about 100 s gives 5 MSa/s (with 250 Mpts about 50 s). Never go below 4 MSa/s. Record the sample rate
+With 50 Mpts, a record of 4–6 s gives 8–12 MSa/s, and a record of 10 s (M14)
+gives 5 MSa/s. Never go below 4 MSa/s. Record the sample rate
 actually used.
 
 ### 2.4 Export and conversion
@@ -165,8 +165,7 @@ Export in the oscilloscope's **binary waveform format** (`.bin`), not CSV:
    [MHO98 23.2.2]. Only "Memory" saves all points.
    - The `.bin` file holds 32-bit floating-point values, 4 bytes per point
      [MHO98 23.2.4].
-   - A 50-Mpts capture is therefore about 200 MB, and a 500-Mpts capture
-     (M14) about 2 GB.
+   - A 50-Mpts capture is therefore about 200 MB.
    - Use a USB stick with enough free space, formatted with exFAT or NTFS if
      possible.
 3. Convert it into the edge list, the capture file in the repository:
@@ -238,7 +237,7 @@ block. Before each block, set the accessory protocol:
 |---|---|---|---|---|
 | M10 | One locomotive with a **DCC** decoder running, accessory protocol **MM**: switch turnout 1 red and green. Then the opposite: an MM locomotive with accessory protocol DCC | 4 s each | `m10_dcc_loco_mm_acc.csv`, `m10_mm_loco_dcc_acc.csv` | switching between formats without a pause |
 | M13 | One **mfx** locomotive running, no accessory command | 1 s | `m13_mfx_loco.csv` | mfx bit times and the pauses around embedded commands (`docs/protocols.md` 4) |
-| M14 | Normal operation: locomotives running, switch several turnouts; 500 Mpts at 5 MSa/s, about 100 s per record; repeat to cover several minutes | about 100 s | `m14_<format>_<n>.csv` | long capture tests (ARCHITECTURE.md 8) |
+| M14 | Normal operation: locomotives running, accessory commands as given per record (issue #68); 50 Mpts at 5 MSa/s, 10 s per record; 18 records (10 DCC, 8 MM), together 3 minutes. Note for every record which locomotives ran (format) and what was pressed. Shorter pieces than first planned (100 s): a 100-s record is about 2 GB, more than fits comfortably in the internal memory and takes long to fetch; the replay is split into pieces of about 10 s anyway | 10 s each | `m14_<format>_<nn>.csv` | long capture tests (ARCHITECTURE.md 8; TC-CAP-01) |
 
 ### 3.4 Deferred
 
