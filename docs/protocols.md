@@ -266,9 +266,13 @@ for S4: a longer packet with the same first two bytes must never trigger a coil.
   matching deactivate command (D = 0) **2 times**, with one exception
   (turnout 257, section 5). Between the end bit of one
   copy and the start bit of the next are 2.37 ms or 2.49 ms (pattern 2.37,
-  2.49, 2.37 ms). In between, the track carries
-  MM and mfx signals, not DCC idle packets (`m1_*`, `m2_*`, `m3_*`,
-  `m10_mm_loco_dcc_acc.csv`). Behaviour over time: section 5.
+  2.49, 2.37 ms). These gaps hold only the preamble of the next copy (20 or 21
+  one-bits of about 116 µs): the copies of one command follow each other
+  back to back, without other signals in between. MM and mfx signals appear
+  only between commands, e.g. between the last activate copy and the first
+  deactivate copy, not between the copies of one command. There are no DCC
+  idle packets (`m1_*`, `m2_*`, `m3_*`, `m10_mm_loco_dcc_acc.csv`; issue
+  #45). Behaviour over time: section 5.
 
 ## 3. Märklin-Motorola (MM) – secondary sources and MS2 captures
 
