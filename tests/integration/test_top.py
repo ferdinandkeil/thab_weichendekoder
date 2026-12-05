@@ -12,7 +12,8 @@ case (``Pins.check``).
 
 Every case also runs with ``uart`` = True, in all four combinations with
 ``mm`` (conventions, Configurations; D-043, D-046); then the pin check P5 runs
-as well (``top_uart.check_p5``). TC-TOP-15 runs only with ``uart`` = True.
+as well (``top_uart.check_p5``). TC-TOP-15 runs only with ``uart`` = True,
+its case (g) (MM lines) also only with ``mm`` = True.
 
 TC-TOP-14 (MM commands, ``top_mm.py``) runs only with ``mm`` = True, with
 ``uart`` False and True, like the other cases marked "only if MM".
@@ -319,3 +320,12 @@ def test_tc_top_15e_idle_level_during_and_after_reset(mm, inverted):
 def test_tc_top_15f_reset_during_a_line(mm, inverted):
     """TC-TOP-15 (f): a reset cuts the line; it is not resumed."""
     run_case(U.tc_top_15f(inverted), mm, uart=True)
+
+
+@TRACK
+@pytest.mark.parametrize("mm_enable", [0, 1], ids=["mm_enable_0", "mm_enable_1"])
+def test_tc_top_15g_mm_lines(inverted, mm_enable):
+    """TC-TOP-15 (g), only with ``mm`` = True: ``mm_on(5, 1)`` and
+    ``mm_off(5, 1)`` give four ``M0 1805`` and four ``M0 0804`` lines with
+    ``mm_enable`` = 1, none with ``mm_enable`` = 0."""
+    run_case(U.tc_top_15g(inverted, mm_enable), True, uart=True)
