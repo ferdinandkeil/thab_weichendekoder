@@ -20,6 +20,8 @@ and name the capture files; `m1_*` stands for all `m1_dcc_t*_red_green.csv`,
 with its track box, measured at the track (B against 0, D-028).
 2026-12-04: decoder limits of 2.1 aligned with RCN-210 (no limit for the
 difference of the halves of a "1"; the whole "0" bit is not checked, D-039).
+2026-12-05: 2.6 corrected: the copies of one DCC command follow back to back,
+without MM or mfx signals in between (issue #45).
 
 ## 1. Sources
 
@@ -266,9 +268,14 @@ for S4: a longer packet with the same first two bytes must never trigger a coil.
   matching deactivate command (D = 0) **2 times**, with one exception
   (turnout 257, section 5). Between the end bit of one
   copy and the start bit of the next are 2.37 ms or 2.49 ms (pattern 2.37,
-  2.49, 2.37 ms). In between, the track carries
-  MM and mfx signals, not DCC idle packets (`m1_*`, `m2_*`, `m3_*`,
-  `m10_mm_loco_dcc_acc.csv`). Behaviour over time: section 5.
+  2.49, 2.37 ms). These gaps hold only the preamble of the next copy (20 or 21
+  "1" bits of about 118.6 µs, measured in 2.1): the copies of one command
+  follow each other back to back, without other signals in between. MM and
+  mfx signals appear only between commands, usually also between the last
+  activate copy and the first deactivate copy; once (turnout 257 green in
+  `m1_dcc_t0257_red_green.csv`, about 3299 ms) the deactivate command
+  follows the activate copies back to back as well. There are no DCC idle
+  packets (`m1_*`, `m2_*`, `m3_*`, `m10_mm_loco_dcc_acc.csv`). Behaviour over time: section 5.
 
 ## 3. Märklin-Motorola (MM) – secondary sources and MS2 captures
 
@@ -577,7 +584,7 @@ on `uio[3:1]` are not missed (D-025).
 | M11 | Levels and polarity at the optocoupler output with the actual circuit | `InputSync`, active-low assumption |
 | M12 | Track signal on MS2 stop, emergency stop and power-off of the track box | S5 |
 | M13 | mfx locomotive running: half-bit durations of mfx "1" bits at the track, and the pauses around embedded MM/DCC commands | mfx rejection (section 4), O4 |
-| M14 | Several minutes of normal operation with locomotives and switching commands (DCC and MM) | long capture tests (ARCHITECTURE.md 8) |
+| M14 | Normal operation with locomotives and switching commands: 18 records of 10 s (10 DCC, 8 MM), together 3 minutes (D-047) | long capture tests (ARCHITECTURE.md 8) |
 
 Status 2026-12-03: M1–M5, M7–M9 (with M9b), M12 and M13 captured and evaluated
 above; M6 contained in the captures (only the `Z` of Stop and power-off, no
