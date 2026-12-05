@@ -262,6 +262,49 @@ def test_tc_mm_05b_alternating_copies(i, invert):
     check(run(track, invert), exp)
 
 
+#: TC-MM-05 (c): (pulse that differs, positions of A, positions of B). Both
+#: give a command (v = 1-79, position 5 = 0).
+ONE_PULSE_CASES = {
+    # (i) pulse 1, position 1: short-short (trit 0, v = 3) <-> long-short (open, v = 5)
+    "i_pulse1": (1, coil_positions(3, 0), coil_positions(5, 0)),
+    # (ii) pulse 2, position 1: long-long (trit 1, v = 4) <-> long-short (open, v = 5)
+    "ii_pulse2": (2, coil_positions(4, 0), coil_positions(5, 0)),
+    # (iii) the same at position 4: trit 0 (v = 1) <-> open (v = 55) ...
+    "iii_pulse7": (7, coil_positions(1, 0), coil_positions(55, 0)),
+    # ... and trit 1 (v = 28) <-> open (v = 55)
+    "iii_pulse8": (8, coil_positions(28, 0), coil_positions(55, 0)),
+}
+
+
+@POLARITY
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+@pytest.mark.parametrize("case", sorted(ONE_PULSE_CASES))
+def test_tc_mm_05c_copies_differing_in_one_pulse(case, direction, invert):
+    """TC-MM-05 (c): A, then B differing from A in exactly one pulse, then B
+    again, A and B both giving a command: ``CHECKSUM_ERR`` at the second
+    packet (with its ``packet_ok``), then one command B, never a command A.
+    The "↔" of the catalogue is run in both directions."""
+    k, pos_a, pos_b = ONE_PULSE_CASES[case]
+    if direction == "backward":
+        pos_a, pos_b = pos_b, pos_a
+    ta, tb = B.pulse_types(pos_a), B.pulse_types(pos_b)
+    assert [i + 1 for i in range(18) if ta[i] != tb[i]] == [k]
+    pair = (k + 1) // 2 * 2
+    want = {(S, S), (L, S)} if k % 2 == 1 else {(L, L), (L, S)}
+    assert {tuple(ta[pair - 2:pair]), tuple(tb[pair - 2:pair])} == want
+    cmd_a, cmd_b = B.expected_command(pos_a), B.expected_command(pos_b)
+    assert cmd_a is not None and cmd_b is not None and cmd_a != cmd_b
+    track = MmTrack()
+    a = track.packet(pos_a)
+    b1 = track.packet(pos_b, start=a.s18 + B.T1)
+    b2 = track.packet(pos_b, start=b1.s18 + B.T2)
+    exp = Expect()
+    assert apply_pair_rule(exp, [a, b1, b2]) == 1
+    assert [e[3] for e in exp.errors] == ["packet 2"]
+    assert exp.cmds[0][2] == cmd_b and exp.cmds[0][3] == "packet 3"
+    check(run(track, invert), exp)
+
+
 # --------------------------------------------------------------------------
 # TC-MM-06: valid packets without effect
 # --------------------------------------------------------------------------
@@ -492,6 +535,34 @@ def test_tc_mm_08ef_pulse_18(kind, away, inside, invert):
     check(run(track, invert), exp)
 
 
+@POLARITY
+@pytest.mark.parametrize("k", [1, 5, 17])
+def test_tc_mm_08g_away_part_ends_at_timeout(k, invert):
+    """TC-MM-08 (g): in packet 1 the away part of pulse k ends exactly
+    ``MM_PERIOD_MAX_CYCLES`` + 1 = 229 c after s_k and no further pulse
+    starts before the rest. For k ≥ 2 a ``TIMING_ERR`` at most 4 cycles after
+    s_k + 229 (the pulse is judged at its timeout) with the ``bit`` strobes
+    of the positions complete before the fault; for k = 1 no output for
+    packet 1. Packets 2–8 give 3 commands (pairs 2–3, 4–5, 6–7), no further
+    error."""
+    timeout = T.MM_PERIOD_MAX_CYCLES + 1
+    track = MmTrack()
+    p1 = track.packet(POS_09, overrides={k: (timeout, None)}, count=k)
+    assert p1.starts[-1] + p1.aways[-1] == p1.s(k) + timeout
+    rest = []
+    s1 = p1.s1 + 17 * N + B.T1
+    for i in range(7):
+        rest.append(track.packet(POS_09, start=s1))
+        s1 = rest[-1].s18 + (B.T2 if i % 2 == 0 else B.T1)
+    exp = Expect()
+    if k == 1:
+        exp.silent(p1.s1, rest[0].s1 - 1, "packet 1")
+    else:
+        exp.error(p1, TIMING_ERR, p1.s(k) + timeout, (k - 1) // 2, "packet 1")
+    assert apply_pair_rule(exp, rest, "after packet 1: ") == 3
+    check(run(track, invert), exp)
+
+
 # --------------------------------------------------------------------------
 # TC-MM-09: faulty packets
 # --------------------------------------------------------------------------
@@ -500,11 +571,13 @@ POS_09 = coil_positions(1, 0)  # 1 0 0 0 | 0 0 0 0 1
 
 
 @POLARITY
-@pytest.mark.parametrize("case", ["a_pos2_short_long", "b_pos6_long_short"])
-def test_tc_mm_09ab_invalid_position(case, invert):
+@pytest.mark.parametrize("case", ["a_pos2_short_long", "b_pos6_long_short", "g_pos5_long_short"])
+def test_tc_mm_09abg_invalid_position(case, invert):
     """TC-MM-09 (a): position 2 short-long gives ``FRAMING_ERR`` with 1
-    ``bit``; (b): position 6 long-short gives ``FRAMING_ERR`` with 5 ``bit``.
-    Packets 2–8 per the pair rule (3 commands)."""
+    ``bit``; (b): position 6 long-short gives ``FRAMING_ERR`` with 5 ``bit``;
+    (g): position 5 long-short (a mixed binary position) gives
+    ``FRAMING_ERR`` with 4 ``bit``. Packets 2–8 per the pair rule (3
+    commands)."""
     types = B.pulse_types(POS_09)
     track = MmTrack()
     if case.startswith("a"):
@@ -513,6 +586,12 @@ def test_tc_mm_09ab_invalid_position(case, invert):
         p1 = packets[0]
         # pulse 4 (long) is judged when complete, at s5
         judged, bits = p1.s(5), 1
+    elif case.startswith("g"):
+        types[8:10] = [L, S]
+        packets = track.command(POS_09, first_types=types)
+        p1 = packets[0]
+        # pulse 10 (short) is judged when complete, at s11
+        judged, bits = p1.s(11), 4
     else:
         types[10:12] = [L, S]
         packets = track.command(POS_09, first_types=types)
@@ -546,12 +625,12 @@ def test_tc_mm_09c_cut_packet(invert):
 
 
 @POLARITY
-@pytest.mark.parametrize("after", [300, 600])
-def test_tc_mm_09de_nineteenth_pulse(after, invert):
+@pytest.mark.parametrize("after", [300, T.MM_PAUSE_MIN_CYCLES - 1, T.MM_PAUSE_MIN_CYCLES])
+def test_tc_mm_09def_nineteenth_pulse(after, invert):
     """TC-MM-09 (d): a 19th pulse 300 c after s18 gives ``FRAMING_ERR`` with
-    9 ``bit`` and no ``packet_ok``; packets 2–8 give 3 commands. (e): the
-    same 600 c after s18: packet 1 is valid, the extra pulse gives no output;
-    4 commands."""
+    9 ``bit`` and no ``packet_ok``; packets 2–8 give 3 commands. (f): the
+    same 599 c after s18, as (d). (e): the same 600 c after s18: packet 1 is
+    valid, the extra pulse gives no output; 4 commands."""
     track = MmTrack()
     p1 = track.packet(POS_09)
     extra = track.pulses([(B.NOM_SHORT_AWAY, None)], start=p1.s18 + after)
@@ -601,6 +680,62 @@ def test_tc_mm_11b_disabled_during_packet_3(invert):
     exp.silent(off, packets[3].s1 - 1, "packet 3 from mm_enable = 0")
     assert apply_pair_rule(exp, packets[3:], "after packet 3: ") == 2
     check(run(track, invert, enable=[(off, 0), (off + 100, 1)]), exp)
+
+
+@POLARITY
+def test_tc_mm_11c_disabled_after_stored_packet(invert):
+    """TC-MM-11 (c): ``mm_enable`` = 0 for 100 c from s18 + 700 of packet 1
+    (packet 1 complete and stored, before s1 of packet 2): packet 1 is
+    discarded; packets 2–8 give 3 commands (pairs 2–3, 4–5, 6–7), no
+    error."""
+    track = MmTrack()
+    packets = track.command(POS_A)
+    off = packets[0].s18 + 700
+    on = off + 100
+    assert on < packets[1].s1
+    exp = Expect()
+    assert apply_pair_rule(exp, packets[:1]) == 0  # packet 1 valid, then stored
+    exp.silent(off, on - 1, "mm_enable = 0")
+    assert apply_pair_rule(exp, packets[1:], "after packet 1: ") == 3
+    assert not exp.errors
+    check(run(track, invert, enable=[(off, 0), (on, 1)]), exp)
+
+
+#: TC-MM-11 (d): first cycle with mm_enable = 0, relative to s18 of packet 2.
+DISABLE_AT_COMMAND = range(T.MM_PAUSE_MIN_CYCLES - 1, T.MM_PAUSE_MIN_CYCLES + B.LATENCY + 2)
+
+
+@POLARITY
+@pytest.mark.parametrize("delta", DISABLE_AT_COMMAND)
+def test_tc_mm_11d_disabled_at_command(delta, invert):
+    """TC-MM-11 (d): for each cycle c from s18 + 599 to s18 + 605 of packet
+    2, ``mm_enable`` = 0 from c on until after the cycles in which the
+    command of packets 1–2 may appear (s18 + 600 … s18 + 604): no output at
+    all in any cycle in which ``mm_enable`` = 0, in particular no ``cmd``,
+    ``packet_ok`` or ``diag`` in cycle c. Every such cycle is checked; the
+    catalogue states nothing for the cycles before c and after mm_enable
+    returns to 1."""
+    track = MmTrack()
+    p1, p2 = track.command(POS_A, packets=2)
+    off = p2.s18 + delta
+    on = p2.s18 + T.MM_PAUSE_MIN_CYCLES + B.LATENCY + 100  # well after the command window
+    obs = run(track, invert, enable=[(off, 0), (on, 1)], record_inputs=True)
+    # mm_enable as the module saw it in every cycle (the bench records
+    # changes of its inputs only)
+    changes = {c: enable for c, _track, _tick, enable in obs.inputs}
+    enable, disabled_set = 1, set()
+    for c in range(1, track.end + 1):
+        enable = changes.get(c, enable)
+        if enable == 0:
+            disabled_set.add(c)
+    assert disabled_set == set(range(off, on)), "bench: mm_enable = 0 exactly from c to on - 1"
+    problems = []
+    for name, cycles in [("bit", obs.bits), ("packet_ok", obs.oks), ("error", obs.errors),
+                         ("cmd", [x[0] for x in obs.cmds]), ("diag", [d[0] for d in obs.diags])]:
+        hits = sorted(c for c in cycles if c in disabled_set)
+        if hits:
+            problems.append(f"{name} in cycles {hits} with mm_enable = 0 (c = {off})")
+    assert not problems, "\n".join(problems)
 
 
 # --------------------------------------------------------------------------
