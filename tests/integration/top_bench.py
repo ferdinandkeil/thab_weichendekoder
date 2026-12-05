@@ -65,26 +65,29 @@ endmodule
 _BUILDS = {}
 
 
-def _build(mm):
-    """Export ``Top(mm=mm)`` and compile it with the bench, once per process."""
-    if mm not in _BUILDS:
-        d = Path(tempfile.mkdtemp(prefix=f"top_bench_mm{int(mm)}_"))
-        (d / "top.v").write_text(verilog.convert(Top(mm=mm), name=TOP_NAME, emit_src=False))
+def _build(mm, uart=False):
+    """Export ``Top(mm=mm, uart=uart)`` and compile it with the bench, once per
+    process and configuration."""
+    if (mm, uart) not in _BUILDS:
+        d = Path(tempfile.mkdtemp(prefix=f"top_bench_mm{int(mm)}_uart{int(uart)}_"))
+        (d / "top.v").write_text(verilog.convert(Top(mm=mm, uart=uart), name=TOP_NAME, emit_src=False))
         (d / "bench.v").write_text(BENCH_V)
         subprocess.run(
             ["iverilog", "-g2012", "-o", str(d / "sim.vvp"), str(d / "top.v"), str(d / "bench.v")],
             check=True,
             capture_output=True,
         )
-        _BUILDS[mm] = d
-    return _BUILDS[mm]
+        _BUILDS[(mm, uart)] = d
+    return _BUILDS[(mm, uart)]
 
 
-def simulate(run, length=None, *, mm=False):
+def simulate(run, length=None, *, mm=False, uart=False):
     """Simulate ``run`` up to cycle ``length`` (default ``run.now``) and return
-    the :class:`Pins`, already checked against P1–P4 (see ``Pins.check``)."""
+    the :class:`Pins`, already checked against P1–P4 (see ``Pins.check``).
+    ``mm`` and ``uart`` are the parameters of ``Top`` (area TOP,
+    Configurations)."""
     length = run.now if length is None else length
-    d = _build(mm)
+    d = _build(mm, uart)
     with tempfile.TemporaryDirectory(dir=d) as t:
         stim, log = Path(t) / "stim.txt", Path(t) / "log.txt"
         stim.write_text(run.lines(length))

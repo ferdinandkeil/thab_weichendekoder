@@ -4,6 +4,8 @@
 # Based on the Tiny Tapeout GF Verilog template. Modified for this project:
 # the example check is replaced by test case TC-TOP-16 (docs/test_cases.md,
 # issue #47), which replaces TC-PH-01 to TC-PH-03 of the placeholder top module.
+# Modified again (issue #62): with tools/export_config.py UART = True, the pin
+# check P5 runs in every case and TC-TOP-15 (a) and (f) are added.
 
 """TC-TOP-16: core scenarios on the RTL of ``src/`` and on the gate-level netlist.
 
@@ -11,6 +13,10 @@ The cases are those of ``tests/integration/top_cases.py`` (TC-TOP-01,
 TC-TOP-02 (a) and (b), TC-TOP-03 (a), TC-TOP-04 with coils 0–4 and 15 only,
 TC-TOP-07 (b) and TC-TOP-13 (a)), with the same stimulus, the same pin checks
 P1–P4 and the same expected results as in ``tests/integration/test_top.py``.
+If the Verilog under test includes ``DiagUart`` (``tools/export_config.py``,
+``UART`` = True), the pin check P5 runs in every case as well, and TC-TOP-15
+(a) and (f) run (``tests/integration/top_uart.py``); otherwise these two are
+reported as skipped, because the exported design has no UART to test.
 That code is plain Python (``siggen`` and ``timing.py``), because the
 gate-level action installs only ``test/requirements.txt``.
 
@@ -31,7 +37,9 @@ from cocotb.clock import Clock  # noqa: E402
 from cocotb.triggers import First, Timer, ValueChange  # noqa: E402
 from cocotb.utils import get_sim_time  # noqa: E402
 
+import export_config  # noqa: E402
 import top_cases as C  # noqa: E402
+import top_uart as U  # noqa: E402
 from top_pins import Pins  # noqa: E402
 
 PERIOD_NS = 500
@@ -102,6 +110,8 @@ async def run_case(dut, case):
     for run in runs:
         p = await drive(dut, run)
         p.check()
+        if export_config.UART:
+            U.check_p5(p)
         pins.append(p)
     check(*pins)
 
@@ -166,3 +176,19 @@ async def test_tc_top_13a(dut):
     await start(dut)
     for inverted in TRACK:
         await run_case(dut, C.tc_top_13a(inverted))
+
+
+@cocotb.test(skip=not export_config.UART)
+async def test_tc_top_15a(dut):
+    """TC-TOP-16 / TC-TOP-15 (a): one line ``D0 1805`` (only with the UART)."""
+    await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, U.tc_top_15a(inverted))
+
+
+@cocotb.test(skip=not export_config.UART)
+async def test_tc_top_15f(dut):
+    """TC-TOP-16 / TC-TOP-15 (f): reset during a line (only with the UART)."""
+    await start(dut)
+    for inverted in TRACK:
+        await run_case(dut, U.tc_top_15f(inverted))
