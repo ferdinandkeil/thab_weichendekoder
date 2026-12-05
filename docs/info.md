@@ -15,30 +15,34 @@ A turnout (accessory) decoder for Märklin model railways controlled by a Märkl
 The design runs at 2 MHz. Signal path:
 
 1. **Input:** `ui[0]` is synchronised and filtered against short glitches. Both receivers work in either polarity of the optocoupler.
-2. **Receivers:** the DCC receiver accepts only complete packets with at least 10 sync bits and a correct checksum. The MM receiver accepts only two equal copies of a packet. A faulty or incomplete packet never switches a coil.
+2. **Receivers:** the DCC receiver accepts only complete packets after a preamble of at least 10 one-bits and with a correct checksum. The MM receiver accepts only two equal copies of a packet. A faulty or incomplete packet never switches a coil. `uio[0]` (`MM_ENABLE`) switches MM reception on; DCC is always on.
 3. **Repetition filter:** the MS2 repeats each command several times; a repetition within a configurable window (default 100 ms) is ignored.
-4. **Address filter:** only commands for the 8 turnouts of the block set on `ui[7:2]` are taken (block *b*: MS2 turnouts 8*b* + 1 to 8*b* + 8). A DCC reset packet switches everything off.
-5. **Coil sequencer:** at most one coil is on at any time. A coil stays on for the configured pulse length (default 250 ms) and never longer than a hard limit of 1200 ms, which cannot be configured or switched off.
-6. **Outputs:** the 16 coil states go to two chained 74HCT595 shift registers (`uo[2:0]`), refreshed at least every millisecond. The coils of the first two turnouts are also available directly on `uo[7:4]`.
+4. **Address filter:** only commands for the 8 turnouts of the block set on `ui[7:2]` are taken. With `ui[1]` = 0, block *b* holds MS2 turnouts 8*b* + 1 to 8*b* + 8 (DCC and MM). With `ui[1]` = 1, the DCC turnout numbers are taken from the packet address without the MS2's offset of 4, so the block moves by 4 MS2 turnouts (block *b*: MS2 turnouts 8*b* − 3 to 8*b* + 4). The MS2 sends MM turnouts 1–320 only, so blocks 40–63 work with DCC only. A DCC reset packet switches off the running coil.
+5. **Coil sequencer:** at most one coil is on at any time. A coil stays on for the configured pulse length (default 250 ms). An off command for a turnout of the block ends the pulse early; the MS2 sends one when the button is released, about 250–420 ms after a short press, so pulses may be shorter than the setting. A hard limit of 1200 ms per pulse can neither be configured nor switched off.
+6. **Outputs:** the 16 coil states go to two chained 74HCT595 shift registers (`uo[2:0]`), refreshed at least every millisecond. Coil *k* belongs to turnout *k* div 2 of the block, even *k* = round (red), odd *k* = straight (green). Coil 15 is shifted first; coil 0 ends at QA of the first 595, coil 15 at QH of the second (QH' of the first feeds SER of the second). The coils of the first two turnouts (coils 0–3) are also available directly on `uo[7:4]`.
 
-Safety: no two coils are ever on at the same time, no coil is on longer than 1200 ms, all coils are off after reset, faulty packets never switch, and a lost track signal never starts a new action. While reset is held or the clock stops, the chip cannot switch the 74HCT595 off: an external watchdog on `SR_LATCH` must disable the coil outputs when latch pulses stop for 5 ms.
+**Safety.** While this design is selected on the Tiny Tapeout chip and clocked: no two coils are on at the same time, all coils are off after reset, faulty or incomplete packets never switch, a lost or disturbed track signal starts no new action, and each pulse ends at most 1200 ms after its start. If a new command for the same coil arrives right after its pulse ended, the two pulses can merge at the pins into one longer on time. While reset is held or the clock stops, the chip cannot switch the 74HCT595 off, and with a stopped clock not the direct pins either; the 74HCT595 outputs are also undefined after power-up. These cases are covered only by the external watchdog (see below); with it a coil is on for at most about 1205 ms. Another selected Tiny Tapeout project drives the same pins, so keep the coil supply off while another project is selected or the selection changes.
 
-The status LED (`uo[3]`) flashes for 200 ms on every command by default; other modes show correct packets, receive errors or the active coil. `uio[3:1]` give one-cycle debug strobes for each decoded bit, each correct packet and each receive error. If the diagnostic UART is included, `uio[4]` sends one text line per event at 19200 baud, 8N1.
+**Status LED and debug pins.** The status LED (`uo[3]`) lights for at least 200 ms on every command received, for any address, by default; other modes show the active coil, correct packets or receive errors. `uio[3:1]` give one-cycle (500 ns) strobes for each decoded packet bit (DCC: not the preamble), each correct packet and each receive error; observe them with a logic analyser at 4 MHz or more. If the MM receiver is included, `MM_ENABLE` = 1 switches the debug pins and LED modes 2 and 3 from the DCC to the MM receiver. If the diagnostic UART is included, `uio[4]` sends one text line per event at 19200 baud, 8N1.
 
-**Configuration (optional):** without configuration all defaults apply. A 24-bit word sent MSB first in SPI mode 0 on `uio[7:5]` (CS low, SCK, MOSI) changes them: bits 23–20 magic code `1101`, bits 19–13 pulse length in 10 ms (50–1000 ms), bits 12–7 repetition window in 10 ms (10–630 ms), bits 6–3 glitch filter in clock cycles (0–15), bits 2–1 LED mode (0 command, 1 coil, 2 packet, 3 error), bit 0 must be 0. Words with another length or a wrong magic code are ignored; an invalid field takes its default.
+**Configuration (optional).** Without configuration all defaults apply. A 24-bit word sent MSB first in SPI mode 0 on `uio[7:5]` (CS low, SCK at most 250 kHz, MOSI) changes them; it is evaluated when CS goes high. Bits 23–20 magic code `1101`, bits 19–13 pulse length in 10 ms (50–1000 ms), bits 12–7 repetition window in 10 ms (10–630 ms), bits 6–3 glitch filter in clock cycles (0–15), bits 2–1 LED mode (0 command, 1 coil, 2 packet, 3 error), bit 0 must be 0. A word with another length, a wrong magic code or bit 0 = 1 is discarded; a field outside its range takes its default.
 
 ## How to test
 
-On the Tiny Tapeout demo board, with the clock set to 2 MHz:
+On the Tiny Tapeout demo board:
 
-1. Connect the track signal of the MS2 track box through an optocoupler (3.3 V logic level) to `ui[0]`. Never apply 5 V or track voltage to a pad.
-2. Set the address block on `ui[7:2]` (0 = MS2 turnouts 1–8) and leave `ui[1]` at 0.
-3. Switch a turnout of the block on the MS2. The status LED flashes, `uio[2]` pulses for each correct packet, and `uo[7:4]` show the coils of the first two turnouts for the pulse length.
-4. For MM: select MM as accessory protocol on the MS2 and set `uio[0]` = 1 (if the MM receiver is included).
-5. With two 74HCT595 on `uo[2:0]` all 16 coils can be observed (QA of the first 595 = coil 0, round of the first turnout).
+1. Select this project, set the clock to 2 MHz and release `rst_n`.
+2. Connect the track signal of the MS2 track box through an optocoupler (3.3 V logic level) to `ui[0]`. Never apply 5 V or track voltage to a pad.
+3. Set the address block on `ui[7:2]` (0 = MS2 turnouts 1–8), leave `ui[1]` and `uio[0]` at 0.
+4. On the MS2, select DCC as accessory protocol (the MS2 uses MM by default) and switch a turnout of the block. The status LED lights, and `uo[7:4]` show the coils of the first two turnouts for the pulse length.
+5. For MM (if the MM receiver is included): select MM as accessory protocol on the MS2 and set `uio[0]` = 1.
+6. With two 74HCT595 on `uo[2:0]` all 16 coils can be observed.
 
 The RP2350 on the demo board can send the configuration word on `uio[7:5]` and read the UART on `uio[4]`; its pins on `uio[4:1]` must stay inputs.
 
 ## External hardware
 
-Optocoupler for the track signal (3.3 V output), two 74HCT595 shift registers with logic-level MOSFETs and freewheeling diodes for the coils, an external watchdog (retriggerable monoflop on `SR_LATCH`, about 5 ms) that enables the coil drivers only while latch pulses arrive, DIP switches for address block and DCC offset, status LED. Keep the coil supply off while another Tiny Tapeout project is selected or the selection changes.
+- Optocoupler for the track signal (3.3 V output).
+- Two 74HCT595 shift registers with logic-level MOSFETs and freewheeling diodes for the coils (also for the direct pins `uo[7:4]`).
+- External watchdog: a retriggerable monoflop that triggers on the rising edge of `SR_LATCH`, is inactive after power-up, and enables /OE of the 595s and the drivers of the direct pins only while latch pulses arrive; 5 ms without a pulse switches all coil outputs off.
+- DIP switches for address block, `DCC_OFFSET` and `MM_ENABLE`; status LED.

@@ -27,7 +27,7 @@ project:
 pinout:
   # Inputs
   ui[0]: "TRACK_N (track signal from optocoupler, active low)"
-  ui[1]: "DCC_OFFSET (0 = MS2 turnout numbering, 1 = shifted by 4)"
+  ui[1]: "DCC_OFFSET (0 = MS2 turnout numbering, 1 = DCC address without the MS2 offset of 4)"
   ui[2]: "BLOCK[0] (address block 0-63: turnouts 8*BLOCK+1 to 8*BLOCK+8)"
   ui[3]: "BLOCK[1]"
   ui[4]: "BLOCK[2]"
