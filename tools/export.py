@@ -21,6 +21,9 @@ from amaranth.back import verilog  # noqa: E402
 
 from weichendekoder.top import TOP_NAME, Top  # noqa: E402
 
+sys.path.insert(0, str(REPO / "tools"))
+import export_config  # noqa: E402
+
 OUTPUT = REPO / "src" / "project.v"
 
 HEADER = """\
@@ -32,7 +35,7 @@ HEADER = """\
 
 def export() -> str:
     """Return the Verilog text of the top module."""
-    top = Top()
+    top = Top(mm=export_config.MM, uart=export_config.UART)
     return HEADER + verilog.convert(top, name=TOP_NAME, emit_src=False)
 
 
