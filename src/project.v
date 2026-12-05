@@ -158,6 +158,8 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
   \tt_um_ferdinandkeil_weichendekoder.address_filter  address_filter (
     .block(ui_in[7:2]),
     .clk(clk),
+    .cmd__payload(cmd_in__payload),
+    .cmd__valid(cmd_in__valid),
     .local__payload(local__payload),
     .local__valid(local__valid),
     .rst(rst)
@@ -199,6 +201,16 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
     .rst(rst),
     .track(track)
   );
+  \tt_um_ferdinandkeil_weichendekoder.protocol_mux  protocol_mux (
+    .clk(clk),
+    .cmd__valid(cmd_in__valid),
+    .command(cmd_in__payload),
+    .dcc_cmd__payload(dcc_cmd__payload),
+    .dcc_cmd__valid(dcc_cmd__valid),
+    .repeat_window(\config [12:7]),
+    .rst(rst),
+    .tick_1ms(tick_1ms)
+  );
   \tt_um_ferdinandkeil_weichendekoder.reset_sync  reset_sync (
     .async_ff_clk(clk),
     .rst_n(rst_n),
@@ -216,6 +228,8 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
   );
   \tt_um_ferdinandkeil_weichendekoder.status_led  status_led (
     .clk(clk),
+    .cmd_out__payload(cmd_in__payload),
+    .cmd_out__valid(cmd_in__valid),
     .coil_active(coil_active),
     .debug(\debug$51 ),
     .led(led),
@@ -250,14 +264,12 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
   assign \tick_1ms$32  = tick_1ms;
   assign cmd__payload = dcc_cmd__payload;
   assign cmd__valid = dcc_cmd__valid;
-  assign cmd_in__payload = 15'h0000;
-  assign \cmd__payload$38  = 15'h0000;
-  assign cmd_in__valid = 1'h0;
-  assign \cmd__valid$40  = 1'h0;
-  assign \cmd__payload$41  = 15'h0000;
-  assign cmd_out__payload = 15'h0000;
-  assign \cmd__valid$43  = 1'h0;
-  assign cmd_out__valid = 1'h0;
+  assign \cmd__payload$38  = cmd_in__payload;
+  assign \cmd__valid$40  = cmd_in__valid;
+  assign \cmd__payload$41  = cmd_in__payload;
+  assign cmd_out__payload = cmd_in__payload;
+  assign \cmd__valid$43  = cmd_in__valid;
+  assign cmd_out__valid = cmd_in__valid;
   assign \local__payload$46  = local__payload;
   assign \local__valid$48  = local__valid;
   assign debug = dcc_debug;
@@ -279,26 +291,26 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
   assign \cmd__payload.position  = dcc_cmd__payload[12];
   assign \cmd__payload.activate  = dcc_cmd__payload[13];
   assign \cmd__payload.all_off  = dcc_cmd__payload[14];
-  assign \cmd_in__payload.proto  = 1'h0;
-  assign \cmd_in__payload.turnout  = 11'h000;
-  assign \cmd_in__payload.position  = 1'h0;
-  assign \cmd_in__payload.activate  = 1'h0;
-  assign \cmd_in__payload.all_off  = 1'h0;
-  assign \cmd__payload$38.proto  = 1'h0;
-  assign \cmd__payload$38.turnout  = 11'h000;
-  assign \cmd__payload$38.position  = 1'h0;
-  assign \cmd__payload$38.activate  = 1'h0;
-  assign \cmd__payload$38.all_off  = 1'h0;
-  assign \cmd__payload$41.proto  = 1'h0;
-  assign \cmd__payload$41.turnout  = 11'h000;
-  assign \cmd__payload$41.position  = 1'h0;
-  assign \cmd__payload$41.activate  = 1'h0;
-  assign \cmd__payload$41.all_off  = 1'h0;
-  assign \cmd_out__payload.proto  = 1'h0;
-  assign \cmd_out__payload.turnout  = 11'h000;
-  assign \cmd_out__payload.position  = 1'h0;
-  assign \cmd_out__payload.activate  = 1'h0;
-  assign \cmd_out__payload.all_off  = 1'h0;
+  assign \cmd_in__payload.proto  = cmd_in__payload[0];
+  assign \cmd_in__payload.turnout  = cmd_in__payload[11:1];
+  assign \cmd_in__payload.position  = cmd_in__payload[12];
+  assign \cmd_in__payload.activate  = cmd_in__payload[13];
+  assign \cmd_in__payload.all_off  = cmd_in__payload[14];
+  assign \cmd__payload$38.proto  = cmd_in__payload[0];
+  assign \cmd__payload$38.turnout  = cmd_in__payload[11:1];
+  assign \cmd__payload$38.position  = cmd_in__payload[12];
+  assign \cmd__payload$38.activate  = cmd_in__payload[13];
+  assign \cmd__payload$38.all_off  = cmd_in__payload[14];
+  assign \cmd__payload$41.proto  = cmd_in__payload[0];
+  assign \cmd__payload$41.turnout  = cmd_in__payload[11:1];
+  assign \cmd__payload$41.position  = cmd_in__payload[12];
+  assign \cmd__payload$41.activate  = cmd_in__payload[13];
+  assign \cmd__payload$41.all_off  = cmd_in__payload[14];
+  assign \cmd_out__payload.proto  = cmd_in__payload[0];
+  assign \cmd_out__payload.turnout  = cmd_in__payload[11:1];
+  assign \cmd_out__payload.position  = cmd_in__payload[12];
+  assign \cmd_out__payload.activate  = cmd_in__payload[13];
+  assign \cmd_out__payload.all_off  = cmd_in__payload[14];
   assign \local__payload.index  = local__payload[2:0];
   assign \local__payload.position  = local__payload[3];
   assign \local__payload.activate  = local__payload[4];
@@ -322,15 +334,17 @@ module tt_um_ferdinandkeil_weichendekoder(uio_in, ena, clk, rst_n, uo_out, uio_o
 endmodule
 
 (* generator = "Amaranth" *)
-module \tt_um_ferdinandkeil_weichendekoder.address_filter (clk, rst, local__valid, local__payload, block);
+module \tt_um_ferdinandkeil_weichendekoder.address_filter (clk, cmd__valid, rst, cmd__payload, local__valid, local__payload, block);
+  reg \$auto$verilog_backend.cc:2355:dump_module$1  = 0;
   wire \$1 ;
   wire \$2 ;
   wire \$3 ;
-  wire [5:0] \$4 ;
+  reg [5:0] \$4 ;
   input [5:0] block;
   wire [5:0] block;
   input clk;
   wire clk;
+  input [14:0] cmd__payload;
   wire [14:0] cmd__payload;
   wire \cmd__payload.activate ;
   wire \cmd__payload.all_off ;
@@ -340,6 +354,7 @@ module \tt_um_ferdinandkeil_weichendekoder.address_filter (clk, rst, local__vali
   (* enum_value_1 = "MM" *)
   wire \cmd__payload.proto ;
   wire [10:0] \cmd__payload.turnout ;
+  input cmd__valid;
   wire cmd__valid;
   output [5:0] local__payload;
   reg [5:0] local__payload = 6'h00;
@@ -353,33 +368,42 @@ module \tt_um_ferdinandkeil_weichendekoder.address_filter (clk, rst, local__vali
   wire rst;
   always @(posedge clk, posedge rst)
     if (rst) local__payload <= 6'h00;
-    else local__payload <= 6'h00;
-  assign \$1  = ! block;
+    else local__payload <= \$4 ;
+  assign \$1  = cmd__payload[11:4] == block;
+  assign \$2  = \$1  | cmd__payload[14];
+  assign \$3  = cmd__valid & \$2 ;
   always @(posedge clk, posedge rst)
     if (rst) local__valid <= 1'h0;
-    else local__valid <= 1'h0;
-  assign cmd__valid = 1'h0;
-  assign cmd__payload = 15'h0000;
-  assign \cmd__payload.proto  = 1'h0;
-  assign \cmd__payload.turnout  = 11'h000;
-  assign \cmd__payload.position  = 1'h0;
-  assign \cmd__payload.activate  = 1'h0;
-  assign \cmd__payload.all_off  = 1'h0;
+    else local__valid <= \$3 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    (* full_case = 32'd1 *)
+    if (cmd__payload[14]) begin
+      \$4 [2:0] = 3'h0;
+      \$4 [3] = 1'h0;
+      \$4 [4] = 1'h0;
+      \$4 [5] = 1'h1;
+    end else begin
+      \$4 [2:0] = cmd__payload[3:1];
+      \$4 [3] = cmd__payload[12];
+      \$4 [4] = cmd__payload[13];
+      \$4 [5] = 1'h0;
+    end
+  end
+  assign \cmd__payload.proto  = cmd__payload[0];
+  assign \cmd__payload.turnout  = cmd__payload[11:1];
+  assign \cmd__payload.position  = cmd__payload[12];
+  assign \cmd__payload.activate  = cmd__payload[13];
+  assign \cmd__payload.all_off  = cmd__payload[14];
   assign \local__payload.index  = local__payload[2:0];
   assign \local__payload.position  = local__payload[3];
   assign \local__payload.activate  = local__payload[4];
   assign \local__payload.all_off  = local__payload[5];
-  assign \$4 [5] = 1'h0;
-  assign \$4 [4] = 1'h0;
-  assign \$4 [3] = 1'h0;
-  assign \$4 [2:0] = 3'h0;
-  assign \$2  = \$1 ;
-  assign \$3  = 1'h0;
 endmodule
 
 (* generator = "Amaranth" *)
 module \tt_um_ferdinandkeil_weichendekoder.coil_sequencer (tick_1ms, coils, rst, \pulse_len$7 , local__valid, local__payload, on, clk);
-  reg \$auto$verilog_backend.cc:2355:dump_module$1  = 0;
+  reg \$auto$verilog_backend.cc:2355:dump_module$2  = 0;
   wire [30:0] \$1 ;
   wire \$10 ;
   wire \$11 ;
@@ -487,7 +511,7 @@ module \tt_um_ferdinandkeil_weichendekoder.coil_sequencer (tick_1ms, coils, rst,
     if (rst) on_cycles <= 22'h000000;
     else on_cycles <= \$26 ;
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
     \$23  = on;
     if (\$11 ) begin
       \$23  = 1'h0;
@@ -498,7 +522,7 @@ module \tt_um_ferdinandkeil_weichendekoder.coil_sequencer (tick_1ms, coils, rst,
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
     \$24  = coil;
     if (\$11 ) begin
     end else if (\$18 ) begin
@@ -506,7 +530,7 @@ module \tt_um_ferdinandkeil_weichendekoder.coil_sequencer (tick_1ms, coils, rst,
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
     \$25  = remaining;
     if (\$11 ) begin
     end else if (\$18 ) begin
@@ -519,7 +543,7 @@ module \tt_um_ferdinandkeil_weichendekoder.coil_sequencer (tick_1ms, coils, rst,
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$1 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
     \$26  = on_cycles;
     if (\$11 ) begin
     end else if (\$18 ) begin
@@ -547,7 +571,7 @@ endmodule
 
 (* generator = "Amaranth" *)
 module \tt_um_ferdinandkeil_weichendekoder.config_spi (clk, rst, \config , \port$0$15 );
-  reg \$auto$verilog_backend.cc:2355:dump_module$2  = 0;
+  reg \$auto$verilog_backend.cc:2355:dump_module$3  = 0;
   wire \$1 ;
   wire \$10 ;
   wire \$11 ;
@@ -655,7 +679,7 @@ module \tt_um_ferdinandkeil_weichendekoder.config_spi (clk, rst, \config , \port
     .stage1(sck)
   );
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
     \$23  = bits;
     if (cs_n) begin
       \$23  = 5'h00;
@@ -666,7 +690,7 @@ module \tt_um_ferdinandkeil_weichendekoder.config_spi (clk, rst, \config , \port
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
     \$24  = shift;
     if (cs_n) begin
     end else if (\$2 ) begin
@@ -674,7 +698,7 @@ module \tt_um_ferdinandkeil_weichendekoder.config_spi (clk, rst, \config , \port
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$2 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
     \$25  = \config ;
     if (\$14 ) begin
       \$25 [6:0] = \$18 ;
@@ -761,7 +785,7 @@ endmodule
 
 (* generator = "Amaranth" *)
 module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd, rst, track, cmd__payload, debug, dcc_offset);
-  reg \$auto$verilog_backend.cc:2355:dump_module$3  = 0;
+  reg \$auto$verilog_backend.cc:2355:dump_module$4  = 0;
   wire \$1 ;
   wire \$10 ;
   wire \$11 ;
@@ -1031,7 +1055,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
   assign \$17  = first_is_one != is_one;
   assign \$18  = slot != 4'h8;
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$70  = cycles;
     (* full_case = 32'd1 *)
     if (\edge ) begin
@@ -1043,7 +1067,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$71  = micros;
     (* full_case = 32'd1 *)
     if (\edge ) begin
@@ -1055,7 +1079,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$72  = ones;
     if (\edge ) begin
       casez (state)
@@ -1108,7 +1132,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$73  = state;
     if (\edge ) begin
       casez (state)
@@ -1153,7 +1177,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$74  = first_half;
     if (\edge ) begin
       casez (state)
@@ -1176,7 +1200,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$75  = slot;
     if (\edge ) begin
       casez (state)
@@ -1203,7 +1227,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$76  = \xor ;
     if (\edge ) begin
       casez (state)
@@ -1231,7 +1255,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$77  = nbytes;
     if (\edge ) begin
       casez (state)
@@ -1259,7 +1283,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$78  = first_is_one;
     if (\edge ) begin
       casez (state)
@@ -1276,7 +1300,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$79  = shift;
     if (\edge ) begin
       casez (state)
@@ -1298,7 +1322,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$80  = byte1;
     if (\edge ) begin
       casez (state)
@@ -1324,7 +1348,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     \$81  = byte2;
     if (\edge ) begin
       casez (state)
@@ -1350,7 +1374,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     bit_strobe = 1'h0;
     if (\edge ) begin
       casez (state)
@@ -1372,7 +1396,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     err_strobe = 1'h0;
     if (\edge ) begin
       casez (state)
@@ -1406,7 +1430,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     err_kind = 4'h0;
     if (\edge ) begin
       casez (state)
@@ -1440,7 +1464,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     ok_strobe = 1'h0;
     if (\edge ) begin
       casez (state)
@@ -1473,7 +1497,7 @@ module \tt_um_ferdinandkeil_weichendekoder.dcc_receiver (clk, tick_1us, give_cmd
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$3 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
     cmd_strobe = 1'h0;
     if (\edge ) begin
       casez (state)
@@ -1565,7 +1589,7 @@ endmodule
 
 (* generator = "Amaranth" *)
 module \tt_um_ferdinandkeil_weichendekoder.input_sync (clk, rst, glitch_cycles, track, raw);
-  reg \$auto$verilog_backend.cc:2355:dump_module$4  = 0;
+  reg \$auto$verilog_backend.cc:2355:dump_module$5  = 0;
   wire \$1 ;
   wire \$2 ;
   wire [4:0] \$3 ;
@@ -1611,7 +1635,7 @@ module \tt_um_ferdinandkeil_weichendekoder.input_sync (clk, rst, glitch_cycles, 
   assign \$1  = ! glitch_cycles;
   assign \$2  = level == held;
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
     \$6  = held;
     if (no_filter) begin
       \$6  = level;
@@ -1621,7 +1645,7 @@ module \tt_um_ferdinandkeil_weichendekoder.input_sync (clk, rst, glitch_cycles, 
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
     (* full_case = 32'd1 *)
     if (no_filter) begin
       \$7  = 4'h0;
@@ -1634,7 +1658,7 @@ module \tt_um_ferdinandkeil_weichendekoder.input_sync (clk, rst, glitch_cycles, 
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$4 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
     (* full_case = 32'd1 *)
     if (no_filter) begin
       track = level;
@@ -1642,6 +1666,155 @@ module \tt_um_ferdinandkeil_weichendekoder.input_sync (clk, rst, glitch_cycles, 
       track = held;
     end
   end
+endmodule
+
+(* generator = "Amaranth" *)
+module \tt_um_ferdinandkeil_weichendekoder.protocol_mux (tick_1ms, dcc_cmd__valid, cmd__valid, rst, repeat_window, dcc_cmd__payload, command, clk);
+  reg \$auto$verilog_backend.cc:2355:dump_module$6  = 0;
+  wire \$1 ;
+  wire [10:0] \$10 ;
+  reg [13:0] \$11 ;
+  reg [9:0] \$12 ;
+  wire \$2 ;
+  wire \$3 ;
+  wire \$4 ;
+  wire [9:0] \$5 ;
+  wire \$6 ;
+  wire \$7 ;
+  wire \$8 ;
+  wire \$9 ;
+  reg [9:0] age = 10'h277;
+  input clk;
+  wire clk;
+  wire [14:0] cmd__payload;
+  wire \cmd__payload.activate ;
+  wire \cmd__payload.all_off ;
+  wire \cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \cmd__payload.proto ;
+  wire [10:0] \cmd__payload.turnout ;
+  output cmd__valid;
+  wire cmd__valid;
+  output [14:0] command;
+  reg [14:0] command;
+  wire \command.activate ;
+  wire \command.all_off ;
+  wire \command.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \command.proto ;
+  wire [10:0] \command.turnout ;
+  input [14:0] dcc_cmd__payload;
+  wire [14:0] dcc_cmd__payload;
+  wire \dcc_cmd__payload.activate ;
+  wire \dcc_cmd__payload.all_off ;
+  wire \dcc_cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \dcc_cmd__payload.proto ;
+  wire [10:0] \dcc_cmd__payload.turnout ;
+  input dcc_cmd__valid;
+  wire dcc_cmd__valid;
+  reg [13:0] last = 14'h0000;
+  wire [14:0] mm_cmd__payload;
+  wire \mm_cmd__payload.activate ;
+  wire \mm_cmd__payload.all_off ;
+  wire \mm_cmd__payload.position ;
+  (* enum_base_type = "Protocol" *)
+  (* enum_value_0 = "DCC" *)
+  (* enum_value_1 = "MM" *)
+  wire \mm_cmd__payload.proto ;
+  wire [10:0] \mm_cmd__payload.turnout ;
+  wire mm_cmd__valid;
+  wire received;
+  input [5:0] repeat_window;
+  wire [5:0] repeat_window;
+  wire repetition;
+  input rst;
+  wire rst;
+  input tick_1ms;
+  wire tick_1ms;
+  reg [5:0] window;
+  assign \$1  = repeat_window >= 1'h1;
+  assign \$2  = repeat_window <= 6'h3f;
+  assign \$3  = \$1  & \$2 ;
+  assign \$4  = command[14:1] == last;
+  assign \$5  = window * 4'ha;
+  assign \$6  = age <= \$5 ;
+  assign repetition = \$4  & \$6 ;
+  assign \$7  = ~ repetition;
+  assign cmd__valid = received & \$7 ;
+  assign \$8  = age != 10'h277;
+  assign \$9  = tick_1ms & \$8 ;
+  assign \$10  = age + 1'h1;
+  always @(posedge clk, posedge rst)
+    if (rst) last <= 14'h0000;
+    else last <= \$11 ;
+  always @(posedge clk, posedge rst)
+    if (rst) age <= 10'h277;
+    else age <= \$12 ;
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    (* full_case = 32'd1 *)
+    if (dcc_cmd__valid) begin
+      command = dcc_cmd__payload;
+    end else begin
+      command = 15'h0000;
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    (* full_case = 32'd1 *)
+    if (\$3 ) begin
+      window = repeat_window;
+    end else begin
+      window = 6'h0a;
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$11  = last;
+    if (received) begin
+      \$11  = command[14:1];
+    end
+  end
+  always @* begin
+    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    \$12  = age;
+    if (received) begin
+      \$12  = 10'h000;
+    end else if (\$9 ) begin
+      \$12  = \$10 [9:0];
+    end
+  end
+  assign mm_cmd__valid = 1'h0;
+  assign mm_cmd__payload = 15'h0000;
+  assign cmd__payload = command;
+  assign \command.proto  = command[0];
+  assign \command.turnout  = command[11:1];
+  assign \command.position  = command[12];
+  assign \command.activate  = command[13];
+  assign \command.all_off  = command[14];
+  assign \dcc_cmd__payload.proto  = dcc_cmd__payload[0];
+  assign \dcc_cmd__payload.turnout  = dcc_cmd__payload[11:1];
+  assign \dcc_cmd__payload.position  = dcc_cmd__payload[12];
+  assign \dcc_cmd__payload.activate  = dcc_cmd__payload[13];
+  assign \dcc_cmd__payload.all_off  = dcc_cmd__payload[14];
+  assign \mm_cmd__payload.proto  = 1'h0;
+  assign \mm_cmd__payload.turnout  = 11'h000;
+  assign \mm_cmd__payload.position  = 1'h0;
+  assign \mm_cmd__payload.activate  = 1'h0;
+  assign \mm_cmd__payload.all_off  = 1'h0;
+  assign \cmd__payload.proto  = command[0];
+  assign \cmd__payload.turnout  = command[11:1];
+  assign \cmd__payload.position  = command[12];
+  assign \cmd__payload.activate  = command[13];
+  assign \cmd__payload.all_off  = command[14];
+  assign received = dcc_cmd__valid;
 endmodule
 
 (* generator = "Amaranth" *)
@@ -1670,7 +1843,7 @@ endmodule
 
 (* generator = "Amaranth" *)
 module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_latch, sr_clk, sr_data, direct, clk);
-  reg \$auto$verilog_backend.cc:2355:dump_module$5  = 0;
+  reg \$auto$verilog_backend.cc:2355:dump_module$7  = 0;
   wire \$1 ;
   reg \$10 ;
   reg \$11 ;
@@ -1736,7 +1909,7 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
     if (rst) direct <= 4'h0;
     else direct <= \$16 ;
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
     \$10  = 1'h0;
     if (busy) begin
       (* full_case = 32'd1 *)
@@ -1753,7 +1926,7 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
     \$11  = pending;
     (* full_case = 32'd1 *)
     if (busy) begin
@@ -1767,7 +1940,7 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
     \$12  = sr_clk;
     if (busy) begin
       (* full_case = 32'd1 *)
@@ -1783,7 +1956,7 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
     \$13  = word;
     (* full_case = 32'd1 *)
     if (busy) begin
@@ -1803,7 +1976,7 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
     \$14  = busy;
     (* full_case = 32'd1 *)
     if (busy) begin
@@ -1825,7 +1998,7 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
     \$15  = \bit ;
     if (busy) begin
       (* full_case = 32'd1 *)
@@ -1845,7 +2018,7 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$5 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
     \$16  = direct;
     if (busy) begin
       (* full_case = 32'd1 *)
@@ -1868,8 +2041,8 @@ module \tt_um_ferdinandkeil_weichendekoder.shift_out (tick_1ms, coils, rst, sr_l
 endmodule
 
 (* generator = "Amaranth" *)
-module \tt_um_ferdinandkeil_weichendekoder.status_led (tick_1ms, debug, rst, led_mode, led, coil_active, clk);
-  reg \$auto$verilog_backend.cc:2355:dump_module$6  = 0;
+module \tt_um_ferdinandkeil_weichendekoder.status_led (tick_1ms, cmd_out__valid, debug, rst, led_mode, cmd_out__payload, led, coil_active, clk);
+  reg \$auto$verilog_backend.cc:2355:dump_module$8  = 0;
   wire \$1 ;
   wire \$2 ;
   wire [8:0] \$3 ;
@@ -1888,6 +2061,7 @@ module \tt_um_ferdinandkeil_weichendekoder.status_led (tick_1ms, debug, rst, led
   wire \cmd_in__payload.proto ;
   wire [10:0] \cmd_in__payload.turnout ;
   wire cmd_in__valid;
+  input [14:0] cmd_out__payload;
   wire [14:0] cmd_out__payload;
   wire \cmd_out__payload.activate ;
   wire \cmd_out__payload.all_off ;
@@ -1897,6 +2071,7 @@ module \tt_um_ferdinandkeil_weichendekoder.status_led (tick_1ms, debug, rst, led
   (* enum_value_1 = "MM" *)
   wire \cmd_out__payload.proto ;
   wire [10:0] \cmd_out__payload.turnout ;
+  input cmd_out__valid;
   wire cmd_out__valid;
   input coil_active;
   wire coil_active;
@@ -1934,11 +2109,11 @@ module \tt_um_ferdinandkeil_weichendekoder.status_led (tick_1ms, debug, rst, led
   assign \$2  = tick_1ms & \$1 ;
   assign \$3  = remaining - 1'h1;
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$8 ) begin end
     \event  = 1'h0;
     casez (led_mode)
       2'h0:
-          \event  = 1'h0;
+          \event  = cmd_out__valid;
       2'h2:
           \event  = debug[1];
       2'h3:
@@ -1946,7 +2121,7 @@ module \tt_um_ferdinandkeil_weichendekoder.status_led (tick_1ms, debug, rst, led
     endcase
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$6 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$8 ) begin end
     remaining_next = remaining;
     if (\event ) begin
       remaining_next = 8'hc9;
@@ -1954,20 +2129,18 @@ module \tt_um_ferdinandkeil_weichendekoder.status_led (tick_1ms, debug, rst, led
       remaining_next = \$3 [7:0];
     end
   end
-  assign cmd_out__valid = 1'h0;
-  assign cmd_in__valid = 1'h0;
-  assign cmd_out__payload = 15'h0000;
-  assign cmd_in__payload = 15'h0000;
-  assign \cmd_out__payload.proto  = 1'h0;
-  assign \cmd_out__payload.turnout  = 11'h000;
-  assign \cmd_out__payload.position  = 1'h0;
-  assign \cmd_out__payload.activate  = 1'h0;
-  assign \cmd_out__payload.all_off  = 1'h0;
-  assign \cmd_in__payload.proto  = 1'h0;
-  assign \cmd_in__payload.turnout  = 11'h000;
-  assign \cmd_in__payload.position  = 1'h0;
-  assign \cmd_in__payload.activate  = 1'h0;
-  assign \cmd_in__payload.all_off  = 1'h0;
+  assign cmd_in__valid = cmd_out__valid;
+  assign cmd_in__payload = cmd_out__payload;
+  assign \cmd_out__payload.proto  = cmd_out__payload[0];
+  assign \cmd_out__payload.turnout  = cmd_out__payload[11:1];
+  assign \cmd_out__payload.position  = cmd_out__payload[12];
+  assign \cmd_out__payload.activate  = cmd_out__payload[13];
+  assign \cmd_out__payload.all_off  = cmd_out__payload[14];
+  assign \cmd_in__payload.proto  = cmd_out__payload[0];
+  assign \cmd_in__payload.turnout  = cmd_out__payload[11:1];
+  assign \cmd_in__payload.position  = cmd_out__payload[12];
+  assign \cmd_in__payload.activate  = cmd_out__payload[13];
+  assign \cmd_in__payload.all_off  = cmd_out__payload[14];
   assign \debug.bit  = debug[0];
   assign \debug.packet_ok  = debug[1];
   assign \debug.error  = debug[2];
@@ -1975,7 +2148,7 @@ endmodule
 
 (* generator = "Amaranth" *)
 module \tt_um_ferdinandkeil_weichendekoder.tick_gen (tick_1us, tick_1ms, rst, clk);
-  reg \$auto$verilog_backend.cc:2355:dump_module$7  = 0;
+  reg \$auto$verilog_backend.cc:2355:dump_module$9  = 0;
   wire \$1 ;
   wire \$2 ;
   wire \$3 ;
@@ -2006,7 +2179,7 @@ module \tt_um_ferdinandkeil_weichendekoder.tick_gen (tick_1us, tick_1ms, rst, cl
     if (rst) micro <= 10'h000;
     else micro <= \$8 ;
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$9 ) begin end
     (* full_case = 32'd1 *)
     if (\$3 ) begin
       \$7  = 1'h0;
@@ -2015,7 +2188,7 @@ module \tt_um_ferdinandkeil_weichendekoder.tick_gen (tick_1us, tick_1ms, rst, cl
     end
   end
   always @* begin
-    if (\$auto$verilog_backend.cc:2355:dump_module$7 ) begin end
+    if (\$auto$verilog_backend.cc:2355:dump_module$9 ) begin end
     \$8  = micro;
     if (\$3 ) begin
       (* full_case = 32'd1 *)
