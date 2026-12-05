@@ -11,4 +11,4 @@ D-046) and change only together with ``src/project.v``.
 MM = False
 
 #: ``Top(uart=...)``: include ``DiagUart`` at ``uio[4]`` (ARCHITECTURE.md 4.4, D-046).
-UART = False
+UART = True
