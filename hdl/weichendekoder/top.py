@@ -50,7 +50,7 @@ class Top(wiring.Component):
     ``DiagUart``.
     """
 
-    def __init__(self, *, mm=False, uart=False):
+    def __init__(self, *, mm=True, uart=False):  # MEASUREMENT ONLY: mm=True
         self._mm = mm
         self._uart = uart
         super().__init__(interfaces.TOP)
