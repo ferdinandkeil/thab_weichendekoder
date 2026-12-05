@@ -330,6 +330,11 @@ MM_BURSTS_MS = (0, 751, 1699)
 MM_OFF_MS = 2360
 #: Distance of the copies of one command (conventions: about 7 ms).
 COPY_MS = 7
+#: MM (TC-MUX-11): the 8 packets of an MS2 command give 4 commands (D-045
+#: item 4), for activate and off alike, one per double packet: 2 · 17 pulse
+#: periods + t1 + t2 = 2 · 17 · 103.68 + 850 + 1598 µs ≈ 5.97 ms apart
+#: (docs/protocols.md 3.4, measured).
+MM_COPY_MS = 6
 
 
 def timeline(events, on, w):
@@ -352,13 +357,14 @@ def timeline(events, on, w):
     return s
 
 
-def long_press(bursts_ms, off_ms, on, w):
-    """Activate bursts of 4 copies of X, then 2 copies of Y; only the first
-    copy of each burst is passed on (TC-MUX-01, TC-MUX-11)."""
+def long_press(bursts_ms, off_ms, on, w, copy_ms=COPY_MS, off_copies=2):
+    """Activate bursts of 4 copies of X, then ``off_copies`` copies of Y,
+    ``copy_ms`` apart; only the first copy of each burst is passed on
+    (TC-MUX-01, TC-MUX-11)."""
     events = []
     for start in bursts_ms:
-        events += [(start + k * COPY_MS, X, k == 0) for k in range(4)]
-    events += [(off_ms + k * COPY_MS, Y, k == 0) for k in range(2)]
+        events += [(start + k * copy_ms, X, k == 0) for k in range(4)]
+    events += [(off_ms + k * copy_ms, Y, k == 0) for k in range(off_copies)]
     return timeline(events, on, w)
 
 
@@ -600,8 +606,8 @@ def scripts_mux_11():
     return {
         "a": long_press(DCC_BURSTS_MS, DCC_OFF_MS, "dcc", w=1),
         "b": long_press(DCC_BURSTS_MS, DCC_OFF_MS, "dcc", w=63),
-        "c": long_press(MM_BURSTS_MS, MM_OFF_MS, "mm", w=10),
-        "d": long_press(MM_BURSTS_MS, MM_OFF_MS, "mm", w=63),
+        "c": long_press(MM_BURSTS_MS, MM_OFF_MS, "mm", w=10, copy_ms=MM_COPY_MS, off_copies=4),
+        "d": long_press(MM_BURSTS_MS, MM_OFF_MS, "mm", w=63, copy_ms=MM_COPY_MS, off_copies=4),
     }
 
 
