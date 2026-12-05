@@ -882,6 +882,67 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
 
+## D-034 – Timing of `ProtocolMux`; no stream elements during reset
+
+- **Date:** 2026-12-04
+- **Decision:** `ProtocolMux` (D-018) behaves as follows. A1–A3 confirm the
+  assumptions of the same name in section MUX of `docs/test_cases.md`; A4 is
+  replaced by a system rule. W is the effective value of `repeat_window`,
+  W_ms = 10 × W, and 100 for W = 0 (D-025).
+  - **A1 Output without delay.** A received command that is not a repetition
+    appears on `cmd` in the cycle in which it arrives, with its payload
+    unchanged, `proto` included. A repetition gives `cmd.valid` = 0.
+  - **A2 Window in `tick_1ms` strobes.** A received command is a repetition
+    if its `turnout`, `position`, `activate` and `all_off` equal those of the
+    last received command and n ≤ W_ms, where n is the number of cycles
+    strictly between the cycle of the last received command and the cycle of
+    the new one in which `tick_1ms` = 1. With `TickGen` (one strobe every
+    2000 cycles, D-031), an identical command at most W_ms × 2000 + 1 cycles
+    after the last one is always discarded, one at least
+    (W_ms + 1) × 2000 + 1 cycles after it is always passed on, and in between
+    the phase of the strobe decides. The uncertainty is less than 1 ms and
+    lies entirely above the window.
+  - **A3 Window value.** W is the value of `repeat_window` in the cycle of the
+    new command. A change acts at once, also on a window that is already
+    running.
+  - **System rule (replaces A4).** "Senders emit no element on a stream while
+    reset is active. Pass-through modules (ProtocolMux, StatusLed,
+    AddressFilter) therefore need no reset gating of their own." The proposed
+    A4 ("while the reset of `sync` is active, `cmd.valid` is 0 whatever the
+    inputs carry") is dropped; `ProtocolMux` has no reset gating in its data
+    path. Its own registers (last command, window counter) are held at their
+    reset values during reset, so nothing is remembered from that time.
+  - **Derived points.**
+    - DCC before MM: if both inputs carry a command in the same cycle, the MM
+      command is not received. It is not passed on, not remembered and does
+      not restart the window.
+    - `proto` is not compared: a copy that differs from the last command only
+      in `proto` is a repetition.
+    - Every received command, passed on or discarded, becomes the last
+      command and restarts the window (D-018).
+    - The first command after reset and the first command after a pause
+      longer than the window are always passed on. After reset no command is
+      remembered, and the window counter stops above the largest window
+      (630 ms), so it never wraps around.
+- **Rationale:**
+  - A1: no register is needed in the command path, as in `StatusLed`; every
+    element is taken in its own cycle (ARCHITECTURE.md 4.3).
+  - A2: "at most `REPEAT_WINDOW_MS` ago" (D-018) is measured with the strobes
+    of `tick_1ms` (ARCHITECTURE.md 4.2), whose phase is not known to
+    `ProtocolMux`. With n ≤ W_ms every repetition up to W_ms is discarded;
+    the window is never shorter than set.
+  - A3: the window value is not stored with the last command, which saves
+    the register.
+  - System rule: the registers of the receivers are held in reset, so they
+    emit no element during reset (`DccReceiver`: TC-DCC-20). `CoilSequencer`
+    keeps all coils off during reset (S3), so a command that passed a
+    pass-through module during reset could not switch a coil anyway. One rule
+    for every stream instead of a separate gate in each pass-through module;
+    the receiver tests check it.
+- **Note:** The open point of D-018 (interleaved repetitions of two commands)
+  is closed by D-033, item 2.
+- **Participants:** Prof. Keil, Claude Code session (issue #35)
+
 ## D-035 – DCC debug bit strobe and mixed bits
 
 - **Date:** 2026-12-03
