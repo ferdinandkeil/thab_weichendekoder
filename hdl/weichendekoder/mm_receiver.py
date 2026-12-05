@@ -182,7 +182,14 @@ class MmReceiver(wiring.Component):
                         error(DiagKind.TIMING_ERR)
                 with m.Else():
                     m.d.sync += per.eq(per + 1)
-                    with m.If(edge & ~away):
+                    with m.If(per == _PERIOD_MAX + 1):
+                        # Timeout first, whatever the track does in this
+                        # cycle (also when the away part ends just now).
+                        with m.If(k == 1):
+                            m.next = "IDLE"            # not started: silent
+                        with m.Else():
+                            error(DiagKind.TIMING_ERR)
+                    with m.Elif(edge & ~away):
                         # Away part ends.
                         m.d.sync += [away_len.eq(per), returned.eq(1)]
                     with m.Elif(edge & away):
@@ -191,11 +198,6 @@ class MmReceiver(wiring.Component):
                             take(long_k & ~short_k, "PULSE")
                             m.d.sync += [k.eq(k + 1), per.eq(1), returned.eq(0)]
                         with m.Elif(k == 1):
-                            m.next = "IDLE"            # not started: silent
-                        with m.Else():
-                            error(DiagKind.TIMING_ERR)
-                    with m.Elif(per == _PERIOD_MAX + 1):
-                        with m.If(k == 1):
                             m.next = "IDLE"            # not started: silent
                         with m.Else():
                             error(DiagKind.TIMING_ERR)
@@ -260,18 +262,25 @@ class MmReceiver(wiring.Component):
         ]
 
         # ------------------------------------------------------- outputs
+        # Nothing leaves the module in a cycle with mm_enable = 0 (D-045
+        # item 6), also not a strobe registered in the cycle before.
+        enable = self.mm_enable
         out_cmd = Signal()
-        m.d.comb += out_cmd.eq(give_cmd & effective)
+        out_err = Signal()
+        m.d.comb += [
+            out_cmd.eq(give_cmd & effective & enable),
+            out_err.eq(err_strobe & enable),
+        ]
         m.d.comb += [
             self.cmd.valid.eq(out_cmd),
             self.cmd.payload.eq(cmd_payload),
-            self.debug.bit.eq(bit_strobe),
-            self.debug.packet_ok.eq(ok_strobe),
-            self.debug.error.eq(err_strobe),
+            self.debug.bit.eq(bit_strobe & enable),
+            self.debug.packet_ok.eq(ok_strobe & enable),
+            self.debug.error.eq(out_err),
         ]
         diag = self.diag.payload
         m.d.comb += [
-            self.diag.valid.eq(out_cmd | err_strobe),
+            self.diag.valid.eq(out_cmd | out_err),
             diag.proto.eq(Protocol.MM),
             diag.kind.eq(Mux(err_strobe, err_kind, DiagKind.PACKET_OK)),
             diag.data.eq(Mux(err_strobe, Const(0, 16),
