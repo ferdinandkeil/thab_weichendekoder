@@ -17,6 +17,7 @@ from bisect import bisect_left
 
 from siggen import dcc
 from top_cases import expect_q, pulse
+from top_mm import MM_LATENCY, mm_off, mm_on
 from top_pins import (
     DBG_ERR,
     IDLE_PACKET,
@@ -405,5 +406,33 @@ def tc_top_15f(inverted):
         # From the reset on: 1 up to the next line, which is complete.
         tx_high(pins, cut, p2 + LINE_DELAY - 1)
         expect_lines(pins, [("D0 1AAB", {p2 + LINE_DELAY})])
+
+    return [run], check
+
+
+def tc_top_15g(inverted, mm_enable):
+    """TC-TOP-15 (g), only with ``mm`` = True: ``mm_on(5, 1)``, then
+    ``mm_off(5, 1)``. With ``mm_enable`` = 1 one line per pair: four times
+    ``M0 1805``, then four times ``M0 0804``, each starting in p + 7 … p + 11
+    of its pair (``MmReceiver`` 0 to 4 cycles late); none is discarded. With
+    ``mm_enable`` = 0 no line."""
+    run = Run(inverted=inverted, mm_enable=mm_enable)
+    sent_on = mm_on(run, 5, 1)
+    sent_off = mm_off(run, 5, 1)
+    run.wait_ms(10)
+    assert len(sent_on.ends) == len(sent_off.ends) == 4
+
+    def window(p):
+        return {p + LINE_DELAY + d for d in range(MM_LATENCY + 1)}
+
+    def check(pins):
+        if mm_enable:
+            expected = [("M0 1805", window(p)) for p in sent_on.ends]
+            expected += [("M0 0804", window(p)) for p in sent_off.ends]
+            expect_lines(pins, expected)
+            expect_q(pins, [(sent_on.end, 1 << 11), (sent_off.end, 0)], pins.length)
+        else:
+            expect_lines(pins, [])
+            assert pins.coils_on() == []
 
     return [run], check
