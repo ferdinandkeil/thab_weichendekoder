@@ -2,7 +2,7 @@
 # Based on the Tiny Tapeout GF Verilog template (Apache-2.0); filled in for this project.
 project:
   title:        "Weichendekoder"      # Project title
-  author:       "Santiago Cabrera Schmitt, Moritz Schüßler, Ferdinand Keil"      # Your name
+  author:       "LazarusOfBethany, mDuckLab, ferdinandkeil"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "Turnout (accessory) decoder for Maerklin model railways, DCC and Maerklin-Motorola"      # One line description of what your project does
   language:     "Amaranth" # other examples include SystemVerilog, Amaranth, VHDL, etc
