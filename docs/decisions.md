@@ -1421,18 +1421,49 @@ afterwards; a changed decision gets a new entry that refers to the old one.
 ## D-048 – Tests stay allowed after the feature freeze
 
 - **Date:** 2026-12-05
-- **Decision:** After the feature freeze (Sat 2026-12-05) and until the
-  submission, besides bug fixes with a reproducing test, also new or
-  extended tests and their catalogue cases are allowed, as long as they
-  change no module in `hdl/`, no interface in `interfaces.py` and no
-  constant in `timing.py`, and nothing in `src/`. They follow the normal
-  rules: catalogue first, separate test session, independent review. If
-  such a test finds a fault, the fix follows the normal path for bug fixes
-  (failing test first, then the fix, CLAUDE.md "Tests").
-- **Rationale:** CLAUDE.md allows only bug fixes with a reproducing test
-  after the feature freeze. Tests do not change the design that goes into
-  the silicon, and before the submission they are the only safeguard
-  (no FPGA prototype). Open test work: the capture replay of normal
-  operation TC-CAP-01 (#68, after the M14 recording) and the follow-up of
-  the review of PR #77 (#78).
-- **Participants:** Prof. Keil (decision), Claude Code session (issue #79).
+- **Decision:** This deviates from ARCHITECTURE.md 9.5 ("Feature-Freeze:
+  danach nur noch Fehlerbehebung") and the freeze rule of CLAUDE.md
+  ("Arbeitsweise laut Zeitplan"); both documents stay unchanged. After the
+  feature freeze (Sat 2026-12-05) and until the submission, besides bug
+  fixes with a reproducing test, new or extended tests are allowed under
+  these conditions:
+  - **Scope (allow list).** A test PR may change only: files in `tests/`
+    except `tests/conftest.py`; `docs/test_cases.md`; added captures and
+    their entries in `tests/captures/README.md`; added measured values in
+    `docs/protocols.md` that a new test case cites. Everything else
+    (`hdl/`, `src/`, `info.yaml`, `tools/` including `tools/export.py` and
+    the signal generator `tools/siggen/`, `test/` with the gate-level
+    testbench, `tests/conftest.py`, `.github/`, `requirements.txt`,
+    `.devcontainer/`) changes only on the bug-fix path.
+  - **Only adding checks.** An extended test may only add checks: nothing
+    is loosened, removed or marked `skip`/`xfail` (CLAUDE.md "Tests").
+    Captures are only added, never changed.
+  - **Normal rules.** Catalogue first; the test is written by a session
+    that does not develop the module under test (CLAUDE.md "Tests" and
+    "Unabhängige Prüfung"); independent review; approval by a human.
+  - **Ranking.** Top, MM, UART and bug-fix PRs go first for CI runners,
+    review sessions and approval (D-043, D-046). A test PR must not delay
+    them: it waits or is brought up to date so that it never forces one of
+    them to run CI again. Prof. Keil decides conflicts.
+  - **Cut-offs unchanged.** D-048 does not change the cut-off of D-043 and
+    D-046: tests with `mm=True` or `uart=True` count only if the module is
+    in version 1 by then.
+  - **A test that finds a fault** does not go to `main` alone with red CI
+    or `xfail`. The fault is fixed on the bug-fix path (failing test first,
+    then the fix), and the test is merged with the fix, or as Prof. Keil
+    decides. If a fault shows up so late that a fix with GDS and
+    gate-level run no longer fits before the planned submission, Prof.
+    Keil decides between fixing (using the buffer until about 21:00),
+    submitting with a documented known issue, or dropping the affected
+    function.
+  - **After the final review (Sun 2026-12-06).** A test PR merged after it
+    does not change the submitted design, so the final review is not
+    repeated; its result is added to the review report.
+- **Rationale:** Tests do not change the design that goes into the silicon,
+  and without an FPGA prototype they are the only safeguard before the
+  submission. The allow list keeps out everything that could change the
+  silicon or what CI checks before a merge. Examples of open test work:
+  the capture replay of normal operation TC-CAP-01 (#68, after the M14
+  recording) and the follow-up of the review of PR #77 (#78).
+- **Participants:** Prof. Keil (decision), Claude Code session (issue #79),
+  independent review of PR #80.
