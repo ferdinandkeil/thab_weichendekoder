@@ -29,12 +29,13 @@ def test_tc_time_01_clock_and_ticks():
 
 
 def test_tc_time_02_dcc():
-    """TC-TIME-02: RCN-210 5, S-9.1 Table 2.1, RCN-211 2, S-9.2."""
+    """TC-TIME-02: RCN-210 5, S-9.1 Table 2.1, RCN-211 2, S-9.2; D-039."""
     assert (T.DCC_ONE_HALF_MIN_US, T.DCC_ONE_HALF_MAX_US) == (52, 64)
-    assert T.DCC_ONE_HALF_DIFF_MAX_US == 6
+    # D-039: no limit for the difference of the two halves of a "1".
+    assert not hasattr(T, "DCC_ONE_HALF_DIFF_MAX_US")
+    assert not hasattr(T, "DCC_ONE_HALF_DIFF_MAX_CYCLES")
     assert (T.DCC_ZERO_HALF_MIN_US, T.DCC_ZERO_HALF_MAX_US) == (90, 10_000)
     assert (T.DCC_ONE_HALF_MIN_CYCLES, T.DCC_ONE_HALF_MAX_CYCLES) == (104, 128)
-    assert T.DCC_ONE_HALF_DIFF_MAX_CYCLES == 12
     assert T.DCC_ZERO_HALF_MIN_CYCLES == 180
     assert T.DCC_SYNC_BITS_MIN == 10
 
@@ -120,3 +121,49 @@ def test_tc_time_11_shift_register():
     assert T.SR_REFRESH_MS == 1
     watchdog_timeout_ms = 5  # board requirement, D-023
     assert T.SR_REFRESH_MS + 34 / 2_000 < watchdog_timeout_ms
+
+
+def test_tc_time_12_mm_windows():
+    """TC-TIME-12: MM acceptance windows (D-045; protocols.md 3.4, 4)."""
+    assert (T.MM_PERIOD_MIN_US, T.MM_PERIOD_MAX_US) == (94, 114)
+    assert (T.MM_SHORT_PART_MIN_US, T.MM_SHORT_PART_MAX_US) == (8, 39)
+    assert (T.MM_LONG_PART_MIN_US, T.MM_LONG_PART_MAX_US) == (55, 106)
+    assert T.MM_PAUSE_MIN_US == 300
+    assert T.MM_COPY_GAP_MAX_US == 2000
+    assert (T.MM_PERIOD_MIN_CYCLES, T.MM_PERIOD_MAX_CYCLES) == (188, 228)
+    assert (T.MM_SHORT_PART_MIN_CYCLES, T.MM_SHORT_PART_MAX_CYCLES) == (16, 78)
+    assert (T.MM_LONG_PART_MIN_CYCLES, T.MM_LONG_PART_MAX_CYCLES) == (110, 212)
+    assert T.MM_PAUSE_MIN_CYCLES == 600
+    # The copy gap is measured with tick_1us only (ARCHITECTURE.md 4.2).
+    assert not hasattr(T, "MM_COPY_GAP_MAX_CYCLES")
+    # Derivation of the long-part window.
+    assert T.MM_LONG_PART_MIN_US == T.MM_PERIOD_MIN_US - T.MM_SHORT_PART_MAX_US
+    assert T.MM_LONG_PART_MAX_US == T.MM_PERIOD_MAX_US - T.MM_SHORT_PART_MIN_US
+    # Consistency: a pause is longer than any period and any away part.
+    assert T.MM_PAUSE_MIN_US > T.MM_PERIOD_MAX_US
+    # Secondary nominal values (protocols.md 3.1) are inside.
+    nominal = T.MM_SOLENOID_PULSE_US
+    assert T.MM_PERIOD_MIN_US <= nominal <= T.MM_PERIOD_MAX_US
+    assert (T.MM_SHORT_PART_MIN_US <= nominal * T.MM_SHORT_HIGH_EIGHTHS / 8
+            <= T.MM_SHORT_PART_MAX_US)
+    assert (T.MM_LONG_PART_MIN_US <= nominal * T.MM_LONG_HIGH_EIGHTHS / 8
+            <= T.MM_LONG_PART_MAX_US)
+    # Measured MS2 values (protocols.md 3.4) are inside, with at least 4 µs
+    # margin to every limit.
+    margin = 4
+    assert T.MM_PERIOD_MIN_US + margin <= 103.44 and 103.94 + margin <= T.MM_PERIOD_MAX_US
+    assert T.MM_SHORT_PART_MIN_US + margin <= 12.78
+    assert 13.15 + margin <= T.MM_SHORT_PART_MAX_US
+    assert T.MM_LONG_PART_MIN_US + margin <= 90.52
+    assert 90.94 + margin <= T.MM_LONG_PART_MAX_US
+    assert T.MM_PAUSE_MIN_US + margin <= 849.5
+    assert 1598.8 + margin <= T.MM_COPY_GAP_MAX_US
+    # The next command (3093.5 µs or more, m9_mm_t0001_t0002.csv) is outside
+    # the copy gap.
+    assert T.MM_COPY_GAP_MAX_US + margin <= 3093.5
+    # Other signals on the track (protocols.md 2.1, 3.4, 4) are outside, with
+    # at least 4 µs margin.
+    assert 204.19 >= T.MM_PERIOD_MAX_US + margin       # MM locomotive period
+    assert 48.6 >= T.MM_SHORT_PART_MAX_US + margin     # shortest mfx interval
+    assert T.DCC_ONE_HALF_MIN_US >= T.MM_SHORT_PART_MAX_US + margin  # DCC
+    assert 3.85 + margin <= T.MM_SHORT_PART_MIN_US     # 3.8 µs pulses

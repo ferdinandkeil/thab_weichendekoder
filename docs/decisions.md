@@ -881,3 +881,517 @@ afterwards; a changed decision gets a new entry that refers to the old one.
      (D-028). A higher default would be a guess; via SPI the filter can be
      set up to 7.5 µs (D-017).
 - **Participants:** Prof. Keil, Claude Code session (issue #37)
+
+## D-035 – DCC debug bit strobe and mixed bits
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - `DccReceiver` strobes `debug.bit` once for every bit of a started packet,
+    from the start bit to the end bit (28 strobes for a basic accessory
+    packet). Sync bits of the preamble give no strobe.
+  - A bit made of one valid "1" half and one valid "0" half in a started
+    packet is a framing error (`FRAMING_ERR`), not a timing error.
+- **Rationale:** Which two halves of the preamble form one bit is only known
+  when the start bit arrives, so a strobe per sync bit could be off by one
+  half bit and would need extra logic. In a mixed bit both halves are inside
+  their time windows; only their pairing does not fit the packet structure,
+  which is what `FRAMING_ERR` describes (`interfaces.DiagKind`).
+- **Participants:** Prof. Keil, Claude Code session (issue #39)
+
+## D-036 – Timing details of `CoilSequencer`
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Pulse end.** A coil switched on by a command in cycle *c* stays on up to
+    and including the cycle of the (T + 1)-th `tick_1ms` after *c*, with
+    T = `PULSE_MS` in ms. With regular ticks it is on for more than `PULSE_MS`
+    and at most `PULSE_MS` + 1 ms; the set duration is never undercut.
+  - **Latency.** Every change of `coils` (on, off, change of coil, `all_off`)
+    takes effect one clock cycle after the command, so `coils` depends only
+    on registers (a stored coil number and an on bit, decoded to one bit of
+    `coils`), not on the incoming command.
+  - **Command in the cycle in which a pulse ends** (normal end or hard limit):
+    the state at the start of the cycle decides. An activate command for the
+    running coil is ignored (D-013), so the coil goes off; an activate command
+    for another coil replaces it (D-015). A `COIL_TIMEOUT` is reported
+    whenever the hard limit is reached, also if a command for another coil
+    arrives in the same cycle.
+  - **`COIL_TIMEOUT` event.** It is offered in the last cycle in which the
+    coil is on; `proto` = 0, because the field has no meaning for this kind.
+  - **`all_off`.** A command with `all_off` = 1 only switches off, whatever
+    its other fields hold.
+- **Rationale:** The 1 ms resolution of `tick_1ms` must fall on one side; a
+  solenoid needs at least its set time, and `MAX_PULSE_MS` = 1200 ms stays far
+  above 1001 ms. One cycle (0.5 µs) of latency is irrelevant for a coil and
+  keeps the command path away from the outputs; decoding one stored coil
+  number gives at most one bit of `coils` by construction (S1). The rule for simultaneous
+  commands needs no special case. `interfaces.DiagEvent` leaves `proto` open
+  for `COIL_TIMEOUT`; 0 is the reset value.
+- **Participants:** Prof. Keil, Claude Code session (issue #40)
+
+## D-037 – DCC error kinds and outputs of faulty packets
+
+- **Date:** 2026-12-04
+- **Decision:** In a started packet (D-033) `DccReceiver` behaves as follows:
+  - A "1" whose two halves are each inside the accepted window but differ by
+    more than the allowed difference (`timing.DCC_ONE_HALF_DIFF_MAX_CYCLES`)
+    is a timing error (`TIMING_ERR`) (TC-DCC-12).
+  - A packet that ends after fewer than three bytes, e.g. one data byte and
+    its checksum, is a framing error (`FRAMING_ERR`) (TC-DCC-17 (c)).
+  - The end bit consists of two halves like every other bit. A command is
+    output only after its second half is complete and valid; a faulty second
+    half of the end bit is an error and gives no command (TC-DCC-18 (d)).
+  - `debug.bit` strobes once for every bit decoded before the fault and not
+    for the faulty bit. For a wrong checksum all 9n + 1 bits of the packet are
+    decoded first, so all of them are strobed.
+- **Rationale:** The allowed difference of the two halves is a time tolerance
+  (S-9.1), and `DiagKind.TIMING_ERR` covers half bits outside their accepted
+  time. A packet of fewer than three bytes does not match the packet
+  structure (RCN-211 2), which is what `DiagKind.FRAMING_ERR` describes.
+  RCN-210 2 defines a bit as two halves, and D-033 counts a wrong end bit as an
+  error, so the end bit is complete only after both halves (S4: no command
+  from an incomplete packet). `ReceiverDebug.bit` means "a bit was decoded",
+  so a faulty bit gives no strobe. The catalogue session derived these points
+  (issue #34); they are recorded here so that the derived expected values of
+  TC-DCC-12, -17 and -18 have a source.
+- **Participants:** Prof. Keil, Claude Code sessions (issues #34, #39)
+
+## D-038 – DCC accessory address 2047 (emergency stop) has no effect
+
+- **Date:** 2026-12-04
+- **Decision:** `DccReceiver` treats a basic accessory packet for A = 2047
+  like any other basic accessory packet. It gives `turnout` 2043
+  (`dcc_offset` = 0) or 2047 (`dcc_offset` = 1), which lies outside every
+  block (`block` ≤ 63, i.e. turnouts ≤ 511), so no coil reacts. Version 1 does
+  not implement an emergency-stop function for this address.
+- **Rationale:** RCN-213 2.1 reserves A = 2047 for an emergency-stop command
+  ("Notaus-Befehl") but does not define that command (`docs/protocols.md` 2.4,
+  Q7). The reset packet already switches every coil off (D-012). The scope of
+  version 1 is frozen (ARCHITECTURE.md 2), and no extra logic is needed for
+  the packet to have no effect.
+- **Participants:** Prof. Keil, Claude Code session (issue #39)
+
+## D-039 – DCC conformance points C1–C3 (half-bit difference, long "0" bits, sync bits after an aborted packet)
+
+- **Date:** 2026-12-04
+- **Decision:** On the three findings that a blind recalculation of the
+  catalogue against RCN-210/211/213 raised in PR #43 (C1–C3):
+  - **C1 – no difference limit for a "1":** `DccReceiver` accepts every "1"
+    whose two halves are each 52–64 µs, whatever their difference. The
+    constants `DCC_ONE_HALF_DIFF_MAX_US` and `DCC_ONE_HALF_DIFF_MAX_CYCLES`
+    are removed from `timing.py`. This replaces the first point of D-037
+    (PR #43: a difference above the limit was a `TIMING_ERR`).
+  - **C2 – whole "0" bit (deviation):** `DccReceiver` checks each half of a
+    "0" (90–10000 µs), not the sum of both halves. A "0" bit of more than
+    12000 µs in total is therefore accepted, although RCN-210 2.2 limits it
+    and RCN-211 1.2 says a signal that does not follow RCN-210 must not be
+    taken as a packet. This is a recorded deviation from RCN-210; PR #43
+    adds a test case that pins it.
+  - **C3 – sync bits after a faulty packet:** the receiver counts, in half
+    bits, the unbroken run of valid "1" halves (each 52–64 µs) that ends at
+    the current half. Any "0" half and any half outside both windows sets
+    the run to 0. The count goes on inside a started packet. A new packet
+    starts, as before, when a "0" half follows at least 20 such halves
+    (10 sync bits) and a second "0" half completes the start bit.
+    - After an **error** in a started packet the run is kept, so "1" halves
+      that the receiver had read as data still count towards the next
+      preamble (RCN-211 6). The half that caused the error counts only if
+      it is itself a valid "1" half.
+    - After a **correct** packet the run is set to the end bit only (2
+      halves), as before (RCN-211 2 item 6). So the "1" bits of a correct
+      packet's checksum never count as sync bits.
+- **Rationale:**
+  - C1: RCN-210 2.1 requires every half of 52–64 µs to be accepted; the
+    6 µs of S-9.1 tr1d are a minimum the decoder must accept, not a rule to
+    reject. The limit gives no S4 benefit: it could only reject a "1"
+    whose two halves were both already inside 52–64 µs, and no MM phase
+    (13, 26, 91, 182 µs, `docs/protocols.md` 3.1) lies in that window.
+    Against other signals S4 rests on the preamble of at least 10 sync
+    bits, the packet structure and the checksum, not on this limit. Dropping the limit also makes
+    the receiver more robust on real hardware: the MS2 already shows up to
+    3 µs difference at the track (`docs/protocols.md` 2.1), and a delay
+    asymmetry of the optocoupler adds about twice that asymmetry, which is
+    not measured yet (M4). It also saves area.
+  - C2: a correct check needs a second counter over both halves (about 14
+    flip-flops). Shortening each half to 6000 µs is not possible, because
+    RCN-210 allows asymmetric stretched halves of up to 9898 µs. S4 is not
+    affected: a long "0" is still a "0", so no decoded bit, no byte and
+    no checksum changes; a command still needs a complete packet with a
+    correct checksum. The MS2 does not stretch "0" bits: all measured "0"
+    halves are 99.5–100.4 µs (`docs/protocols.md` 2.1).
+  - C3: RCN-211 6 requires that after an error (wrong separator, missing
+    end bit, wrong checksum) the next sync bits are recognised as a new
+    packet. Without C3 a packet with 17 sync bits that directly follows an
+    aborted packet is lost. The MS2 sends 19–21 sync bits, which is only
+    just enough in the worst case (19 − 9 = 10). Every half that counts
+    was a valid "1" on the track, so the receiver treats it as it treats
+    any preamble in the search state. One consequence: after a packet
+    with a wrong checksum, its trailing "1" bits and its end bit count, so
+    a following packet can start after fewer than 10 sync bits of its own.
+    Such a packet still needs its own correct checksum, so S4 is not
+    affected. Keeping the count costs no extra register.
+- **Participants:** Prof. Keil, Claude Code session (issues #39, #48);
+  findings by mDuckLab's sessions (Claude, Gemini)
+
+## D-040 – `AddressFilter` with a registered output
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - `AddressFilter` offers the local command for a command in cycle *c* in
+    cycle *c* + 1 (one register stage at the output). After reset no
+    element is offered; a command offered while reset is active is dropped.
+  - The block test uses all 11 bits of `turnout`: a command is for the block
+    if `turnout` // 8 = `block`. Turnouts 512–2047 therefore belong to no
+    block (`block` has 6 bits).
+  - `block` is taken in the cycle of the command.
+  - A command with `all_off` = 1 is forwarded for every block (D-012) with
+    `index`, `position` and `activate` = 0, whatever its other fields hold.
+- **Rationale:** The specification left the latency open. A register keeps
+  the combinational path from the track input through `DccReceiver`,
+  `ProtocolMux` and `StatusLed` short and gives `CoilSequencer` a clean,
+  registered input; the cost is about 7 flip-flops (`valid` and the 6
+  payload bits). Comparing all bits of
+  `turnout` prevents a turnout of 512 or more from aliasing into a block
+  (S1, S4). Clearing the other fields with `all_off` follows the
+  `LocalCommand` contract.
+- **Participants:** Prof. Keil, Claude Code session (issue #50)
+
+## D-041 – Details of the `ShiftOut` transfers
+
+- **Date:** 2026-12-04
+- **Decision:** In addition to D-023:
+  1. A `tick_1ms` during a running transfer is remembered and starts
+     another transfer right after it, so every tick gets a latch pulse of
+     its own. A tick in the same cycle as another cause (when no
+     transfer is running) starts that transfer together with it and shares
+     its latch pulse.
+  2. While `coils` stays constant there is exactly one latch pulse per tick
+     and none in between; a transfer needs a cause (reset release, tick, or
+     `coils` different from the latched word).
+  3. The first transfer starts in the first clock cycle after reset; until
+     its latch pulse `direct` = 0.
+  4. `sr_latch` is high for exactly one clock cycle, with `sr_clk` low;
+     `sr_data` changes only while `sr_clk` is low and is stable for at least
+     one cycle before a rising edge of `sr_clk`.
+  5. A transfer ends with its latch pulse at the latest
+     `SR_TRANSFER_CYCLES_MAX` − 1 cycles after its cause, if no transfer was
+     running when the cause occurred.
+- **Rationale:** D-023 and the interface left these points open. Point 1
+  makes the refresh rule "a latch at every tick" literally true, at the cost
+  of one flip-flop. Point 2 keeps the shift register quiet when nothing
+  happens, which makes the waveform easy to check and avoids needless
+  switching noise. Point 3 is the safe state: the direct pins stay off until
+  the first complete word is latched. Point 4 gives the 74HCT595 clean set-up
+  and hold times at the 1 MHz of `SR_CLK_PHASE_CYCLES`. Point 5 is the bound
+  that `SR_TRANSFER_CYCLES_MAX` was defined for (`timing.py`).
+- **Participants:** Prof. Keil, Claude Code session (issue #52)
+
+## D-042 – S2 limits each single pulse; back-to-back pulses of one coil may merge at the pins
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - S2 ("no coil output is active longer than `MAX_PULSE_MS`") limits each
+    single pulse that `CoilSequencer` starts, as D-033 already reads it for a
+    long button press. Every pulse ends at the latest `MAX_PULSE_MS` after its
+    start, counted in clock cycles (D-024), whatever the inputs.
+  - If an activate command for the same coil reaches `CoilSequencer` shortly
+    after its pulse has ended, a new pulse starts; the coil is then off in
+    `CoilSequencer` only for a short gap (one clock cycle if the command
+    comes in the cycle right after the end, D-036).
+  - **Why the gap can disappear at the pins:** `ShiftOut` does not pass
+    `coils` through continuously. It copies a snapshot of `coils` into the
+    74HCT595 in transfers of up to `SR_TRANSFER_CYCLES_MAX` = 34 clock
+    cycles (17 µs, D-023). A pulse normally ends on a `tick_1ms`, and every
+    tick also starts a refresh transfer. A gap shorter than about one
+    transfer (17 µs) can therefore fall between two snapshots and never
+    reach the 595 outputs or the direct pins.
+  - **Consequence:** at the pins, two or more pulses of the same coil can
+    merge into one longer "on" time. There is no fixed upper limit: each
+    further activate command for that coil that arrives within about 17 µs
+    after the end of the previous pulse extends the "on" time by one more
+    pulse. This also holds in the fault case for which S2 exists (normal
+    switch-off fails and every pulse lasts the full `MAX_PULSE_MS`). This is
+    accepted and recorded as a deviation from the literal wording of S2 at
+    the pins.
+  - **Test cases (area SAFE):** they check S2 in terms that are observable
+    at the pins of `Top`: an "on" time of a coil output that is longer than
+    `MAX_PULSE_MS` (plus the documented latencies from the track to the
+    coil) is allowed only if a further activate command for that coil
+    reached `CoilSequencer` within `SR_TRANSFER_CYCLES_MAX` cycles after the
+    end of the previous pulse, and every such "on" time ends at the latest
+    `MAX_PULSE_MS` (plus latencies) after the last of these commands. A
+    directed case produces the merge on purpose and checks this bound.
+- **Rationale:**
+  - A merge needs an activate command for the same coil within about 17 µs
+    after the end of a pulse. With the MS2 this can only happen during a
+    long press, whose repetitions come every 751–961 ms
+    (`docs/protocols.md` 5), and only if `PULSE_MS` is about as long as that
+    interval; the chance that a repetition hits the 17 µs window is then
+    roughly 17 µs out of a spread of about 200 ms, i.e. about 1 in 10 000
+    per repetition (estimate, not measured).
+  - The load on the coil is of the same kind as the long press of D-033
+    (about 90 % on-time with a large `PULSE_MS`), which was accepted. A
+    command source that times its commands this precisely can drive the
+    coil at almost 100 % on-time also with visible gaps, so a short minimum
+    off time would make the wording of S2 true at the pins without reducing
+    the load. A real cool-down time in milliseconds would be a new function
+    and a new constant in `timing.py`; that is not possible before the
+    feature freeze (ARCHITECTURE.md 9.5).
+  - The bound of about 1205 ms in ARCHITECTURE.md 6.1 concerns a held reset
+    or a stopped clock and is not affected.
+- **Participants:** Prof. Keil, Claude Code session; raised by mDuckLab's
+  sessions (issue #47); wording corrected after the independent review of
+  PR #53
+
+## D-043 – MM and UART after the D-032 decision point: MM planned with a cut-off, UART after MM
+
+- **Date:** 2026-12-04
+- **Decision:**
+  - **Area (measurement):** CI run 47341975595 (workflow `gds`) of
+    2026-12-04 on branch `54-gds-measure`, commit db365c6, issue #54. That
+    branch is for measurement only and is never merged. It contains `Top`
+    with `DccReceiver`, `InputSync`, `TickGen`, `ProtocolMux`,
+    `AddressFilter`, `CoilSequencer` and `ShiftOut`; `ConfigSpi`,
+    `DebugMux` and the LED logic of `StatusLed` were still skeletons
+    (`StatusLed` only passed the command path through), and neither
+    `MmReceiver` nor `DiagUart` was included. Result of the final cell
+    report: 195 flip-flops; standard cells without tap and endcap cells
+    ("logic": sequential, combinational, buffers, inverters, clock and
+    timing-repair buffers, antenna cells) 42 508 µm², i.e. 19.0 % of the
+    core area of 223 686 µm² (704.48 µm × 317.52 µm, 4 tiles); with tap
+    and endcap cells 49 603 µm², i.e. 22.2 %. The run used the template's
+    clock period of 20 ns instead of 500 ns (2 MHz), so the timing-repair
+    buffers make the figure conservative. The `gl_test` job of the run
+    failed because it still tests the placeholder; this does not affect
+    the area.
+  - **Estimate, not measured:** with about 220 µm² of logic per flip-flop
+    from this run, `ConfigSpi` and `StatusLed` (about 55 flip-flops),
+    `MmReceiver` (about 90) and `DiagUart` (about 40) add roughly
+    40 000 µm²; the total stays below about 40 % of the core area. The
+    area prerequisite of ARCHITECTURE.md 2 ("Die Fläche reicht laut
+    GDS-Bericht") is therefore taken as met for planning; it is confirmed
+    by the GDS run of `Top` as submitted.
+  - **MM** (`MmReceiver`, ARCHITECTURE.md 2, item 10) is planned for
+    version 1. It ranks behind the modules without which nothing can be
+    submitted (`DebugMux`, `StatusLed`, `ConfigSpi`, the D-039 changes of
+    `DccReceiver`, the tests of `Top`).
+  - **Cut-off Sun 2026-12-06, 12:00:** MM is part of version 1 only if by
+    then (a) the pull request of `MmReceiver` with its test cases and tests
+    and (b) `Top` with `mm=True` together with the MM variants of the
+    affected test cases (MUX, DBG, TOP, SAFE) are merged into `main`, each
+    with green CI (tests, GDS, gate-level test) and the report of the
+    independent review. Prof. Keil decides at the cut-off; the outcome is
+    recorded in a new decision entry. Otherwise `Top` is built with
+    `mm=False` (ARCHITECTURE.md 4.4): `uio[0]` (`mm_enable`) then has no
+    effect, and the TOP and gate-level tests cover the configuration that
+    is submitted.
+  - **UART** (`DiagUart`): ranks after MM. Work on it starts only when MM is
+    merged or dropped and the mandatory modules are done; it gets the same
+    cut-off and the same criteria with `uart=True`. Otherwise it is not part
+    of version 1.
+  - **What replaces D-032:** for both MM and the UART, this entry replaces
+    the default of D-032 (neither without a GDS report by 2026-12-04,
+    23:59) and its feasibility condition (finished by the feature freeze on
+    2026-12-05). Still valid from D-032: no MM or UART work may delay the
+    DCC path. The acceptance windows prepared in D-032 are decided
+    separately in D-045 (issue #58).
+  - **Deviations from ARCHITECTURE.md:** the feature freeze of 9.5
+    (Sat 2026-12-05) stays for everything except MM and the UART, for which
+    it moves to the cut-off above; the capture deadline "bis Mi 02.12." of
+    section 2 was missed (captures of 2026-12-02 and 2026-12-03) and is
+    waived. ARCHITECTURE.md itself is not changed.
+- **Rationale:**
+  - The MS2 switches turnouts in MM by default; without MM every layout
+    would have to be switched to DCC.
+  - The capture prerequisite of ARCHITECTURE.md 2 is met: the MM solenoid
+    captures M8 and M9 and the mixed capture M10 are in the repository
+    (`m8_*`, `m9_*`, `m10_*`, plus `m4_mm_idle.csv` and `m13_mfx_loco.csv`
+    for the other signals on the track), and O4 is answered
+    (`docs/protocols.md` 3.4).
+  - The parameter `mm` of `Top` makes dropping MM cheap and leaves the DCC
+    path unchanged. The cut-off keeps the afternoon of Sun 2026-12-06 for
+    the final review (ARCHITECTURE.md 9.5) and Mon 2026-12-07 as buffer.
+  - Claude pointed out the risks: less time for the final review and the
+    gate-level tests, and competition with the mandatory modules. The
+    ranking and the cut-off limit them.
+- **Participants:** Prof. Keil, Claude Code session (issue #55); wording
+  corrected after the independent review of PR #56
+
+## D-044 – Details of `StatusLed` and `ConfigSpi`
+
+- **Date:** 2026-12-04
+- **Decision:**
+  1. **`StatusLed` light time.** An event (mode `COMMAND`: an element on
+     `cmd_in`; `PACKET`: `debug.packet_ok`; `ERROR`: `debug.error`) switches
+     the LED on in the next cycle. It stays on until and including the
+     (`LED_BLINK_MS` + 1)-th `tick_1ms` strictly after the event and goes off
+     in the cycle after it. Every event restarts the light time. With
+     `tick_1ms` every millisecond the LED is on for at least `LED_BLINK_MS`
+     and at most `LED_BLINK_MS` + 1 ms.
+  2. **`StatusLed` output and mode change.** `led` is a register. In mode
+     `COIL` it shows `coil_active` of the previous cycle. Events are judged by
+     `led_mode` in their own cycle; a change of mode does not stop a started
+     light time, which keeps counting ticks also while mode `COIL` is shown.
+  3. **`ConfigSpi`.** `sck`, `mosi` and `cs_n` pass two synchroniser
+     flip-flops each (`cs_n` initialised to 1, D-025). A bit is taken at
+     every rising edge of `sck` while `cs_n` is low, MSB first; the bit
+     counter saturates above `CONFIG_WORD_BITS`. At the rising edge of `cs_n`
+     the word is accepted or discarded as in D-017. `config` is a register; it
+     changes only for an accepted word, once, at most 4 cycles after `cs_n`
+     is high at the pin. A reset discards a partial word.
+- **Rationale:**
+  - D-020 asks for "at least `LED_BLINK_MS`" and says that events less than
+    200 ms apart merge: counting one tick more than `LED_BLINK_MS` guarantees
+    the minimum whatever the phase of `tick_1ms`, and retriggering merges
+    events. The counter needs 8 bits.
+  - A registered LED output avoids glitches at the pin. Keeping the light time
+    across a mode change needs no extra logic; the mode is changed only by
+    the RP2350 during commissioning.
+  - The `ConfigSpi` timing follows from D-025 (m7, N4); a bound instead of an
+    exact cycle keeps the test independent of the internal pipeline.
+- **Participants:** Prof. Keil, Claude Code session (issue #57)
+
+## D-045 – `MmReceiver`: acceptance windows, polarity, decoding and double packets
+
+- **Date:** 2026-12-04
+- **Decision:**
+  1. **Acceptance windows** (constants in `timing.py`, TC-TIME-12):
+     - pulse period of pulses 1–17 (start to start): 94–114 µs;
+     - shorter part of pulses 1–17 (away part of a short pulse, back part of
+       a long one): 8–39 µs;
+     - pulse 18 is judged by its away part only, because its back part runs
+       into the pause: 8–39 µs is a short, 55–106 µs a long pulse (the
+       period window minus the shorter-part window);
+     - pause: at least 300 µs at rest before the first pulse of a packet,
+       and no pulse may start within 300 µs after the start of pulse 18;
+     - copy gap: the copy must start at most 2000 µs after the start of
+       pulse 18 of the packet it is compared with, measured with `tick_1us`
+       (ARCHITECTURE.md 4.2).
+  2. **Polarity and rest level:** `MmReceiver` does not depend on the
+     polarity of `track`. Before every packet the level held for at least
+     300 µs is taken as the rest level of that packet; a pulse starts when
+     `track` leaves it. The rest level is not kept from one packet to the
+     next, so a stretch held at the other level (the captures contain 6 ms
+     stretches at B positive) cannot lock the receiver to the wrong
+     polarity. Decoding in the wrong polarity gives no valid packet.
+  3. **Decoding** (`docs/protocols.md` 3.1, 3.2, 3.4): 18 pulses form 9
+     positions. Positions 1–4 are trits: short-short = 0, long-long = 1,
+     long-short = open (2); short-long is a framing error. Positions 5–9 are
+     binary: short-short = 0, long-long = 1; a mixed position is a framing
+     error (**choice**: the sources define no mixed binary position). The
+     trit value *v* = Σ trit(*i*) · 3^(*i*−1) gives the decoder address
+     *a* = *v* for *v* = 1–79 and *a* = 80 for *v* = 0 (measured). Command:
+     `turnout` = 4 (*a* − 1) + position 7 + 2 · position 8, `position` =
+     position 6, `activate` = position 9, `all_off` = 0, `proto` = MM. An off
+     packet (position 9 = 0) names the first turnout of the address,
+     `turnout` = 4 (*a* − 1), whatever positions 7 and 8 hold (D-014).
+     **Choices** without a command (no element on `cmd`, but `packet_ok`):
+     *v* = 80 (all four trits open; not covered by a capture) and position
+     5 = 1 (a function decoder packet, `docs/protocols.md` 3.2).
+  4. **Double packets:** two packets are equal if all 18 pulses have the
+     same type (short or long). A valid packet is compared with the
+     preceding valid packet only if that one gave no command yet and the new
+     packet started within the copy gap after it. Equal: one command (one
+     `cmd` element and one `PACKET_OK` diagnostic event), and the pair is
+     used up. Different: `CHECKSUM_ERR` (**choice**: `DiagKind` names
+     "two different copies (MM)" as a checksum error), and the new packet
+     becomes the unpaired one. In every other case the new packet becomes
+     the unpaired one without an error. A packet with an error in between
+     does not count. The 8 packets of an MS2 command give 4 commands;
+     `ProtocolMux` discards the repetitions (D-018). The last packet of a
+     command is always paired, so the next command never gives an error.
+  5. **Debug and errors** (D-019, D-021, D-033): `bit` for every valid
+     position, `packet_ok` for every valid packet. A packet has started when
+     pulse 1 is valid (its period and shorter part inside the windows);
+     faults before that give no output. After the start:
+     - a period or part outside its window, including a missing next pulse
+       in a packet of fewer than 18 pulses, is a `TIMING_ERR`;
+     - an invalid position or a pulse start within 300 µs after the start
+       of pulse 18 (a 19th pulse) is a `FRAMING_ERR`;
+     - each error gives one `error` strobe and one diagnostic event of its
+       kind in the same cycle, no `packet_ok` (except with `CHECKSUM_ERR`,
+       where the packet itself is valid) and no command; the positions
+       decoded before the fault keep their `bit` strobes.
+  6. **`mm_enable` = 0 and reset:** no command, no debug strobe, no
+     diagnostic event; a partial packet and the unpaired packet are
+     discarded.
+- **Rationale:**
+  - The windows contain all measured MS2 values with at least 4 µs margin
+    and exclude, with at least 4 µs margin, the other signals on the track:
+    MM locomotive pulses (period 204 µs and more), mfx and DCC (no part below
+    48.6 µs), and the 3.8 µs pulses (`docs/protocols.md` 3.4, 4). The
+    independent review of PR #59 replayed the windows over all MM captures:
+    only the 472 solenoid packets give valid pulses, each exactly 18. The
+    lower limit of the shorter part is about midway between the 3.8 µs
+    pulses and the shortest measured part (12.78 µs); with 6 µs a 3.8 µs
+    pulse at rest B positive would need only 2.2 µs of distortion to start a
+    packet. This is the proposal prepared in D-032, with the lower limit
+    added and the copy gap reduced.
+  - **Optocoupler:** the windows tolerate a distortion of a pulse part of
+    about 4 µs; the requirement for a fast optocoupler prepared in D-032
+    therefore stays open and is checked with measurements M4 and M11
+    (D-028).
+  - Copy gap 2000 µs: above the measured t2 (1598.8 µs) and below the
+    start of the next command (3093.5 µs, `m9_mm_t0001_t0002.csv`).
+  - The polarity of the optocoupler output is not yet measured (M11), and
+    there is no hardware test before the submission; a receiver that works
+    in both polarities removes this risk at the cost of a little logic.
+  - Leaving *v* = 80 without a command is the safe choice (S4) where no
+    capture shows what the MS2 means by it.
+  - Outputting a command once per pair keeps the double-packet check of
+    [Meyer digit_1; Scorzoni] (S4) without extra state for the whole command.
+- **Participants:** Prof. Keil, Claude Code session (issue #58); revised
+  after the independent review of PR #59
+
+## D-046 – `DiagUart` may start in parallel with `MmReceiver`
+
+- **Date:** 2026-12-04
+- **Decision:** This replaces the start condition for the UART in D-043
+  ("only when MM is merged or dropped and the mandatory modules are done").
+  Everything else in D-043 stays: same cut-off (Sun 2026-12-06, 12:00) and
+  the same criteria with `uart=True`.
+  - **Start.** The decision on the text format of a line (text per event
+    kind, number format, line end; an entry of its own) and the catalogue
+    area UART are documentation only and may be prepared at once. The
+    implementation of `DiagUart` (issue #62) may start as soon as the
+    `Top` tests (issue #47) are committed on the `Top` branch; they reach
+    `main` only with the `Top` pull request. The `Top` tests and every
+    other part of the DCC path, including open fixes of the mandatory
+    modules, have priority over the UART; no UART work may delay them (as
+    in D-032 and D-043).
+  - **Order of merges.** Whichever of `MmReceiver` and `DiagUart` is ready
+    first is merged first. The pull request merged second must pass CI,
+    the TOP tests and the GDS and gate-level run with the configuration
+    then on `main` (with `mm=True` and `uart=True` if both are included).
+  - **Other competing resources.** Where both compete for GDS and
+    gate-level runs or for review time (of the review sessions and of the
+    human approver), MM goes first. Prof. Keil decides any conflict of
+    priority before the cut-off.
+  - **TOP tests with the UART.** The variants of the TOP test cases with
+    `uart=True` belong to the UART pull request; whoever works on #62 writes
+    them in a test session of their own.
+  - **At the cut-off.** If `DiagUart` is not merged with all criteria met by
+    12:00, it is not part of version 1: `Top` stays at `uart=False`,
+    `uio[4]` stays at the idle level 1 (D-022), an open UART pull request is
+    not merged after the cut-off, and the TOP and gate-level tests cover only
+    `uart=False`. A `diag_uart.py` that is already on `main` stays there
+    unused, like the other Soll-stage modules left out (ARCHITECTURE.md 4.4).
+  - **Accepted risk.** Including the UART changes `Top` and the submitted
+    netlist even though it reaches no coil; a late merge can force reruns of
+    the TOP, SAFE, GDS and gate-level checks shortly before the final review.
+    This is accepted; the cut-off limits it.
+- **Rationale:**
+  - Under D-043 the UART could start only after MM is merged, expected on
+    Sunday morning at the earliest. Catalogue, implementation, a separate test
+    session and a review would then probably not fit before the cut-off, so
+    the UART would be dropped by the schedule alone, not by its own state.
+  - A team member is expected to become free once the `Top` tests are done.
+    `DiagUart` touches no other module: its interface (D-021), baud rate
+    (D-022, D-025) and place in `Top` (`uart` parameter, `uio[4]`,
+    ARCHITECTURE.md 4.4) are fixed, and it is not safety relevant (D-027).
+  - Merging whichever is ready first avoids that the UART misses the cut-off
+    only because MM is late; the second pull request carries the cost of the
+    combined checks. Ranking MM first for scarce runs and review time keeps
+    the intent of D-043: the users' turnouts run on MM by default.
+- **Participants:** Prof. Keil, Claude Code session (issue #62); revised
+  after the independent review of PR #63

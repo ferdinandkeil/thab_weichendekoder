@@ -40,7 +40,9 @@ Verilog for the Tiny Tapeout flow.
 All development and testing happens in the devcontainer (`.devcontainer/`).
 
 ```sh
-pytest                      # all project tests
+pytest -n auto              # all project tests, on all cores (pytest-xdist)
+pytest -n auto -m "not slow"  # without the long tests (capture replays)
+pytest tests/unit/test_<module>.py  # tests of one module
 python tools/export.py      # regenerate src/project.v
 python tools/export.py --check
 python tools/render_diagrams.py         # render docs/diagrams/*.json5 to SVG

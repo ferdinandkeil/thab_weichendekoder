@@ -2,3 +2,6 @@
 # Only our own tests; the cocotb tests in test/ are run via test/Makefile.
 testpaths = ["tests"]
 pythonpath = ["hdl", "tools"]
+markers = [
+    "slow: long test (e.g. a capture replay); runs in CI only for pull requests, never skipped before a merge (#42)",
+]
