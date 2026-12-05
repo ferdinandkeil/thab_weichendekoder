@@ -697,6 +697,41 @@ cycle (D-019). Tests take all numbers from `interfaces.py`.
 | TC-DBG-02 | MM selected | `select_mm` = 1; all 8 × 8 combinations | `debug` = `mm_debug` in the same cycle | ARCHITECTURE.md 5.2; D-019 | `tests/unit/test_debug_mux.py` (unit) |
 | TC-DBG-03 | No memory | 2 000 cycles with random `select_mm`, `dcc_debug` and `mm_debug` in every cycle, also during 5 cycles of reset | The rule of this area in every cycle | D-019 | `tests/unit/test_debug_mux.py` (unit) |
 
+### UART – `DiagUart` (only if included)
+
+`DiagUart` is not safety relevant (D-027). Line format, frame and the cycle
+in which an event is taken are fixed in D-049; the priority of the inputs in
+D-021. Conventions for these cases:
+
+* Cycles are counted as in area TICK. *k* is the cycle in which an event is
+  taken (an input has `valid` = 1 and the module is idle). B =
+  `UART_BIT_CYCLES` and L = 90 · B (the length of a line in cycles); tests
+  take B from `timing.py`.
+* **Expected waveform of a line.** The line is the 9 characters of D-049 in
+  ASCII: source `C` = 0x43, `D` = 0x44, `M` = 0x4D; hex digits `0`–`9` =
+  0x30–0x39, `A`–`F` = 0x41–0x46; space 0x20; CR 0x0D; LF 0x0A. Each
+  character gives 10 bits: start bit 0, the 8 bits of its code from the least
+  significant bit up, stop bit 1. Bit *j* of the line (*j* = 0 … 89) is on
+  `tx` in cycles *k* + 1 + *j* · B to *k* + (*j* + 1) · B. "Exactly one line"
+  means: `tx` follows this waveform in every one of these cycles and is 1 in
+  every other cycle of the observed time, unless a further line is expected.
+* Events are offered for one cycle (`valid` = 1 in that cycle only) unless
+  stated otherwise; `proto` is given explicitly because it must not show in
+  the line.
+
+| ID | Requirement | Input | Expected result | Source | Test |
+|---|---|---|---|---|---|
+| TC-UART-01 | Safe state and idle level | (a) Reset held for 10 cycles, then 3 · L cycles without any `valid`. (b) As (a), but during the 10 reset cycles all three inputs have `valid` = 1 with `kind` = 0, `data` = 0xFFFF; `valid` = 0 from the first cycle after the release | `tx` = 1 in every cycle, during reset and after; no line (an event offered only during reset is not taken) | `interfaces.DIAG_UART` (`tx` init 1); D-022 (idle level 1); D-049 (reset) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-02 | Waveform of one line, bit by bit | In cycle 1 after reset one event on `dcc_diag`: `kind` = `PACKET_OK`, `proto` = DCC, `data` = 0x18A3; observe 2 · L cycles | Exactly one line `D0 18A3` CR LF, taken in cycle *k* = 1: `tx` = 0 (start bit of `D`) in cycles 2 to B + 1, then bit 0 of 0x44 (0) in cycles B + 2 to 2 · B + 1, and so on as in the conventions; the stop bit of LF ends in cycle 1 + L; `tx` = 1 in cycle 1 and from cycle L + 2 on | D-049 (format, frame, cycle *k* + 1); ARCHITECTURE.md 2 item 11; D-022, D-025 (`UART_BAUD`, B = 104) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-03 | Kind as one hex digit, all 16 values | 16 events on `dcc_diag`, one per line, `kind` = 0 … 15 (the reserved values 5–15 included; given as raw 4-bit values), `proto` = DCC, `data` = 0, each offered when the module is idle | 16 lines `D0 0000`, `D1 0000`, …, `D9 0000`, `DA 0000`, …, `DF 0000`, in this order, each with CR LF | D-049 (all 16 values printed); ARCHITECTURE.md 5.1 (`DiagKind` 4 bits) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-04 | Data as four hex digits, most significant first | Events on `mm_diag`, `kind` = 0, `proto` = MM, with `data` = 0x0000, 0xFFFF, 0x0123, 0x4567, 0x89AB, 0xCDEF, 0x8001, 0x2000, each offered when the module is idle | Lines `M0 0000`, `M0 FFFF`, `M0 0123`, `M0 4567`, `M0 89AB`, `M0 CDEF`, `M0 8001`, `M0 2000`, each with CR LF; letters are upper case | D-049 (data order and digits) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-05 | Source letter, independent of `proto` | One event on each input alone, each once with `proto` = DCC and once with `proto` = MM: on `coil_diag` `kind` = `COIL_TIMEOUT`, `data` = 0x000F; on `dcc_diag` `kind` = `CHECKSUM_ERR`, `data` = 0; on `mm_diag` `kind` = `PACKET_OK`, `data` = 0x0004 | Each event gives one line, the same for both values of `proto`: `C4 000F`, `D1 0000`, `M0 0004`, each with CR LF | D-049 (source letter, `proto` not printed); D-036 (`COIL_TIMEOUT` with `proto` = 0) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-06 | Priority in the cycle an event is taken | With the module idle, in one cycle *k*, each of the 7 non-empty combinations of `valid` on the three inputs, with distinct payloads: `coil_diag` `kind` = 4, `data` = 0x0001; `dcc_diag` `kind` = 1, `data` = 0x0002; `mm_diag` `kind` = 2, `data` = 0x0003; observe 3 · L cycles after *k* each time | Exactly one line per combination, taken in *k*: `C4 0001` whenever `coil_diag` is valid; otherwise `D1 0002` whenever `dcc_diag` is valid; otherwise `M2 0003`. The other events of cycle *k* never appear in a later line | D-021; `interfaces.DIAG_UART` (priority); D-049 | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-07 | Events during a line are discarded; the module takes the next event right after the line | First event on `dcc_diag` (`kind` = 0, `data` = 0x0001) taken in cycle *k*. Further events, each a separate run: (a) on all three inputs in cycle *k* + 1; (b) on `coil_diag` in cycle *k* + 45 · B (middle of the line); (c) on all three inputs in cycle *k* + L (last cycle of the stop bit of LF); (d) on `mm_diag` (`kind` = 3, `data` = 0x0002) in cycle *k* + L + 1; (e) as (c), then on `mm_diag` (`kind` = 3, `data` = 0x0002) in cycle *k* + L + 1. Payloads of the further events in (a)–(c) differ from the first one; observe 3 · L cycles after *k* | (a), (b), (c) Exactly one line `D0 0001`; `tx` = 1 from cycle *k* + L + 1 on. (d), (e) Two lines: `D0 0001` taken in *k*, then `M3 0002` taken in *k* + L + 1 (start bit in cycles *k* + L + 2 to *k* + L + 1 + B); `tx` = 1 in cycle *k* + L + 1 | D-021; ARCHITECTURE.md 4.3; D-049 ("while a line is being sent", first cycle in which the module is idle again) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-08 | Continuous stream of events | `mm_diag` has `valid` = 1 in every cycle for 4 · L cycles after reset, with `kind` = 0 and `data` = the number of the cycle modulo 0x10000 (cycle 1 → 0x0001) | Lines back to back, taken in cycles 1, L + 2, 2 · L + 3 and 3 · L + 4; each line shows the `data` of the cycle it was taken in, at B = 104: `M0 0001`, `M0 2492`, `M0 4923`, `M0 6DB4`, each with CR LF. After the stop bit of each LF exactly one more cycle with `tx` = 1 follows before the next start bit | D-049; ARCHITECTURE.md 4.3 (no source waits, discarded events are lost) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-09 | Reset during a line | Event on `dcc_diag` (`kind` = 0, `data` = 0xFFFF) taken in cycle *k*; reset asserted in cycle *k* + 30 · B + 1 (in the start bit of the fourth character, `tx` = 0) and held for 10 cycles; no `valid` afterwards for 2 · L cycles; then one event on `dcc_diag` (`kind` = 1, `data` = 0) | `tx` = 1 at the latest from the cycle after the reset is asserted, during the rest of the reset and up to the new event; the cut line is not resumed. The new event gives exactly one complete line `D1 0000` CR LF | D-008 (asynchronous reset); D-049 (reset); `interfaces.DIAG_UART` (`tx` init 1) | `tests/unit/test_diag_uart.py` (unit) |
+| TC-UART-10 | Line can be read by a standard 8N1 receiver | The events of TC-UART-05 (`proto` = DCC); `tx` decoded by a UART receiver model written in the test that knows only `UART_BAUD` and `F_CLK_HZ` (samples every bit at its middle, measured from the falling edge of the start bit, and checks the stop bit) | The decoded text is exactly `C4 000F\r\nD1 0000\r\nM0 0004\r\n`; no framing error | D-049; ARCHITECTURE.md 5.3 (`uio[4]` → RP2350 UART0.rx) | `tests/unit/test_diag_uart.py` (unit) |
+
 ### AF – `AddressFilter`
 
 Counting convention: a command is "in cycle *c*" if its element on `cmd` has
