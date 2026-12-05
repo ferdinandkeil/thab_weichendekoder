@@ -681,21 +681,55 @@ and P = `SR_CLK_PHASE_CYCLES` from `timing.py`.
 
 ### CAP – Replay of MS2 captures
 
-Conventions for these cases. A capture is replayed as in area DCC
-(conventions, *Captures*): level 1 as `track` raw = 1, level 0 as 0, both
-polarities (as captured and inverted); a `Z` row stops the replay with an
-error unless the description of the file says how it maps. The replay
-drives `InputSync` with the default `glitch_cycles`, its `track` drives
-`DccReceiver` (with `dcc_offset` = 0) and `MmReceiver` (with `mm_enable` = 1)
-side by side, with `tick_1us` from `TickGen`. The *command list* of a
-record is the list in `tests/captures/README.md` for that file; it is
-written from the notes of the person who switched the turnouts and checked
-with the decoder of the measurement tool, never from a run of the design.
-A command is identified by format, `turnout`, `position` and `activate`.
+Conventions for these cases:
+
+- **Chain and level.** Integration level: the capture drives `raw` of
+  `InputSync` (default `glitch_cycles`), whose `track` drives `DccReceiver`
+  (`dcc_offset` = 0) and `MmReceiver` (`mm_enable` = 1) side by side, with
+  the ticks of `TickGen`. `raw` is active low (`interfaces.INPUT_SYNC`):
+  in the run *as captured*, level 1 (B positive) gives `raw` = 0, level 0
+  gives `raw` = 1; in the *inverted* run levels 1 and 0 swap. `Z` (no
+  voltage) gives `raw` = 1 in both runs, because without voltage the
+  optocoupler does not conduct (as in area DCC, conventions, *Captures*).
+  Edge times are rounded to the nearest clock edge.
+- **Start and end.** Reset is held for 10 cycles with `raw` at the value of
+  the first row, then released; the first row starts in the cycle after the
+  release. The replay ends at the last row of the file; nothing is appended.
+  Outputs are compared over the whole replay.
+- **Command.** One element on `cmd` with its fields `proto`, `turnout`,
+  `position`, `activate` and `all_off`. Each element counts; repetitions are
+  not merged (that is `ProtocolMux`, outside this chain).
+- **Expected commands of a record.** The table *CAP capture cases* lists for
+  every record and each receiver the commands in order with their count. It
+  is written when the captures are added, before any replay of the design,
+  from two independent sources that must agree: the actions noted while
+  recording (`tests/captures/README.md`) and the decode of the record
+  documented in `docs/protocols.md` (packets with their times, by the method
+  of `docs/protocols.md` 2.1 and 3.4). If the two disagree, the record is not
+  used until the difference is explained. The counts follow the rules of the
+  single-receiver cases: `DccReceiver` gives one command per correct DCC
+  basic accessory packet (activate 4 copies, deactivate 2, except where the
+  decode shows otherwise, e.g. turnout 257, `docs/protocols.md` 2.6, 5) and
+  one with `all_off` = 1 per DCC reset packet (D-012); `MmReceiver` gives
+  4 commands per MM command whose 8 packets lie inside the record and at
+  least 1 for one cut by the start or end of the record, the off command for
+  the first turnout of the MM address (D-014; TC-MM-13). A command cut at
+  the start or end is marked in the table.
+- **Allowed errors.** None, unless the table lists the record, the receiver,
+  a time window of at most 10 ms around the time given by the decode, the
+  reason from the decode (for example a packet the decode shows as damaged)
+  and the largest number of `error` strobes in that window. A command cut at
+  the start of a record never gives an error (D-033). A signal in another
+  format is never an error (D-033).
 
 | ID | Requirement | Input | Expected result | Source | Test |
 |---|---|---|---|---|---|
-| TC-CAP-01 | Normal operation (S4 over real traffic; ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running, accessory commands as described in the README), replayed in full in both polarities | (a) Every command on the command list of the record appears on the `cmd` output of the receiver of its format at least once (repetitions of the MS2 may give it several times); a command whose packets lie partly outside the record (README marks it) is exempt. (b) No other command appears on either receiver: no command of another turnout, position or activate value, none from the other receiver, none in a record whose list is empty. (c) `debug.error` and `diag` error events of a receiver occur only at a point the README marks (a cut packet at the start or end of the record, Stop/Go, power gaps); every other error fails the case | ARCHITECTURE.md 8 (capture of several minutes of operation); `docs/measurement_plan.md` M14; D-033 (other formats are no error); D-045 | open: test follows with the M14 captures (issue #68) |
+| TC-CAP-01 | Functions 1 and 2 and S4 over real traffic (ARCHITECTURE.md 8) | Each record `m14_*.csv` (M14: 10 s of operation with locomotives running and accessory commands as listed in the README; 18 records, together 3 minutes), replayed in full, once as captured and once inverted; one test per record and polarity | In both runs, for each receiver: (a) exactly the commands of the table *CAP capture cases* for this record, in this order and number, no other element on `cmd`; for a record whose list is empty (no accessory command) no element at all; (b) no `error` strobe and no `diag` error event outside the windows the table allows, and inside them at most the number given | ARCHITECTURE.md 8 (several minutes of operation, run against both receivers); `docs/measurement_plan.md` M14; `docs/protocols.md` 2.4, 2.6, 3.4, 5; D-012; D-014; D-033 (items 2 and 3: cut commands, other formats); D-045 | open: `tests/integration/test_capture_replay.py` (integration, slow) follows with the M14 captures (issue #68) |
+
+#### CAP capture cases (TC-CAP-01)
+
+Filled in with the M14 captures (issue #68); until then TC-CAP-01 has no
+expected values and no test.
 
 ### AREA – Local size estimate
 
