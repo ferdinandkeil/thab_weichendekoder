@@ -2,11 +2,11 @@
 # Based on the Tiny Tapeout GF Verilog template (Apache-2.0); filled in for this project.
 project:
   title:        "Weichendekoder"      # Project title
-  author:       "Santiago Cabrera Schmitt, Moritz Schüßler, Ferdinand Keil"      # Your name
+  author:       "LazarusOfBethany, mDuckLab, ferdinandkeil"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "Turnout (accessory) decoder for Maerklin model railways, DCC and Maerklin-Motorola"      # One line description of what your project does
   language:     "Amaranth" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable); open point O2, set when F_CLK is fixed
+  clock_hz:     2000000 # Clock frequency in Hz; F_CLK in timing.py
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
   tiles: "2x2"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 3x4 or 4x4
@@ -27,8 +27,8 @@ project:
 pinout:
   # Inputs
   ui[0]: "TRACK_N (track signal from optocoupler, active low)"
-  ui[1]: "DCC_OFFSET (DCC address offset)"
-  ui[2]: "BLOCK[0] (address block)"
+  ui[1]: "DCC_OFFSET (0 = MS2 turnout numbering, 1 = DCC address without the MS2 offset of 4)"
+  ui[2]: "BLOCK[0] (address block 0-63: turnouts 8*BLOCK+1 to 8*BLOCK+8)"
   ui[3]: "BLOCK[1]"
   ui[4]: "BLOCK[2]"
   ui[5]: "BLOCK[3]"
@@ -38,22 +38,22 @@ pinout:
   # Outputs
   uo[0]: "SR_DATA (74HCT595 serial data)"
   uo[1]: "SR_CLK (74HCT595 shift clock)"
-  uo[2]: "SR_LATCH (74HCT595 latch)"
+  uo[2]: "SR_LATCH (74HCT595 latch, also watchdog trigger)"
   uo[3]: "STATUS_LED"
-  uo[4]: "COIL_0R (turnout 0 round) / debug: TRACK_SYNC"
-  uo[5]: "COIL_0S (turnout 0 straight) / debug: BIT_STROBE"
-  uo[6]: "COIL_1R (turnout 1 round) / debug: PACKET_OK"
-  uo[7]: "COIL_1S (turnout 1 straight) / debug: CHECKSUM_ERR"
+  uo[4]: "COIL_0R (first turnout of the block, round)"
+  uo[5]: "COIL_0S (first turnout of the block, straight)"
+  uo[6]: "COIL_1R (second turnout of the block, round)"
+  uo[7]: "COIL_1S (second turnout of the block, straight)"
 
   # Bidirectional pins
-  uio[0]: "MM_ENABLE (input)"
-  uio[1]: "DEBUG (input)"
-  uio[2]: "UART_TX (output, only if diagnostic UART is included)"
-  uio[3]: "reserved (input)"
-  uio[4]: "reserved (input)"
-  uio[5]: "reserved (input)"
-  uio[6]: "reserved (input)"
-  uio[7]: "reserved (input)"
+  uio[0]: "MM_ENABLE (input; only if the MM receiver is included)"
+  uio[1]: "DBG_BIT (output, debug strobe per decoded bit)"
+  uio[2]: "DBG_PACKET_OK (output, debug strobe per correct packet)"
+  uio[3]: "DBG_ERROR (output, debug strobe per receive error)"
+  uio[4]: "UART_TX (output; idle high if the diagnostic UART is not included)"
+  uio[5]: "CFG_SCK (input, SPI configuration clock)"
+  uio[6]: "CFG_MOSI (input, SPI configuration data)"
+  uio[7]: "CFG_CS_N (input, SPI configuration chip select, active low)"
 
 # Do not change!
 yaml_version: 6
