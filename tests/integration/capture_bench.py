@@ -63,6 +63,8 @@ from weichendekoder import timing as T
 from weichendekoder.dcc_receiver import DccReceiver
 from weichendekoder.input_sync import InputSync
 from weichendekoder.interfaces import AccessoryCommand, DiagEvent, DiagKind, Protocol
+from weichendekoder.mm_receiver import MmReceiver
+from weichendekoder.tick_gen import TickGen
 
 REPO = Path(__file__).resolve().parents[2]
 CAPTURES = REPO / "tests" / "captures"
@@ -450,3 +452,156 @@ def expect_silent(s: Slot, what=""):
     """No output at all (DCC conventions: anything outside a started packet)."""
     assert s.silent, (f"{what}: expected no output, got bits={s.bits} ok={s.ok} err={s.err} "
                       f"cmds={s.cmds} diags={s.diags}")
+
+
+# --------------------------------------------------------------------------
+# Both receivers side by side (TC-CAP-01, issue #68)
+# --------------------------------------------------------------------------
+
+MM = Protocol.MM.value
+
+#: Receivers of ``PairHarness``, in the order of ``simulate_pair``'s result.
+RECEIVERS = ("dcc", "mm")
+
+
+def whole_capture(name: str) -> Stim:
+    """The whole record ``name`` as stimulus, from its first row to its last
+    row, nothing appended (CAP conventions, "Start and end")."""
+    rows, record_end = read_capture(name)
+    st = Stim()
+    st.capture(name, rows[0][0], record_end, "record")
+    return st
+
+
+class PairHarness(Elaboratable):
+    """``InputSync`` -> ``DccReceiver`` and ``MmReceiver`` side by side (CAP
+    conventions, "Chain and level").
+
+    ``InputSync.track`` drives both receivers; ``tick_1us`` comes from a
+    ``TickGen`` in the same ``sync`` domain (asynchronous reset, D-008).
+    ``dcc_offset`` and ``mm_enable`` are constant. Each receiver has its own
+    recorder of the same kind as in ``Harness``. Only signature ports are
+    used.
+    """
+
+    def __init__(self, *, glitch_cycles=T.GLITCH_CYCLES_DEFAULT, dcc_offset=0, mm_enable=1):
+        self.cd_sync = ClockDomain("sync", async_reset=True)
+        self.input_sync = InputSync()
+        self.tick_gen = TickGen()
+        self.receivers = {"dcc": DccReceiver(), "mm": MmReceiver()}
+        self.raw = Signal(init=1)
+        self.glitch_cycles = glitch_cycles
+        self.dcc_offset = dcc_offset
+        self.mm_enable = mm_enable
+        # Recorders, not reset with the design.
+        self.cycle = Signal(32, reset_less=True)
+        self.count = {k: Signal(32, reset_less=True, name=f"count_{k}") for k in RECEIVERS}
+        self.last = {k: Signal(_RECORD, reset_less=True, name=f"last_{k}") for k in RECEIVERS}
+
+    def elaborate(self, platform):
+        m = Module()
+        m.domains.sync = self.cd_sync
+        m.submodules.input_sync = sync = self.input_sync
+        m.submodules.tick_gen = ticks = self.tick_gen
+        dcc_rx, mm_rx = self.receivers["dcc"], self.receivers["mm"]
+        m.submodules.dcc = dcc_rx
+        m.submodules.mm = mm_rx
+
+        m.d.comb += [
+            sync.raw.eq(self.raw),
+            sync.glitch_cycles.eq(self.glitch_cycles),
+            dcc_rx.track.eq(sync.track),
+            dcc_rx.tick_1us.eq(ticks.tick_1us),
+            dcc_rx.dcc_offset.eq(self.dcc_offset),
+            mm_rx.track.eq(sync.track),
+            mm_rx.tick_1us.eq(ticks.tick_1us),
+            mm_rx.mm_enable.eq(self.mm_enable),
+        ]
+
+        m.d.sync += self.cycle.eq(self.cycle + 1)
+        for key in RECEIVERS:
+            dut, rec, count = self.receivers[key], self.last[key], self.count[key]
+            active = (dut.cmd.valid | dut.diag.valid | dut.debug.bit
+                      | dut.debug.packet_ok | dut.debug.error)
+            with m.If(active):
+                m.d.sync += [
+                    count.eq(count + 1),
+                    rec.cycle.eq(self.cycle),
+                    rec.bit.eq(dut.debug.bit),
+                    rec.packet_ok.eq(dut.debug.packet_ok),
+                    rec.error.eq(dut.debug.error),
+                    rec.cmd_valid.eq(dut.cmd.valid),
+                    rec.cmd.eq(dut.cmd.payload),
+                    rec.diag_valid.eq(dut.diag.valid),
+                    rec.diag.eq(dut.diag.payload),
+                ]
+        return m
+
+
+def simulate_pair(stim: Stim, opto: str, *, glitch_cycles=T.GLITCH_CYCLES_DEFAULT, dcc_offset=0,
+                  mm_enable=1, literal=False):
+    """Run ``stim`` for the optocoupler ``opto`` through ``PairHarness`` and
+    return ``{"dcc": events, "mm": events}``.
+
+    Reset as in ``simulate`` (CAP conventions, "Start and end"). With
+    ``literal=True`` the outputs are also read before every clock edge and
+    returned as a second dict (self-check of the recorders).
+    """
+    h = PairHarness(glitch_cycles=glitch_cycles, dcc_offset=dcc_offset, mm_enable=mm_enable)
+    runs = stim.raw_runs(opto)
+    sim = Simulator(h)
+    sim.add_clock(CLOCK_PERIOD_S, domain="sync")
+    result = {}
+    records = {k: [] for k in RECEIVERS}
+
+    async def testbench(ctx):
+        ctx.set(h.raw, runs[0][0])
+        ctx.set(h.cd_sync.rst, 1)
+        for _ in range(INITIAL_RESET_CYCLES):
+            await ctx.tick()
+        ctx.set(h.cd_sync.rst, 0)
+        base = ctx.get(h.cycle)
+        lit, cycle = {k: [] for k in RECEIVERS}, 0
+        for level, n in runs:
+            ctx.set(h.raw, level)
+            if literal:
+                for _ in range(n):
+                    for k in RECEIVERS:
+                        ev = _event_from_ports(ctx, h.receivers[k], cycle)
+                        if ev is not None:
+                            lit[k].append(ev)
+                    await ctx.tick()
+                    cycle += 1
+            else:
+                # As in ``simulate``: one wake-up per segment.
+                if n > 1:
+                    await ctx.delay((n - 1) * CLOCK_PERIOD_S + CLOCK_PERIOD_S / 2)
+                await ctx.tick()
+                cycle += n
+        result["count"] = {k: ctx.get(h.count[k]) for k in RECEIVERS}
+        result["base"] = base
+        result["literal"] = lit
+        await ctx.delay(CLOCK_PERIOD_S / 4)
+
+    def make_recorder(key):
+        async def recorder(ctx):
+            while True:
+                await ctx.changed(h.count[key])
+                records[key].append((ctx.get(h.count[key]), ctx.get(h.last[key])))
+        return recorder
+
+    # Recorders first, as in ``simulate``.
+    for k in RECEIVERS:
+        sim.add_testbench(make_recorder(k), background=True)
+    sim.add_testbench(testbench)
+    sim.run()
+    base = result["base"]
+    events = {}
+    for k in RECEIVERS:
+        count = result["count"][k]
+        recs = records[k][:count]
+        assert [n for n, _ in recs] == list(range(1, count + 1)), f"{k} recorder missed an event"
+        events[k] = [_event_from_record(r, base) for _, r in recs]
+    if literal:
+        return events, result["literal"]
+    return events
