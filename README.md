@@ -34,7 +34,7 @@ included, D-051; the design is unchanged since PR #90): 2 × 2 tiles at
 +0.15 ns at the 2 MHz clock, no DRC, LVS or antenna errors, Tiny Tapeout
 precheck passed, gate-level test passed. The flow reports 366 max-slew
 warnings, all in the slow corners (125 °C, 3.0 V), and 23 max-fanout warnings;
- with 284 ns of setup slack they have no timing effect (D-051).
+with 284 ns of setup slack they have no timing effect (D-051).
 
 ## How it is tested
 
