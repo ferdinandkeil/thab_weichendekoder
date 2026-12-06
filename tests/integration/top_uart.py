@@ -47,7 +47,8 @@ LINE_CYCLES = LINE_CHARS * CHAR_BITS * B
 #: A line taken in cycle k starts at the pins in cycle p + this, where p is the
 #: cycle of the edge at ``ui_in[0]`` that shows the event: InputSync
 #: 2 + ``glitch_cycles`` (D-030 A2), DccReceiver in the cycle of the edge
-#: (D-035), DiagUart one more cycle (D-049). Default ``glitch_cycles`` (D-017).
+#: (D-035; conventions of area DCC, Attribution), DiagUart one more cycle
+#: (D-049). Default ``glitch_cycles`` (D-017).
 LINE_DELAY = 3 + timing.GLITCH_CYCLES_DEFAULT
 #: A line of D-049: source, kind, space, four hex digits, CR LF.
 LINE_FORMAT = re.compile(r"[CDM][0-9A-F] [0-9A-F]{4}\r\n")
@@ -86,8 +87,8 @@ def characters(pins, first, last):
     edge after the middle of the stop bit.
 
     Returns (characters, cut): characters as (start cycle, code, framing
-    error), and True if a character starts but its stop bit is not sampled
-    before ``last``."""
+    error), and the start cycle of a character whose stop bit is not sampled
+    up to ``last`` (None if there is none)."""
     chars = []
     edges = _falling_edges(pins, first, last)
     after = first
@@ -95,12 +96,12 @@ def characters(pins, first, last):
         if f < after:
             continue
         if _sample(f, CHAR_BITS - 1) > last:
-            return chars, True
+            return chars, f
         bits = [tx(pins, _sample(f, j)) for j in range(CHAR_BITS)]
         code = sum(b << i for i, b in enumerate(bits[1:9]))
         chars.append((f, code, bits[0] != 0 or bits[9] != 1))
         after = _sample(f, CHAR_BITS - 1) + 1
-    return chars, False
+    return chars, None
 
 
 def lines(chars):
@@ -127,8 +128,7 @@ def segments(pins):
     """Stretches in which lines are checked: from the cycle after a reset is
     released (``rst_n`` = 1 again) up to the cycle before the next reset or
     clock stop, or to the end of the run, as (first, last). A line still being
-    sent at the end of a stretch is not checked (P5); the same holds at the end
-    of the run, because the observed time may end inside a line."""
+    sent at the end of a stretch is not checked for its format (P5)."""
     run = pins.run
     stops = sorted([a for a, _b in run.resets] + _clock_stops(run))
     out = []
@@ -141,35 +141,88 @@ def segments(pins):
     return out
 
 
-def decoded_lines(pins):
-    """All complete lines in all stretches, as (characters, text), and every
-    framing error in a complete line, as text."""
-    found, errors = [], []
+def _decoded(pins):
+    """Every stretch of ``segments`` with what the decoder reads in it, as
+    (first, last, characters, cut) with characters and cut of ``characters``."""
+    out = []
     for first, last in segments(pins):
-        chars, _cut = characters(pins, first, last)
+        chars, cut = characters(pins, first, last)
+        out.append((first, last, chars, cut))
+    return out
+
+
+def _line_errors(decoded):
+    """Breaches of P5 in what the decoder reads: a framing error in any
+    character, and characters after the last CR LF of a stretch whose line is
+    no longer being sent at its end (P5: only a line still being sent when
+    ``rst_n`` goes to 0, the clock is stopped or the run ends is cut, and a
+    line lasts 90 · B cycles, D-049)."""
+    errors = []
+    for _first, last, chars, _cut in decoded:
+        for f, _code, bad in chars:
+            if bad:
+                errors.append(f"framing error in the character starting in cycle {f}")
+        _complete, rest = lines(chars)
+        if rest and rest[0][0] + LINE_CYCLES <= last:
+            text = "".join(chr(c[1]) for c in rest)
+            errors.append(
+                f"characters {text!r} from cycle {rest[0][0]} on do not end with CR LF,"
+                f" and their line would have ended before cycle {last}"
+            )
+    return errors
+
+
+def _level_errors(pins, decoded):
+    """Breaches of P5 in the level: ``uio_out[4]`` = 0 in a cycle of a stretch
+    that does not lie in a character read by the decoder, from the falling edge
+    of its start bit to the middle of its stop bit (or to the end of the
+    stretch for a character that is cut)."""
+    errors = []
+    zeros = pins._runs(lambda _uo, uio: not bit(uio, UART_TX))
+    for first, last, chars, cut in decoded:
+        spans = [(f, _sample(f, CHAR_BITS - 1)) for f, _code, _bad in chars]
+        if cut is not None:
+            spans.append((cut, last))
+        for a, b in zeros:
+            a, b = max(a, first), min(last if b is None else b, last)
+            for s_first, s_last in spans:
+                if s_first <= a <= s_last:
+                    a = s_last + 1
+            if a <= b:
+                errors.append(f"uio_out[4] = 0 in cycle {a} outside a character")
+    return errors
+
+
+def decoded_lines(pins, decoded=None):
+    """All complete lines in all stretches, as (characters, text), and every
+    breach of P5 in the characters read (``_line_errors``), as text.
+    ``decoded``: the result of ``_decoded(pins)`` if already at hand."""
+    decoded = _decoded(pins) if decoded is None else decoded
+    found = []
+    for _first, _last, chars, _cut in decoded:
         complete, _rest = lines(chars)
-        for line_chars, text in complete:
-            found.append((line_chars, text))
-            for f, _code, bad in line_chars:
-                if bad:
-                    errors.append(f"framing error in the character starting in cycle {f}")
-    return found, errors
+        found += complete
+    return found, _line_errors(decoded)
 
 
 def check_p5(pins):
     """P5: ``uio_out[4]`` = 1 in every cycle of every reset; outside a reset no
-    framing error, and every complete line has the format of D-049. A line cut
-    by a reset, a clock stop or the end of the run is not checked."""
+    framing error in any character, every complete line has the format of
+    D-049, characters after the last CR LF only in a line cut by a reset, a
+    clock stop or the end of the run, and ``uio_out[4]`` = 1 outside the
+    characters. A cut line is not checked for its format."""
     bad = []
     for a, b in pins.run.resets:
         zero = [c for c in range(a, b + 1) if c <= pins.length and not tx(pins, c)]
         if zero:
             bad.append(f"uio_out[4] = 0 during the reset in cycles {zero[:3]}")
-    found, errors = decoded_lines(pins)
+    decoded = _decoded(pins)
+    found, errors = decoded_lines(pins, decoded)
     bad += errors
     for line_chars, text in found:
         if not LINE_FORMAT.fullmatch(text):
             bad.append(f"line {text!r} starting in cycle {line_chars[0][0]} is not a line of D-049")
+    bad += _level_errors(pins, decoded)
     assert not bad, f"{len(bad)} breaches of P5, first: {bad[:5]}"
 
 
