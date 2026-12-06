@@ -10,7 +10,7 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-A turnout (accessory) decoder for Märklin model railways controlled by a Märklin Mobile Station 2 (MS2). It reads the track signal through an optocoupler, decodes DCC basic accessory packets (RCN-213) and, if the Märklin-Motorola (MM) receiver is included, MM accessory packets, and switches the solenoid coils of 8 turnouts (16 coils) of one address block.
+A turnout (accessory) decoder for Märklin model railways controlled by a Märklin Mobile Station 2 (MS2). It reads the track signal through an optocoupler, decodes DCC basic accessory packets (RCN-213) and Märklin-Motorola (MM) solenoid packets, and switches the solenoid coils of 8 turnouts (16 coils) of one address block.
 
 The design runs at 2 MHz. Signal path:
 
@@ -23,7 +23,9 @@ The design runs at 2 MHz. Signal path:
 
 **Safety.** While this design is selected on the Tiny Tapeout chip and clocked: no two coils are on at the same time, all coils are off after reset, faulty or incomplete packets never switch, a lost or disturbed track signal starts no new action, and each pulse ends at most 1200 ms after its start. If a new command for the same coil arrives right after its pulse ended, the two pulses can merge at the pins into one longer on time. While reset is held or the clock stops, the chip cannot switch the 74HCT595 off, and with a stopped clock not the direct pins either; the 74HCT595 outputs are also undefined after power-up. These cases are covered only by the external watchdog (see below); with it a coil is on for at most about 1205 ms. Another selected Tiny Tapeout project drives the same pins, so keep the coil supply off while another project is selected or the selection changes.
 
-**Status LED and debug pins.** The status LED (`uo[3]`) lights for at least 200 ms on every command received, for any address, by default; other modes show the active coil, correct packets or receive errors. `uio[3:1]` give one-cycle (500 ns) strobes for each decoded packet bit (DCC: not the preamble), each correct packet and each receive error; observe them with a logic analyser at 4 MHz or more. If the MM receiver is included, `MM_ENABLE` = 1 switches the debug pins and LED modes 2 and 3 from the DCC to the MM receiver. If the diagnostic UART is included, `uio[4]` sends one text line per event at 19200 baud, 8N1.
+**Status LED and debug pins.** The status LED (`uo[3]`) lights for at least 200 ms on every command received, for any address, by default; other modes show the active coil, correct packets or receive errors. `uio[3:1]` give one-cycle (500 ns) strobes for each decoded packet bit (DCC: not the preamble), each correct packet and each receive error; observe them with a logic analyser at 4 MHz or more. `MM_ENABLE` = 1 switches the debug pins and LED modes 2 and 3 from the DCC to the MM receiver.
+
+**Diagnostic UART.** `uio[4]` sends one text line per event at 19200 baud, 8N1 (idle high, also during reset). Every line has 9 characters: the source (`C` coil sequencer, `D` DCC receiver, `M` MM receiver), the event kind as one hex digit (0 command received, 1 checksum error, 2 framing error, 3 timing error, 4 coil switched off by the hard limit), a space, 16 data bits as four hex digits, CR LF. For a command the data bits are the turnout number (0-based, bits 10–0), the position (bit 11, 1 = green), activate (bit 12) and "all off" (bit 13, DCC reset packet); for kind 4 the coil number (bits 3–0); otherwise 0. Examples: `D0 1805` = DCC command, turnout 5 (MS2 turnout 6), green, on; `M0 0804` = MM off command for turnout 4; `D1 0000` = DCC checksum error. A line takes 4.68 ms; events that arrive while a line is being sent are dropped. The UART only observes and never influences a coil.
 
 **Configuration (optional).** Without configuration all defaults apply. A 24-bit word sent MSB first in SPI mode 0 on `uio[7:5]` (CS low, SCK at most 250 kHz, MOSI) changes them; it is evaluated when CS goes high. Bits 23–20 magic code `1101`, bits 19–13 pulse length in 10 ms (50–1000 ms), bits 12–7 repetition window in 10 ms (10–630 ms), bits 6–3 glitch filter in clock cycles (0–15), bits 2–1 LED mode (0 command, 1 coil, 2 packet, 3 error), bit 0 must be 0. A word with another length, a wrong magic code or bit 0 = 1 is discarded; a field outside its range takes its default.
 
@@ -35,7 +37,7 @@ On the Tiny Tapeout demo board:
 2. Connect the track signal of the MS2 track box through an optocoupler (3.3 V logic level) to `ui[0]`. Never apply 5 V or track voltage to a pad.
 3. Set the address block on `ui[7:2]` (0 = MS2 turnouts 1–8), leave `ui[1]` and `uio[0]` at 0.
 4. On the MS2, select DCC as accessory protocol (the MS2 uses MM by default) and switch a turnout of the block. The status LED lights, and `uo[7:4]` show the coils of the first two turnouts for the pulse length.
-5. For MM (if the MM receiver is included): select MM as accessory protocol on the MS2 and set `uio[0]` = 1.
+5. For MM: select MM as accessory protocol on the MS2 and set `uio[0]` = 1.
 6. With two 74HCT595 on `uo[2:0]` all 16 coils can be observed.
 
 The RP2350 on the demo board can send the configuration word on `uio[7:5]` and read the UART on `uio[4]`; its pins on `uio[4:1]` must stay inputs.
@@ -45,4 +47,4 @@ The RP2350 on the demo board can send the configuration word on `uio[7:5]` and r
 - Optocoupler for the track signal (3.3 V output).
 - Two 74HCT595 shift registers with logic-level MOSFETs and freewheeling diodes for the coils (also for the direct pins `uo[7:4]`).
 - External watchdog: a retriggerable monoflop that triggers on the rising edge of `SR_LATCH`, is inactive after power-up, and enables /OE of the 595s and the drivers of the direct pins only while latch pulses arrive; 5 ms without a pulse switches all coil outputs off.
-- DIP switches for address block, `DCC_OFFSET` and `MM_ENABLE`; status LED.
+- DIP switches for address block, `DCC_OFFSET` and `MM_ENABLE`; status LED. These inputs are read without synchroniser: set them before switching on the track signal and change them only while no command is on the track.
