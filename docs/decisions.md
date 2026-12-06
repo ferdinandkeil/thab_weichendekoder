@@ -1595,3 +1595,27 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     4, data 16; character counter 4; bit counter 4; baud counter 7; `tx` 1),
     in line with the 40 assumed in D-043.
 - **Participants:** Prof. Keil (decision), Claude Code session (issue #62)
+
+## D-050 – Reset release in `Top`: two synchronizer stages, no other logic in `Top`
+
+- **Date:** 2026-12-05
+- **Decision:**
+  - `Top` generates the reset of the `sync` domain from `rst_n` with a reset
+    synchronizer of two stages (`amaranth.lib.cdc.ResetSynchronizer`, default
+    `stages` = 2): the reset is asserted asynchronously as soon as `rst_n`
+    goes to 0, and released synchronously (D-008): if `rst_n` is 1 for the
+    first time in cycle *r*, the reset is still active in cycle *r* + 1 and
+    released from cycle *r* + 2 on. Cycle *r* + 2 is cycle 1 of the
+    conventions of area TOP (not *r* + 3).
+  - Apart from this synchronizer, `Top` contains no logic of its own: it only
+    connects the modules and assigns the pins (ARCHITECTURE.md 4.4, 5.3).
+- **Rationale:**
+  - D-008 fixes asynchronous assertion and synchronous release but no
+    number of stages. Two stages are the usual protection against
+    metastability of the release; the tests of areas TOP and SAFE (TC-TOP-02,
+    TC-TOP-03 (a)) depend on the exact number, which was fixed in the TOP
+    conventions on 2026-12-05 (issue #47) and is recorded here.
+  - The review of PR #81 asked for this entry (finding m1); it is added with
+    the MM switch-over so that the slow CI runs of PR #81 were not restarted.
+- **Participants:** Prof. Keil (decision, 2026-12-05), Claude Code session
+  (issue #54), independent review of PR #81
