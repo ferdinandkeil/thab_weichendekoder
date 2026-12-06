@@ -154,10 +154,10 @@ file format allows comments, in a note at the top of the file.
 | `.vscode/extensions.json`, `.vscode/settings.json` | unchanged |
 | `docs/info.md` | Project description |
 | `info.yaml` | Project data and pinout filled in |
-| `src/config.json` | unchanged |
+| `src/config.json` | `CLOCK_PERIOD` set to 500 ns (2 MHz) |
 | `test/Makefile`, `test/README.md`, `test/requirements.txt`, `test/tb.gtkw` | unchanged |
 | `test/tb.v` | Module name |
-| `test/test.py` | Example check replaced by test cases TC-PH-01..03 |
+| `test/test.py` | Example check replaced by test case TC-TOP-16 |
 
 `src/project.v` from the template was replaced entirely by the Verilog
 generated from this project's Amaranth sources.
