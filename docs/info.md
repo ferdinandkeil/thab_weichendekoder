@@ -34,13 +34,13 @@ The design runs at 2 MHz. Signal path:
 On the Tiny Tapeout demo board:
 
 1. Select this project, set the clock to 2 MHz and release `rst_n`.
-2. Connect the track signal of the MS2 track box through an optocoupler (3.3 V logic level) to `ui[0]`. Never apply 5 V or track voltage to a pad.
-3. Set the address block on `ui[7:2]` (0 = MS2 turnouts 1–8), leave `ui[1]` and `uio[0]` at 0.
+2. Connect the track signal of the MS2 track box through an optocoupler (3.3 V logic level) to `ui[0]` on the input PMOD, and keep DIP switch 1 off: on the demo board v3 each DIP switch connects its `ui` pin to 3.3 V through 1 kΩ. Never apply 5 V or track voltage to a pad.
+3. Set the address block on `ui[7:2]` with DIP switches 3–8 (0 = MS2 turnouts 1–8) and leave `ui[1]` (DIP switch 2) and `uio[0]` at 0. The demo board has no pull-down resistors on these pins: a switch that is off leaves its pin open, so enable the pull-downs of the RP2350 on these inputs or add external pull-downs, and drive `uio[0]` from the RP2350.
 4. On the MS2, select DCC as accessory protocol (the MS2 uses MM by default) and switch a turnout of the block. The status LED lights, and `uo[7:4]` show the coils of the first two turnouts for the pulse length.
 5. For MM: select MM as accessory protocol on the MS2 and set `uio[0]` = 1.
 6. With two 74HCT595 on `uo[2:0]` all 16 coils can be observed.
 
-The RP2350 on the demo board can send the configuration word on `uio[7:5]` and read the UART on `uio[4]`; its pins on `uio[4:1]` must stay inputs.
+The RP2350 on the demo board can send the configuration word on `uio[7:5]` and read the UART on `uio[4]`; its pins on `uio[4:1]`, on `ui[0]` and on all `uo` pins must stay inputs (it would otherwise drive against the track signal or the coil outputs). With the solder jumpers of the demo board closed, the 7-segment display shows the status LED on segment D and the direct coils on segments E, F, G and DP.
 
 ## External hardware
 
