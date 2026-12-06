@@ -1619,3 +1619,53 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     the MM switch-over so that the slow CI runs of PR #81 were not restarted.
 - **Participants:** Prof. Keil (decision, 2026-12-05), Claude Code session
   (issue #54), independent review of PR #81
+
+## D-051 – Cut-off for MM and the UART: both are part of version 1
+
+- **Date:** 2026-12-06
+- **Decision:** At the cut-off of D-043 and D-046 (decided on Sun 2026-12-06
+  at 08:52, before the deadline of 12:00), Prof. Keil decides that MM and
+  the UART are part of version 1. `Top` is submitted with `mm=True` and
+  `uart=True` (`tools/export_config.py`, on `main` since PR #90).
+  - **Criteria of D-043 and D-046, as met:**
+    - `MmReceiver`: PR #67 with test cases and tests, green CI and review.
+    - `DiagUart`: PR #84 with D-049, test cases and tests of a separate test
+      session, green CI and review.
+    - `Top` with `uart=True`: PR #88; `Top` with `mm=True` (and `uart=True`):
+      PR #90, each with the variants of the TOP test cases (four combinations
+      of `mm` and `uart`), TC-TOP-14, TC-TOP-15 and the MM part of
+      TC-SAFE-06, green CI (tests, GDS, gate level incl. TC-TOP-14 (b) and
+      TC-TOP-15 (a), (f)) and the report of the independent review.
+    - MM variants of `ProtocolMux` and `DebugMux` (D-043 (b)): unit tests
+      TC-MUX-02, TC-MUX-08, TC-MUX-11, TC-DBG-02 and TC-DBG-03.
+    - Added before the cut-off, tests only (D-048): TC-TOP-15 (g), MM lines
+      at the UART (PR #92); pin check P5 as strict as the catalogue,
+      TC-TOP-17 (PR #93); M14 captures and TC-CAP-01, both receivers against
+      3 minutes of MS2 operation with running locomotives (PR #95).
+  - **GDS of the submitted configuration** (PR #90, `CLOCK_PERIOD` 500 ns):
+    37.3 % utilisation of 4 tiles, 385 sequential cells, setup slack
+    +284.4 ns, hold slack +0.154 ns, 0 DRC, LVS and antenna errors;
+    366 max-slew warnings (slow corners 125 °C / 3.0 V only) and 23
+    max-fanout warnings, acknowledged by Prof. Keil: at 2 MHz with 284 ns of
+    setup slack they have no timing effect.
+  - **Accepted limits of the tests:**
+    - The cases of area SAFE run with `uart` = False only (review of PR #88,
+      minor 2). `DiagUart` only observes (D-027), and the structural
+      comparison of the exported Verilog in the reviews of PR #88 and PR #90
+      shows the coil path unchanged by `uart`.
+    - `COIL_TIMEOUT` cannot be triggered at the pins; the connection of
+      `coil_diag` to `DiagUart` is checked in the code and the netlist only
+      (review of PR #88).
+    - Open test follow-ups that do not change the design: #78, #82, #85,
+      #87, #91, #94 (D-048); captures behind the optocoupler (#72) after
+      the submission.
+  - **Pins not synchronized:** `mm_enable` (`uio_in[0]`), the block pins and
+    `dcc_offset` are read without a synchronizer (reviews of PR #81 and
+    PR #90). They are documented as static jumpers in the datasheet, to be
+    set before the track signal is switched on and changed only while the
+    track carries no command (#71).
+- **Rationale:** The criteria of D-043 and D-046 are met with time to spare
+  for the final review (ARCHITECTURE.md 9.5). The MS2 switches turnouts in
+  MM by default (D-043).
+- **Participants:** Prof. Keil (decision), Claude Code session (issues #47,
+  #55, #62, #71, #96), independent reviews of PR #88 and PR #90

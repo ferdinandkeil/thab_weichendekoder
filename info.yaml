@@ -46,11 +46,11 @@ pinout:
   uo[7]: "COIL_1S (second turnout of the block, straight)"
 
   # Bidirectional pins
-  uio[0]: "MM_ENABLE (input; only if the MM receiver is included)"
+  uio[0]: "MM_ENABLE (input; 1 = MM reception on)"
   uio[1]: "DBG_BIT (output, debug strobe per decoded bit)"
   uio[2]: "DBG_PACKET_OK (output, debug strobe per correct packet)"
   uio[3]: "DBG_ERROR (output, debug strobe per receive error)"
-  uio[4]: "UART_TX (output; idle high if the diagnostic UART is not included)"
+  uio[4]: "UART_TX (output; diagnostic lines, 19200 baud 8N1, idle high)"
   uio[5]: "CFG_SCK (input, SPI configuration clock)"
   uio[6]: "CFG_MOSI (input, SPI configuration data)"
   uio[7]: "CFG_CS_N (input, SPI configuration chip select, active low)"
