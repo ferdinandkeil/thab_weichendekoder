@@ -1636,6 +1636,8 @@ afterwards; a changed decision gets a new entry that refers to the old one.
       of `mm` and `uart`), TC-TOP-14, TC-TOP-15 and the MM part of
       TC-SAFE-06, green CI (tests, GDS, gate level incl. TC-TOP-14 (b) and
       TC-TOP-15 (a), (f)) and the report of the independent review.
+    - MM variants of `ProtocolMux` and `DebugMux` (D-043 (b)): unit tests
+      TC-MUX-02, TC-MUX-08, TC-MUX-11, TC-DBG-02 and TC-DBG-03.
     - Added before the cut-off, tests only (D-048): TC-TOP-15 (g), MM lines
       at the UART (PR #92); pin check P5 as strict as the catalogue,
       TC-TOP-17 (PR #93); M14 captures and TC-CAP-01, both receivers against
@@ -1654,8 +1656,9 @@ afterwards; a changed decision gets a new entry that refers to the old one.
     - `COIL_TIMEOUT` cannot be triggered at the pins; the connection of
       `coil_diag` to `DiagUart` is checked in the code and the netlist only
       (review of PR #88).
-    - Open test follow-ups that do not change the design: #82, #85, #87,
-      #91, #94 (D-048).
+    - Open test follow-ups that do not change the design: #78, #82, #85,
+      #87, #91, #94 (D-048); captures behind the optocoupler (#72) after
+      the submission.
   - **Pins not synchronized:** `mm_enable` (`uio_in[0]`), the block pins and
     `dcc_offset` are read without a synchronizer (reviews of PR #81 and
     PR #90). They are documented as static jumpers in the datasheet, to be
@@ -1665,4 +1668,4 @@ afterwards; a changed decision gets a new entry that refers to the old one.
   for the final review (ARCHITECTURE.md 9.5). The MS2 switches turnouts in
   MM by default (D-043).
 - **Participants:** Prof. Keil (decision), Claude Code session (issues #47,
-  #55, #62)
+  #55, #62, #71, #96), independent reviews of PR #88 and PR #90
